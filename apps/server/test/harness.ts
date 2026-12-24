@@ -33,7 +33,7 @@ type Events = { [E in keyof ServerEvents]: Parameters<ServerEvents[E]>[0] }
 let counter = 0
 
 /** Отдельная база и отдельный сервер на каждый тестовый файл. */
-export async function startWorld(timing: Partial<Timing> = FAST) {
+export async function startWorld(timing: Partial<Timing> = FAST, env: Record<string, string> = {}) {
   const name = `domino_test_${process.pid}_${Date.now()}_${counter++}`
   const admin = new pg.Client({ connectionString: ADMIN_URL })
   await admin.connect()
@@ -54,6 +54,7 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
     ALLOW_SIMULATED_FAILURES: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
     TOPUP_ENABLED: 'true',
+    ...env,
   })
   let app: App
   let base = ''

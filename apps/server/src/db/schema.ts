@@ -324,6 +324,19 @@ export const chests = pgTable(
   (t) => [uniqueIndex('chests_level').on(t.userId, t.level)],
 )
 
+/** Показы рекламы: не больше одного за партию. */
+export const adViews = pgTable(
+  'ad_views',
+  {
+    userId: userRef(),
+    matchId: uuid('match_id')
+      .notNull()
+      .references(() => matches.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.matchId] })],
+)
+
 /** Рейтинг и статистика отдельно по каждой игре. Нет строки: игрок в неё ещё не играл. */
 export const playerStats = pgTable(
   'player_stats',

@@ -1,6 +1,7 @@
 import {
   PASS_DELAY_MS,
   REMATCH_MS,
+  REMATCH_PAUSE_MS,
   RESERVE_MS,
   RETURN_MS,
   SEED_WINDOW_MS,
@@ -17,6 +18,7 @@ export type Timing = {
   returnBy: number
   pass: number
   rematch: number
+  rematchPause: number
   bot: () => number
 }
 
@@ -28,5 +30,6 @@ export const defaultTiming: Timing = {
   returnBy: RETURN_MS,
   pass: PASS_DELAY_MS,
   rematch: REMATCH_MS,
+  rematchPause: REMATCH_PAUSE_MS,
   bot: () => 900 + Math.random() * 900,
 }

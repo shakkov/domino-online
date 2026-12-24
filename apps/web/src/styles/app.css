@@ -1007,11 +1007,144 @@ body:has(.game[data-felt="carpet"]) {
   flex: none;
 }
 @container z (max-width: 350px) {
+  /* Пять лиг в ряд: название занимает всю плитку, значок уровня уступает место нику */
+  .z .lad {
+    gap: 3px;
+    margin-inline: -8px;
+  }
+  .z .lad li {
+    padding-inline: 0;
+  }
   .z .lad b {
-    font-size: 10px;
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+  .z .ldb li {
+    grid-template-columns: minmax(20px, auto) 40px minmax(0, 1fr) 24px auto;
+    gap: 6px;
+    padding: 0 4px;
+  }
+  .z .ldb .ln .lvl {
+    display: none;
   }
   .z .odds li {
     grid-template-columns: 58px minmax(0, 1fr) auto;
     gap: 8px;
+  }
+}
+
+/* Реклама и пауза перед реваншем: окно на весь экран */
+.z dialog.full {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--table);
+  overflow: auto;
+}
+.z dialog.full:not([open]) {
+  display: none;
+}
+.z dialog.full .stage {
+  min-height: 100%;
+}
+.z .adf {
+  position: relative;
+  height: 100%;
+}
+.z .adh {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+.z .adfo {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+/* Кадр загружен заранее, но до показа его закрывает экран ожидания. */
+.z .adw {
+  position: absolute;
+  inset: 0;
+  background: var(--table);
+}
+.z .adfr {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  color-scheme: normal;
+}
+.z .adm {
+  min-height: 0;
+  align-items: stretch;
+}
+.z .adbn {
+  height: 100px;
+}
+
+.z .ldb .num {
+  white-space: nowrap;
+}
+.z .beside > .row {
+  justify-content: center;
+}
+/* Белая кнопка на синем: общий светлый фон при наведении прятал её текст */
+.z .b.out.lt2:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+/* Сундук и пауза перед реваншем на низком экране: картинка слева, текст и кнопки справа */
+@media (max-height: 500px) and (orientation: landscape) {
+  .z .beside {
+    display: grid;
+    grid-template-columns: auto minmax(0, 420px);
+    grid-auto-rows: auto;
+    align-content: center;
+    justify-content: center;
+    gap: 14px 40px;
+    padding-top: 0;
+    text-align: left;
+  }
+  .z .beside h1 {
+    font-size: 32px;
+  }
+  .z .beside > * {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .z .beside > :first-child {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: center;
+  }
+  .z .beside > .won {
+    zoom: 0.8;
+  }
+  .z .beside > .row {
+    justify-content: flex-start;
+  }
+  .z .beside > .odp {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    justify-self: stretch;
+    margin-top: 14px;
+  }
+  .z .beside > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  .z .beside > :first-child {
+    zoom: 0.7;
+  }
+}
+@container z (max-width: 350px) {
+  .z .adh {
+    gap: 10px;
+  }
+  .z .adc {
+    padding-inline: 12px;
+    font-size: 15px;
   }
 }

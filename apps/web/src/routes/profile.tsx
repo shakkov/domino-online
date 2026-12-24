@@ -8,7 +8,7 @@ import {
 } from '@domino/contracts'
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { disconnect } from '../features/match/socket.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { type Honors, HonorsPicker } from '../features/profile/look.tsx'
@@ -41,6 +41,7 @@ import {
   LoadError,
   Skeleton,
   SubTabs,
+  Switch,
 } from '../ui/ui.tsx'
 import { ListSkeleton, RecentMatches } from './lobby.tsx'
 import { MoreButton } from './wallet.tsx'
@@ -261,28 +262,6 @@ function Row({ title, note, children }: { title: string; note?: string | undefin
   )
 }
 
-function Switch(props: { title: string; note: string; checked: boolean; onChange: (on: boolean) => void }) {
-  const id = useId()
-  return (
-    <div className="set">
-      <label htmlFor={id}>
-        <b>{props.title}</b>
-        <br />
-        <span className="mute sm">{props.note}</span>
-      </label>
-      <input
-        className="sw"
-        type="checkbox"
-        role="switch"
-        aria-checked={props.checked}
-        id={id}
-        checked={props.checked}
-        onChange={(e) => props.onChange(e.target.checked)}
-      />
-    </div>
-  )
-}
-
 export function Settings() {
   const me = useQuery(queries.me).data
   const settings = useSettings()
@@ -387,6 +366,13 @@ export function Settings() {
                 checked={settings.chat}
                 onChange={(chat) => settings.set({ chat })}
               />
+              {me?.ads && (
+                <Row title="Реклама" note="Когда она бывает и что узнаёт сеть">
+                  <Link to="/profile/settings/ads" style={{ padding: '10px 0' }}>
+                    Настроить
+                  </Link>
+                </Row>
+              )}
             </section>
           </div>
           <section className="panel col" style={{ gap: 4 }}>

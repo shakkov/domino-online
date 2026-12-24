@@ -143,13 +143,8 @@ export class Items {
       await tx.update(profiles).set({ backgroundId: itemId }).where(eq(profiles.userId, userId))
   }
 
-  /** При обновлении старый сервер ещё работает рядом. Переносит фоны, которые за это время купили и выбрали на нём. */
+  /** При обновлении старый сервер ещё работает рядом. Переносит выбранное на нём, а покупки переносит сама база. */
   async adoptBackgrounds() {
-    await this.db.execute(sql`
-      insert into user_items (user_id, kind, item_id, source, price, created_at)
-      select b.user_id, 'background', b.background_id, 'purchase', b.price, b.created_at
-      from user_backgrounds b join profiles p on p.user_id = b.user_id and p.deleted_at is null
-      on conflict do nothing`)
     await this.db.execute(sql`
       insert into user_equipped (user_id, kind, item_id)
       select p.user_id, 'background', p.background_id

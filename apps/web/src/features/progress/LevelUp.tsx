@@ -6,6 +6,7 @@ import { coins } from '../../lib/format.ts'
 import { fullName, ItemPicture } from '../../ui/items.tsx'
 import { ChestArt } from '../../ui/season.tsx'
 import { CoinIcon, Dialog, Level, RANKS, rankOf } from '../../ui/ui.tsx'
+import { useAds } from '../ads/ads.ts'
 import { live, useLive } from '../match/store.ts'
 import { useEquip } from '../shop/purchase.ts'
 import { chestsBetween, coinsBetween, useHoldToasts } from './rewards.ts'
@@ -36,7 +37,9 @@ const PUT: Record<ItemKind, string> = {
 export function LevelUp() {
   const news = useLive((s) => s.levelUp)
   const busy = useRouterState({ select: (s) => /^\/(search|room|chest)/.test(s.location.pathname) })
-  return news && !busy ? <News key={news.to} {...news} /> : null
+  const ad = useAds((s) => s.ad !== null)
+  const pause = useLive((s) => s.pause !== null)
+  return news && !busy && !ad && !pause ? <News key={news.to} {...news} /> : null
 }
 
 type News = NonNullable<ReturnType<typeof live.get>['levelUp']>

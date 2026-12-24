@@ -360,6 +360,9 @@ it('фон, купленный и выбранный на старом серв�
   await old('walnut')
   await vi.waitFor(async () => expect(await background()).toBe('walnut'))
   expect((await shop(p)).items.find((i) => i.id === 'walnut')?.owned).toBe(true)
+  // Сразу после покупки на старом, без ожидания переноса: второй раз монеты не спишутся.
+  await w.pool.query('insert into user_backgrounds values ($1, $2, 300)', [p.me.id, 'asphalt'])
+  expect((await buy(p, 'asphalt', 4000)).body.balance).toBe(1000)
   // Выбор на новом сервере остаётся, пока на старом не выбрали ещё раз.
   await select(p, 'cobalt')
   await new Promise((r) => setTimeout(r, 400))
@@ -368,4 +371,12 @@ it('фон, купленный и выбранный на старом серв�
   await old('felt')
   await vi.waitFor(async () => expect(await background()).toBe('felt'))
   expect(await settled(p)).toBe(1000)
+  // И наоборот: купленное на новом старый сервер сразу видит у себя.
+  const q = await w.player()
+  await q.http('POST', '/api/topups', { amount: 5000, clientKey: crypto.randomUUID() })
+  expect((await buy(q, 'felt', 4000)).status).toBe(200)
+  const { rows } = await w.pool.query('select background_id from user_backgrounds where user_id = $1', [
+    q.me.id,
+  ])
+  expect(rows).toEqual([{ background_id: 'felt' }])
 })

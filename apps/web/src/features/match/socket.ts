@@ -13,6 +13,7 @@ import { io, type Socket } from 'socket.io-client'
 import { patchMe, queries, queryClient, refreshAccount } from '../../lib/api.ts'
 import { nav } from '../../lib/nav.ts'
 import { savedFair } from '../../lib/session.ts'
+import { stopAds, watchInPause } from '../ads/ads.ts'
 import { announce } from '../progress/rewards.ts'
 import { live } from './store.ts'
 
@@ -54,6 +55,7 @@ export function connect() {
     clockFrom(found.serverNow)
     const isNew = live.get().found?.matchId !== found.matchId
     if (isNew) {
+      stopAds()
       live.set({
         found,
         queue: null,
@@ -62,6 +64,7 @@ export function connect() {
         finished: null,
         cancelled: null,
         rematch: null,
+        pause: null,
         chat: [],
         unread: 0,
       })
@@ -94,7 +97,20 @@ export function connect() {
   })
   s.on('rematch:state', (rematch) => {
     clockFrom(rematch.serverNow)
-    live.set({ rematch })
+    const { pause, found } = live.get()
+    if (rematch.status !== 'closed' || pause?.matchId !== rematch.matchId) return live.set({ rematch })
+    const own = rematch.reason === 'declined' && rematch.by === found?.you
+    live.set({
+      rematch,
+      pause: own || rematch.reason === 'started' ? null : { ...pause, lost: rematch.reason },
+    })
+  })
+  s.on('rematch:pause', (pause) => {
+    clockFrom(pause.serverNow)
+    // Лобби в соседней вкладке паузы не касается. Зашли заново сразу в лобби: это уход, его заметит PauseScreen.
+    if (location.pathname === '/lobby' && !pause.again) return
+    live.set({ pause: { ...pause, lost: null } })
+    void watchInPause(pause, () => void send('rematch:ready', { matchId: pause.matchId }))
   })
   s.on('chat:message', (message) => {
     const { chat, view, unread } = live.get()
@@ -122,6 +138,7 @@ export function disconnect() {
   socket?.removeAllListeners()
   socket?.disconnect()
   socket = null
+  stopAds()
   live.reset()
 }
 

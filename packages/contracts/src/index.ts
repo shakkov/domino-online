@@ -55,6 +55,10 @@ export const RETURN_MS = 60_000
 export const START_DELAY_MS = 3_000
 export const SEED_WINDOW_MS = 2_000
 export const REMATCH_MS = 20_000
+/** Согласны оба: столько ждём, пока каждый досмотрит рекламу. */
+export const REMATCH_PAUSE_MS = 35_000
+/** Первые партии нового игрока идут без рекламы. */
+export const AD_FREE_MATCHES = 3
 export const PASS_DELAY_MS = 1_500
 export const QUEUE_SLOW_MS = 30_000
 export const ROOM_TTL_MS = 15 * 60_000
@@ -180,6 +184,7 @@ export const topupSchema = z.strictObject({
   simulate: z.literal('fail').optional(),
 })
 export const createRoomSchema = z.strictObject({ game: gameSchema, stake: stakeSchema })
+export const adNextSchema = z.strictObject({ matchId: z.uuid() })
 export const botMatchSchema = z.strictObject({ game: gameSchema })
 /** Цена, которую видел игрок: дороже без нового согласия не продаём. */
 export const purchaseSchema = z.strictObject({ price: z.number().int().min(0) })
@@ -223,6 +228,7 @@ export const socketCommands = {
   'rematch:offer': matchRef,
   'rematch:cancel': matchRef,
   'rematch:decline': matchRef,
+  'rematch:ready': matchRef,
   'chat:send': matchRef.extend({
     text: z
       .string()
@@ -263,6 +269,14 @@ export type Me = {
   badges: Badge[]
   /** false: пополнения нет, кнопки прячем. */
   topupEnabled: boolean
+  /** null: реклама выключена или игроку не положена, её код не загружаем. */
+  ads: AdsInfo | null
+}
+export type AdsInfo = {
+  /** Страница рекламного кадра на другом адресе. */
+  frame: string
+  /** Сколько ещё партий без рекламы. */
+  free: number
 }
 /** Что выбрано в каждом виде. */
 export type Equipped = Record<ItemKind, string>
@@ -629,7 +643,25 @@ export type DominoFinished = FinishedBase & {
 }
 export type NardyFinished = FinishedBase & { game: 'nardy'; off: [number, number]; mars: boolean }
 export type MatchFinished = DominoFinished | NardyFinished
-export type RematchCloseReason = 'declined' | 'expired' | 'own_funds' | 'opponent_unavailable' | 'started'
+export type RematchCloseReason =
+  | 'declined'
+  | 'expired'
+  | 'own_funds'
+  | 'opponent_unavailable'
+  | 'started'
+  /** После паузы вернулся только этот игрок. */
+  | 'opponent_late'
+  | 'own_late'
+/** Реванш согласован, ждём обоих после рекламы. Ставки ещё не списаны. */
+export type RematchPause = {
+  matchId: string
+  stake: number
+  until: number
+  serverNow: number
+  ready: boolean
+  /** Игрок подключился заново: рекламы у него на экране уже нет. */
+  again: boolean
+}
 export type RematchState = {
   matchId: string
   status: 'open' | 'offered' | 'closed'
@@ -661,6 +693,7 @@ export type ServerEvents = {
   'match:finished': (data: MatchFinished) => void
   'match:cancelled': (data: { matchId: string; refund: number }) => void
   'rematch:state': (data: RematchState) => void
+  'rematch:pause': (data: RematchPause) => void
   'chat:message': (data: ChatMessage) => void
   'wallet:balance': (data: { balance: number }) => void
   'progress:updated': (data: ProgressUpdate) => void

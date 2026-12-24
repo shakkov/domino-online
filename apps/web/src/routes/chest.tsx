@@ -22,7 +22,7 @@ export function Chest() {
   // Уведомления о наградах закрыли бы приз: они подождут до ухода со страницы.
   useHoldToasts(true)
   return (
-    <Stage className="cht" onClose={() => navigate({ to: '/lobby' })}>
+    <Stage className="cht beside" onClose={() => navigate({ to: '/lobby' })}>
       {won ? (
         <Won result={won} left={chests.data?.count ?? 0} onNext={() => setWon(null)} />
       ) : chests.data?.next ? (
@@ -143,7 +143,7 @@ function Won({ result, left, onNext }: { result: ChestOpened['result']; left: nu
       <p className="mute">
         {skin ? 'Теперь они ваши навсегда.' : `Теперь на счёте ${money(me?.balance ?? 0)}.`}
       </p>
-      <div className="row wrap" style={{ justifyContent: 'center' }}>
+      <div className="row wrap">
         {skin &&
           (worn ? (
             <span className="tag w">

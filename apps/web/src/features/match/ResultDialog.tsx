@@ -11,12 +11,13 @@ import { type Pair, Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { BorneOff, DicePlate } from '../../ui/nardy.tsx'
 import { Alert, Button, CoinIcon, Dialog } from '../../ui/ui.tsx'
+import { type Goal, showAd, usePreparedAd } from '../ads/ads.ts'
 import { Earned } from '../progress/Earned.tsx'
 import { EarnButton } from '../progress/relief.tsx'
 import { affordable } from '../stake/stake.ts'
 import { Remains } from './domino/Hands.tsx'
 import { send } from './socket.ts'
-import { useLive } from './store.ts'
+import { live, useLive } from './store.ts'
 import { resultText } from './texts.ts'
 import { usePlayBot } from './usePlayBot.ts'
 
@@ -28,7 +29,15 @@ type Props = {
   waited: number
 }
 
+/** Уход с итога: соперник больше не ждёт реванша, потом реклама, если она положена, потом новый экран. */
+async function leave(matchId: string, goal: Goal, go: () => void) {
+  const { rematch } = live.get()
+  if (rematch?.matchId === matchId && rematch.status !== 'closed') void send('rematch:decline', { matchId })
+  if ((await showAd(matchId, goal)) !== 'stopped') go()
+}
+
 export function ResultDialog({ result, opponent, ends, waited }: Props) {
+  usePreparedAd()
   const me = useQuery(queries.me).data
   const { outcome, mode, you, delta, ratingBefore, ratingAfter, unratedReason } = result
   const rival = you === 0 ? 1 : 0
@@ -81,7 +90,7 @@ export function ResultDialog({ result, opponent, ends, waited }: Props) {
       </div>
       <div className="col" style={{ gap: 12 }}>
         {mode === 'bot' ? (
-          <AgainBot game={result.game} />
+          <AgainBot game={result.game} matchId={result.matchId} />
         ) : (
           <Again result={result} opponent={opponent.nickname} />
         )}
@@ -123,13 +132,23 @@ function Bones({ result: { outcome, reason }, ends }: Pick<Props, 'result' | 'en
   )
 }
 
-const ToLobby = () => (
-  <Link className="b out" to="/lobby">
-    В лобби
-  </Link>
-)
+function ToLobby({ matchId }: { matchId: string }) {
+  const navigate = useNavigate()
+  return (
+    <Link
+      className="b out"
+      to="/lobby"
+      onClick={(e) => {
+        e.preventDefault()
+        void leave(matchId, 'lobby', () => void navigate({ to: '/lobby' }))
+      }}
+    >
+      В лобби
+    </Link>
+  )
+}
 
-function AgainBot({ game }: { game: Game }) {
+function AgainBot({ game, matchId }: { game: Game; matchId: string }) {
   const play = usePlayBot(game)
   return (
     <>
@@ -138,11 +157,11 @@ function AgainBot({ game }: { game: Game }) {
         className="big full"
         busy={play.isPending}
         busyLabel="Садимся за стол"
-        onClick={() => play.mutate()}
+        onClick={() => leave(matchId, 'bot', () => play.mutate())}
       >
         Ещё партия с ботом
       </Button>
-      <ToLobby />
+      <ToLobby matchId={matchId} />
     </>
   )
 }
@@ -161,15 +180,20 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
   const next = balance >= stake ? stake : affordable(balance, balance)
   const search = () =>
     next
-      ? navigate({ to: '/search', search: { game, stake: next }, state: { seek: seeking.start() } })
-      : navigate({ to: '/lobby' })
+      ? leave(
+          matchId,
+          'search',
+          () =>
+            void navigate({ to: '/search', search: { game, stake: next }, state: { seek: seeking.start() } }),
+        )
+      : leave(matchId, 'lobby', () => void navigate({ to: '/lobby' }))
   const closed = (note: ReactNode) => (
     <>
       {note}
       <Button className="big full" onClick={search}>
         {next ? `Другой соперник, ставка ${money(next)}` : 'Другая партия'}
       </Button>
-      <ToLobby />
+      <ToLobby matchId={matchId} />
     </>
   )
 
@@ -188,18 +212,19 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
           ) : (
             <EarnButton />
           )}
-          <ToLobby />
+          <ToLobby matchId={matchId} />
         </>
       )
     }
-    if (rematch.reason === 'opponent_unavailable') {
+    if (rematch.reason === 'opponent_unavailable' || rematch.reason === 'opponent_late') {
       return closed(
         <Alert kind="info" icon="door">
           Соперник не может сыграть ещё.
         </Alert>,
       )
     }
-    if (rematch.reason === 'expired') return closed(<Alert kind="info">Время на реванш вышло.</Alert>)
+    if (rematch.reason === 'expired' || rematch.reason === 'own_late')
+      return closed(<Alert kind="info">Время на реванш вышло.</Alert>)
     if (rematch.reason === 'declined' && rematch.by !== you) {
       return closed(<Alert kind="info">Соперник не хочет играть реванш.</Alert>)
     }
@@ -216,7 +241,7 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
           <button type="button" className="b out" onClick={() => send('rematch:cancel', { matchId })}>
             Отменить
           </button>
-          <ToLobby />
+          <ToLobby matchId={matchId} />
         </div>
       </>
     )
@@ -234,7 +259,7 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
           <button type="button" className="b out" onClick={() => send('rematch:decline', { matchId })}>
             Отказаться
           </button>
-          <ToLobby />
+          <ToLobby matchId={matchId} />
         </div>
       </>
     )
@@ -245,13 +270,13 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
         Реванш, ставка {money(stake)}
       </Button>
       {mode === 'room' ? (
-        <ToLobby />
+        <ToLobby matchId={matchId} />
       ) : (
         <div className="acts">
           <button type="button" className="b out" onClick={search}>
             Другой соперник
           </button>
-          <ToLobby />
+          <ToLobby matchId={matchId} />
         </div>
       )}
     </>

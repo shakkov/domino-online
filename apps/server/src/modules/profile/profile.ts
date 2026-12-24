@@ -12,6 +12,7 @@ import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
 import {
   account,
+  adViews,
   chests,
   matches,
   matchPlayers,
@@ -35,6 +36,7 @@ import {
   userItems,
 } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
+import type { Ads } from '../ads/ads.ts'
 import { equippedOf } from '../items/items.ts'
 import { badgesOf } from '../seasons/seasons.ts'
 import type { Wallet } from '../wallet/wallet.ts'
@@ -75,8 +77,10 @@ export const toPlayer = (p: Pick<Profile, 'nickname' | 'avatarId'> | null, ratin
 export class Profiles {
   private readonly db: Db
   private readonly wallet: Wallet
+  private readonly ads: Ads
   private readonly topupEnabled: boolean
-  constructor(db: Db, wallet: Wallet, topupEnabled: boolean) {
+  constructor(db: Db, wallet: Wallet, ads: Ads, topupEnabled: boolean) {
+    this.ads = ads
     this.topupEnabled = topupEnabled
     this.db = db
     this.wallet = wallet
@@ -105,7 +109,7 @@ export class Profiles {
 
   async me(account: { id: string }): Promise<Me> {
     const profile = await this.ensure(account.id)
-    const [balance, topupRemaining, [active], [room], stats, [recovery], equipped, [progress], badges] =
+    const [balance, topupRemaining, [active], [room], stats, [recovery], equipped, [progress], badges, ads] =
       await Promise.all([
         this.wallet.balance(account.id),
         this.wallet.topupRemaining(account.id),
@@ -130,6 +134,7 @@ export class Profiles {
           .from(playerProgress)
           .where(eq(playerProgress.userId, account.id)),
         badgesOf(this.db, account.id),
+        this.ads.infoFor(account.id),
       ])
     const ratings = Object.fromEntries(
       GAMES.map((game) => {
@@ -152,6 +157,7 @@ export class Profiles {
       level: Math.min(progress?.level ?? 1, MAX_LEVEL),
       badges,
       topupEnabled: this.topupEnabled,
+      ads,
     }
   }
 
@@ -362,6 +368,7 @@ export class Profiles {
         userItems,
         userEquipped,
         chests,
+        adViews,
         playerSeason,
         seasonRatings,
         matchRewards,

@@ -585,11 +585,38 @@ export function Stage({
   )
 }
 
+export function Switch(props: {
+  title: string
+  note: string
+  checked: boolean
+  onChange: (on: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <div className="set">
+      <label htmlFor={id}>
+        <b>{props.title}</b>
+        <br />
+        <span className="mute sm">{props.note}</span>
+      </label>
+      <input
+        className="sw"
+        type="checkbox"
+        role="switch"
+        aria-checked={props.checked}
+        id={id}
+        checked={props.checked}
+        onChange={(e) => props.onChange(e.target.checked)}
+      />
+    </div>
+  )
+}
+
 export function BackLink({
   to,
   children,
 }: {
-  to: '/login' | '/signup' | '/wallet' | '/profile' | '/profile/history'
+  to: '/login' | '/signup' | '/wallet' | '/profile' | '/profile/history' | '/profile/settings'
   children: ReactNode
 }) {
   return (

@@ -1,6 +1,7 @@
 import { GAMES, type SeasonResult } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { api, queries, queryClient } from '../../lib/api.ts'
 import { coins, lowerFirst, money, plural } from '../../lib/format.ts'
 import { LeagueBadge, leagueName, seasonName, themeOf } from '../../ui/season.tsx'
@@ -9,11 +10,12 @@ import { useLive } from '../match/store.ts'
 import { GAME_NAME } from '../match/texts.ts'
 import { useHoldToasts } from './rewards.ts'
 
-/** Итог прошлого сезона при первом входе после его конца. Окно нового уровня показываем раньше. */
-export function SeasonEnd() {
-  const { data } = useQuery(queries.seasonLast)
+/** Итог прошлого сезона при первом входе после его конца. Окно нового уровня показываем раньше, остальные вопросы (after) позже. */
+export function SeasonEnd({ after }: { after: ReactNode }) {
+  const { data, isPending } = useQuery(queries.seasonLast)
   const waits = useLive((s) => s.levelUp !== null)
-  return data && !waits ? <Summary {...data} /> : null
+  if (waits || isPending) return null
+  return data ? <Summary {...data} /> : after
 }
 
 function Summary(result: SeasonResult) {

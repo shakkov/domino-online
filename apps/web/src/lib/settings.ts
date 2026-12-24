@@ -16,6 +16,8 @@ type Settings = {
   /** Последняя своя сумма и была ли она последним выбором. */
   ownStake: number | null
   own: boolean
+  /** Можно ли подбирать рекламу под игрока. null: ещё не спрашивали. */
+  adConsent: 'personal' | 'basic' | null
   set: (patch: Partial<Omit<Settings, 'set'>>) => void
 }
 
@@ -32,6 +34,7 @@ export const useSettings = create<Settings>()(
       stake: null,
       ownStake: null,
       own: false,
+      adConsent: null,
       set: (patch) => set(patch),
     }),
     { name: 'domino-settings' },

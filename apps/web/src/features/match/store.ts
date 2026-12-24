@@ -6,6 +6,8 @@ import type {
   Presence,
   ProgressUpdate,
   QueueStatus,
+  RematchCloseReason,
+  RematchPause,
   RematchState,
   ServerEvents,
 } from '@domino/contracts'
@@ -30,6 +32,8 @@ type Live = {
   levelUp: { from: number; to: number; items: ProgressUpdate['items'] } | null
   cancelled: { matchId: string; refund: number } | null
   rematch: RematchState | null
+  /** Пауза перед реваншем. lost: почему он не начался. */
+  pause: (RematchPause & { lost: RematchCloseReason | null }) | null
   chat: ChatMessage[]
   unread: number
   room: RoomUpdate | null
@@ -49,6 +53,7 @@ const empty: Live = {
   levelUp: null,
   cancelled: null,
   rematch: null,
+  pause: null,
   chat: [],
   unread: 0,
   room: null,

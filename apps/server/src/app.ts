@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import {
+  adNextSchema,
   botMatchSchema,
   createRoomSchema,
   deleteAccountSchema,
@@ -30,6 +31,8 @@ import { session } from './db/schema.ts'
 import { AppError } from './errors.ts'
 import { Limiter, networkOf } from './limiter.ts'
 import { loggerOptions } from './log.ts'
+import { Ads } from './modules/ads/ads.ts'
+import { adsHost } from './modules/ads/frame.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
 import { authRoutes } from './modules/auth/routes.ts'
 import { Chat } from './modules/chat/chat.ts'
@@ -95,7 +98,8 @@ export async function buildApp(config: Config, options: Options = {}) {
   const rt = new Realtime()
   const auth = createAuth(config, db, (ended) => rt.endSession(ended.id))
   const wallet = new Wallet(db)
-  const profiles = new Profiles(db, wallet, config.TOPUP_ENABLED)
+  const ads = new Ads(db, config)
+  const profiles = new Profiles(db, wallet, ads, config.TOPUP_ENABLED)
   const seasons = new Seasons(db)
   const progress = new Progress(db, wallet, seasons, rt, log)
   const items = new Items(db, wallet, progress)
@@ -110,7 +114,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     rt.retire()
   })
   const matches = new Matches(db, wallet, seasons, rt, log, timing, lease)
-  const rematches = new Rematches(matches, wallet, rt, log, timing)
+  const rematches = new Rematches(matches, wallet, ads, rt, log, timing)
   const queue = new Matchmaking(db, matches, profiles, wallet, rt, log)
   const rooms = new Rooms(db, matches, profiles, wallet, rt, log)
   const history = new History(db)
@@ -133,6 +137,9 @@ export async function buildApp(config: Config, options: Options = {}) {
 
   // ---- общие правила HTTP
 
+  const adsPage = adsHost(config)
+  if (adsPage) app.addHook('onRequest', adsPage)
+
   const secure = config.APP_URL.startsWith('https:')
   await app.register(helmet, {
     contentSecurityPolicy: {
@@ -148,6 +155,7 @@ export async function buildApp(config: Config, options: Options = {}) {
         baseUri: ["'none'"],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
+        frameSrc: [config.ADS_PROVIDER === 'none' ? "'none'" : (config.ADS_ORIGIN ?? "'none'")],
       },
     },
     frameguard: { action: 'deny' },
@@ -319,6 +327,10 @@ export async function buildApp(config: Config, options: Options = {}) {
     const me = await player(req)
     return seasons.leaderboard(me.id, parse(gameQuery, req.query).game)
   })
+  app.post('/api/ads/next', async (req) => {
+    const me = await changing(req)
+    return { show: await ads.take(me.id, parse(adNextSchema, req.body).matchId) }
+  })
   app.get('/api/chests', async (req) => chests.list((await player(req)).id))
   app.post('/api/chests/:id/open', async (req) => {
     const me = await changing(req)
@@ -433,7 +445,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     },
     onOffline(userId) {
       queue.drop(userId)
-      rematches.leave(userId)
+      rematches.offline(userId)
       matches.setOnline(userId, false)
       chat.forget(userId)
     },
@@ -456,6 +468,7 @@ export async function buildApp(config: Config, options: Options = {}) {
       'rematch:offer': (userId, d) => rematches.offer(userId, d.matchId),
       'rematch:cancel': (userId, d) => rematches.cancel(userId, d.matchId),
       'rematch:decline': (userId, d) => rematches.decline(userId, d.matchId),
+      'rematch:ready': (userId, d) => rematches.ready(userId, d.matchId),
       'chat:send': (userId, d) => chat.send(userId, d.matchId, d.text),
     },
   })

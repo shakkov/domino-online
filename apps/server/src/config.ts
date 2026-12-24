@@ -36,6 +36,18 @@ const schema = z
     ALLOW_SIMULATED_FAILURES: flag,
     /** Тестовое пополнение без денег. Выключено: монеты дают бонус, задания и уровни. */
     TOPUP_ENABLED: flag,
+    /** Реклама: none её выключает, test показывает свою заглушку, google-test тестовые объявления Google. */
+    ADS_PROVIDER: z.enum(['none', 'test', 'google-test']).default('none'),
+    /** Отдельный адрес рекламного кадра. Это должен быть другой сайт, иначе скрипты сети увидят игру. */
+    ADS_ORIGIN: z
+      .url()
+      .transform((v) => new URL(v).origin)
+      .optional(),
+    /** Номер издателя. Для тестового режима подходит пример из документации Google. */
+    ADS_GOOGLE_CLIENT: z
+      .string()
+      .regex(/^ca-pub-\d+$/)
+      .default('ca-pub-123456789'),
     /** Заголовок, в который хостинг сам кладёт адрес посетителя и не принимает его снаружи. На Render это cf-connecting-ip. */
     CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
     /** Адреса прокси через запятую, IP или CIDR. Только от них принимаем X-Forwarded-For и X-Forwarded-Proto. */
@@ -50,8 +62,14 @@ const schema = z
       ),
   })
   .superRefine((c, ctx) => {
-    if (c.NODE_ENV !== 'production') return
     const deny = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+    if (c.ADS_PROVIDER !== 'none') {
+      if (!c.ADS_ORIGIN) deny('ADS_ORIGIN', 'Рекламе нужен отдельный адрес')
+      else if (new URL(c.ADS_ORIGIN).hostname === new URL(c.APP_URL).hostname)
+        deny('ADS_ORIGIN', 'Адрес рекламы не должен совпадать с адресом игры')
+    }
+    if (c.NODE_ENV !== 'production') return
+    if (c.ADS_ORIGIN && !c.ADS_ORIGIN.startsWith('https:')) deny('ADS_ORIGIN', 'В production нужен https')
     if (c.ALLOW_SIMULATED_FAILURES) deny('ALLOW_SIMULATED_FAILURES', 'В production должно быть выключено')
     if (!c.APP_URL.startsWith('https:')) deny('APP_URL', 'В production нужен https')
     if (c.BETTER_AUTH_SECRET.includes(DEV_SECRET)) deny('BETTER_AUTH_SECRET', 'Это секрет для разработки')

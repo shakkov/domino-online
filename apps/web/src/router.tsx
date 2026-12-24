@@ -10,12 +10,14 @@ import {
   useRouterState,
 } from '@tanstack/react-router'
 import { useEffect } from 'react'
+import { AdLayer } from './features/ads/AdLayer.tsx'
 import { connect } from './features/match/socket.ts'
 import { freshCode } from './features/profile/recovery.tsx'
 import { failureOf, queries, queryClient } from './lib/api.ts'
 import { returnTo, seeking, signedIn } from './lib/session.ts'
 import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
+import { AdSettings } from './routes/ads.tsx'
 import { Forgot, Login, Onboard, SaveCode, SignUp } from './routes/auth.tsx'
 import { Chest } from './routes/chest.tsx'
 import { NotFound, ServerError } from './routes/errors.tsx'
@@ -47,6 +49,7 @@ function Root() {
     <div className={`z ${colorDots ? '' : 'mono'}`}>
       <FeltPatterns />
       <Outlet />
+      <AdLayer />
       {notice && (
         <Toast
           key={notice.id}
@@ -295,6 +298,12 @@ const routes = [
       path: '/profile/settings',
       component: Settings,
       staticData: { title: 'Настройки' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/profile/settings/ads',
+      component: AdSettings,
+      staticData: { title: 'Реклама' },
     }),
   ]),
 ] as const

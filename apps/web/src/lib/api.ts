@@ -112,6 +112,9 @@ export const api = {
   openChest: (id: string, timeout: number) =>
     post<ChestOpened>(`/api/chests/${encodeURIComponent(id)}/open`, {}, timeout),
   seasonSeen: () => post('/api/season/last/seen'),
+  /** Можно ли показать рекламу за эту партию. Ответ «да» сразу засчитан. */
+  nextAd: (matchId: string, timeout: number) =>
+    post<{ show: boolean }>('/api/ads/next', { matchId }, timeout),
   playBot: (game: Game) => post<{ matchId: string }>('/api/matches/bot', { game }),
 }
 

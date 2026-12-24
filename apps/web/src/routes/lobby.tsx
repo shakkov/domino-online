@@ -2,6 +2,7 @@ import { type Me, MIN_STAKE, type Stake } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
+import { ConsentDialog, LobbyAd } from '../features/ads/AdLayer.tsx'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
@@ -41,6 +42,9 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
   const [renewing, setRenewing] = useState(false)
   const unfinished = useUnfinished()
   const balance = me?.balance ?? 0
+  const consent = useSettings((s) => s.adConsent)
+  // О cookies спрашиваем до первого показа, а не при первом входе.
+  const asks = me?.ads?.free === 0 && consent === null
   const isNew = matches.data?.pages[0]?.items.length === 0
   return (
     <Shell section="lobby" overlay={overlay}>
@@ -89,10 +93,11 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
           ) : (
             <RecentMatches />
           )}
+          <LobbyAd />
         </div>
       </main>
       {renewing && <CodeDialog onClose={() => setRenewing(false)} />}
-      {!unfinished && !overlay && !renewing && <SeasonEnd />}
+      {!unfinished && !overlay && !renewing && <SeasonEnd after={asks && <ConsentDialog />} />}
     </Shell>
   )
 }

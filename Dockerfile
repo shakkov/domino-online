@@ -22,6 +22,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 RUN pnpm install --frozen-lockfile --prod --filter '@domino/server...'
 COPY packages packages
 COPY apps/server apps/server
+COPY apps/ads apps/ads
 COPY --from=web /app/apps/web/dist apps/web/dist
 USER node
 EXPOSE 3000
