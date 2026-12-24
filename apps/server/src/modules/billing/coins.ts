@@ -24,6 +24,8 @@ const DISPUTES = 2
 
 const creditKey = (p: Pick<Purchase, 'provider' | 'transactionId'>) =>
   `coins:${p.provider}:${p.transactionId}`
+/** Монеты, вернувшиеся после отказа в просьбе. У каждой просьбы свои записи в журнале. */
+const refusedKey = (p: Purchase) => `coins_refused:${p.provider}:${p.transactionId}:${p.refundAsks}`
 
 function statusOf({ back, disputed }: Totals, amount: number): Purchase['status'] {
   if (disputed > 0) return 'disputed'
@@ -130,11 +132,17 @@ export class Coins {
       await this.wallet.coins(tx, userId)
       if (row.provider !== this.provider?.name || !(await this.refundUntil(tx, row)))
         throw new AppError('REFUND_UNAVAILABLE')
+      const refundAsks = row.refundAsks + 1
       await this.wallet.revokeCoins(tx, userId, row.coins, {
-        key: `coins_refund_ask:${row.provider}:${row.transactionId}`,
+        key: `coins_refund_ask:${row.provider}:${row.transactionId}:${refundAsks}`,
         item: `${row.amountMinor}:${row.currency}`,
       })
-      return this.save(tx, row, { status: 'refunding', coinsRevoked: row.coins })
+      return this.save(tx, row, {
+        status: 'refunding',
+        coinsRevoked: row.coins,
+        refundAsks,
+        refundAskedAt: null,
+      })
     })
     // Сервис не ответил: просьбу повторит reconcile.
     if (!purchase.refundAskedAt)
@@ -288,14 +296,7 @@ export class Coins {
   private async adjust(tx: Tx, purchase: Purchase, event: CoinsEvent): Promise<Purchase> {
     const { type } = event
     const adjustmentId = event.adjustmentId ?? event.id
-    if (type === 'refund_rejected') {
-      if (purchase.status !== 'refunding') return purchase
-      if (!purchase.userId)
-        this.log.error(
-          { err: new Error('Сервис отказал в возврате'), purchase: purchase.id },
-          'refund rejected',
-        )
-    } else if (type !== 'paid') {
+    if (type !== 'paid') {
       const added = await tx
         .insert(coinAdjustments)
         .values({
@@ -307,7 +308,17 @@ export class Coins {
         })
         .onConflictDoNothing()
         .returning()
+      // Тот же возврат или отказ в другом событии. Отказ прежней просьбы новую не отменяет.
       if (!added.length) return purchase
+    }
+    const refused = type === 'refund_rejected'
+    if (refused) {
+      if (purchase.status !== 'refunding') return purchase
+      if (!purchase.userId)
+        this.log.error(
+          { err: new Error('Сервис отказал в возврате'), purchase: purchase.id },
+          'refund rejected',
+        )
     }
     const totals = await this.totals(tx, purchase.id)
     const back = Math.min(Math.max(totals.back, 0), purchase.amountMinor)
@@ -315,15 +326,23 @@ export class Coins {
     const change = coinsRevoked - purchase.coinsRevoked
     // До оплаты на счёте ничего нет: credit потом учтёт забранное.
     if (purchase.userId && purchase.paidAt) {
-      const id = `${purchase.provider}:${adjustmentId}`
+      // Спор и возврат могут прийти под одним номером, поэтому в ключе есть и вид.
+      const id = `${purchase.provider}:${type}:${adjustmentId}`
       const item = `${event.amount}:${event.currency}`
       if (change > 0)
         await this.wallet.revokeCoins(tx, purchase.userId, change, { key: `coins_refund:${id}`, item })
       if (change < 0)
-        await this.wallet.restoreCoins(tx, purchase.userId, -change, { key: `coins_restore:${id}`, item })
+        await this.wallet.restoreCoins(tx, purchase.userId, -change, {
+          key: refused ? refusedKey(purchase) : `coins_restore:${id}`,
+          item,
+        })
     }
     if (purchase.userId && type === 'chargeback') await this.countDisputes(tx, purchase.userId)
-    return this.save(tx, purchase, { status: statusOf(totals, purchase.amountMinor), coinsRevoked })
+    return this.save(tx, purchase, {
+      status: statusOf(totals, purchase.amountMinor),
+      coinsRevoked,
+      ...(refused ? { refundAskedAt: null } : {}),
+    })
   }
 
   private async totals(tx: Tx, purchaseId: string): Promise<Totals> {
@@ -354,7 +373,9 @@ export class Coins {
     if (!userId || !paidAt || status !== 'paid') return null
     const until = new Date(paidAt.getTime() + COINS_REFUND_DAYS * DAY)
     if (until.getTime() <= Date.now()) return null
-    const lowest = await this.wallet.lowestSince(tx, userId, creditKey(purchase))
+    // Своё же списание по прошлой просьбе тратой не считаем: до неё набор уже проверили.
+    const from = purchase.refundAsks ? refusedKey(purchase) : creditKey(purchase)
+    const lowest = await this.wallet.lowestSince(tx, userId, from)
     return lowest !== null && lowest >= coins ? until : null
   }
 
@@ -388,16 +409,24 @@ export class Coins {
   private async askRefund(purchase: Purchase) {
     const { provider } = this
     if (provider?.name !== purchase.provider) throw new Error('Нет сервиса, через который платили')
-    if (await provider.refund(purchase.transactionId)) {
+    const ask = `${purchase.id}:${purchase.refundAsks}`
+    if (await provider.refund(purchase.transactionId, ask)) {
+      // Пока сервис отвечал, могли прийти и отказ, и новая просьба: её не отмечаем.
       await this.db
         .update(coinPurchases)
         .set({ refundAskedAt: new Date() })
-        .where(eq(coinPurchases.id, purchase.id))
+        .where(
+          and(
+            eq(coinPurchases.id, purchase.id),
+            eq(coinPurchases.status, 'refunding'),
+            eq(coinPurchases.refundAsks, purchase.refundAsks),
+          ),
+        )
       return
     }
     await this.apply(provider, {
       kind: 'coins',
-      id: `refused:${purchase.id}`,
+      id: `refused:${ask}`,
       type: 'refund_rejected',
       at: new Date(),
       checkoutId: purchase.checkoutId,

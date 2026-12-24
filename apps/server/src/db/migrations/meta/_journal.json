@@ -85,6 +85,13 @@
       "when": 1798146198764,
       "tag": "0011_coin_purchases",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798147969664,
+      "tag": "0012_coin_refund_asks",
+      "breakpoints": true
     }
   ]
 }

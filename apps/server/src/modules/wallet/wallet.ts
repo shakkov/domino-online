@@ -114,8 +114,12 @@ export class Wallet {
     return { balance: row?.balance ?? 0, debt: row?.coinDebt ?? 0 }
   }
 
-  /** Проводит записи одной транзакцией. Кошельки блокируются по порядку user_id. */
-  private async post(tx: Tx, entries: Entry[]): Promise<Map<string, number>> {
+  /**
+   * Проводит записи одной транзакцией. Кошельки блокируются по порядку user_id.
+   * Запись с таким ключом уже есть: это ошибка, иначе вызывающий счёл бы монеты списанными или начисленными.
+   * repeatable: повтор законный, его пропускаем.
+   */
+  private async post(tx: Tx, entries: Entry[], repeatable = false): Promise<Map<string, number>> {
     const ids = [...new Set(entries.map((e) => e.userId))]
     if (!ids.length) return new Map()
     const rows = await tx
@@ -143,7 +147,10 @@ export class Wallet {
         })
         .onConflictDoNothing({ target: walletEntries.idempotencyKey })
         .returning({ id: walletEntries.id })
-      if (!inserted.length) continue
+      if (!inserted.length) {
+        if (repeatable) continue
+        throw new Error(`Запись журнала уже есть: ${e.key}`)
+      }
       if (after < 0) throw new AppError('INSUFFICIENT_FUNDS', { userId: e.userId })
       balances.set(e.userId, after)
       await tx.update(wallets).set({ balance: after }).where(eq(wallets.userId, e.userId))
@@ -153,7 +160,12 @@ export class Wallet {
 
   async open(tx: Tx, userId: string) {
     await tx.insert(wallets).values({ userId }).onConflictDoNothing()
-    await this.post(tx, [{ userId, kind: 'signup_bonus', amount: SIGNUP_BONUS, key: `signup:${userId}` }])
+    // Первые запросы нового игрока могут прийти сразу вдвоём.
+    await this.post(
+      tx,
+      [{ userId, kind: 'signup_bonus', amount: SIGNUP_BONUS, key: `signup:${userId}` }],
+      true,
+    )
   }
 
   holdStakes(tx: Tx, matchId: string, stake: number, userIds: string[]) {
@@ -185,6 +197,7 @@ export class Wallet {
         matchId,
         key: `match:${matchId}:refund:${userId}`,
       })),
+      true,
     )
   }
 
@@ -257,8 +270,9 @@ export class Wallet {
     await tx.update(wallets).set({ coinDebt }).where(eq(wallets.userId, userId))
   }
 
+  /** Награда с тем же ключом второй раз не начисляется. */
   give(tx: Tx, gifts: Gift[]) {
-    return this.post(tx, gifts)
+    return this.post(tx, gifts, true)
   }
 
   async reliefTaken(userId: string, day: string, db: Db | Tx = this.db): Promise<boolean> {

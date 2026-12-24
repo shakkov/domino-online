@@ -55,8 +55,11 @@ export interface PaymentProvider {
   portalUrl(subscriptionId: string): Promise<string>
   /** Отменяет продление. Оплаченный срок остаётся. */
   cancel(subscriptionId: string): Promise<void>
-  /** Просит вернуть деньги за набор целиком. Повтор второго возврата не создаёт. Итог придёт уведомлением. false: отказ. */
-  refund(transactionId: string): Promise<boolean>
+  /**
+   * Просит вернуть деньги за набор целиком. Итог придёт уведомлением. false: отказ.
+   * Повтор с тем же ключом второго возврата не создаёт. После отказа новая просьба приходит с новым ключом.
+   */
+  refund(transactionId: string, key: string): Promise<boolean>
   /** Оплата, о которой уведомление могло не дойти. null: ещё не заплатили. */
   findPayment(checkoutId: string): Promise<CoinsEvent | null>
 }

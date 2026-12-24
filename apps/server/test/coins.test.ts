@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import type { CoinsInfo, Me } from '@domino/contracts'
+import { uuidv7 } from 'uuidv7'
 import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import { TestBilling } from '../src/modules/billing/test.ts'
@@ -64,8 +65,9 @@ async function spend(p: P, amount: number) {
   await query(
     `with b as (update wallets set balance = balance - $2 where user_id = $1 returning balance)
      insert into wallet_entries (id, user_id, kind, amount, balance_after, idempotency_key)
-     select uuidv7(), $1, 'stake_hold', -$2::int, balance, $3 from b`,
-    [p.me.id, amount, randomUUID()],
+     select $4, $1, 'stake_hold', -$2::int, balance, $3 from b`,
+    // Номер по часам сервера, а не базы: порядок журнала держится на номерах.
+    [p.me.id, amount, randomUUID(), uuidv7()],
   )
 }
 
@@ -297,6 +299,70 @@ describe('возврат по просьбе', () => {
     } finally {
       refund.mockRestore()
     }
+  })
+
+  it.each(['сразу', 'позже'])('отказ %s и снова просьба: монет не прибавляется', async (when) => {
+    // Фоновая проверка может повторить ту же просьбу, но с тем же ключом.
+    const keys = new Set<string>()
+    const refund = vi.spyOn(TestBilling.prototype, 'refund')
+    refund.mockImplementation(async (...args: string[]) => {
+      keys.add(args[1] ?? '')
+      return when === 'позже'
+    })
+    try {
+      const { p, id, start } = await buyer()
+      for (let i = 1; i <= 3; i++) {
+        const { body } = await ask(p)
+        expect(keys.size).toBe(i)
+        if (when === 'позже') {
+          expect(body.purchases[0].status).toBe('refunding')
+          expect(await balance(p)).toBe(start)
+          const no = eventFor(id, 'refund_rejected')
+          // Об одном отказе сервис может сообщить дважды.
+          await Promise.all([send(no), send({ ...no, id: randomUUID() })])
+        }
+        expect(await balance(p)).toBe(start + COINS)
+        expect(await ledger(p)).toBe(start + COINS)
+        expect(await purchases(id)).toMatchObject([
+          { status: 'paid', coins_revoked: 0, refund_asked_at: null, refund_asks: i },
+        ])
+      }
+      // Теперь сервис согласен: уходят и деньги, и монеты.
+      refund.mockRestore()
+      expect((await ask(p)).body.purchases[0].status).toBe('refunded')
+      expect(await balance(p)).toBe(start)
+      expect(await ledger(p)).toBe(start)
+    } finally {
+      refund.mockRestore()
+    }
+  })
+
+  it('повтор прежнего отказа новую просьбу не отменяет, а потраченное после отказа не вернуть', async () => {
+    const refund = vi.spyOn(TestBilling.prototype, 'refund').mockResolvedValue(true)
+    try {
+      const { p, id, start } = await buyer()
+      await ask(p)
+      const no = eventFor(id, 'refund_rejected')
+      await send(no)
+      await ask(p)
+      expect(await send({ ...no, id: randomUUID() })).toBe(200)
+      expect(await purchases(id)).toMatchObject([{ status: 'refunding', coins_revoked: COINS }])
+      expect(await balance(p)).toBe(start)
+      await send(eventFor(id, 'refund_rejected'))
+      await spend(p, start + 1)
+      expect((await ask(p)).body.code).toBe('REFUND_UNAVAILABLE')
+    } finally {
+      refund.mockRestore()
+    }
+  })
+
+  it('возврат и спор под одним номером не путаются', async () => {
+    const { p, id, start } = await buyer()
+    const half = eventFor(id, 'refund', { amount: 100 })
+    await send(half)
+    expect(await send(eventFor(id, 'chargeback', { amount: 99, adjustmentId: half.adjustmentId }))).toBe(200)
+    expect(await balance(p)).toBe(start)
+    expect(await ledger(p)).toBe(start)
   })
 })
 

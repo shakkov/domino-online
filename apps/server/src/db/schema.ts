@@ -420,6 +420,8 @@ export const coinPurchases = pgTable(
     paidAt: time('paid_at'),
     /** Сервис принял просьбу о возврате. Без этого просьбу повторяем. */
     refundAskedAt: time('refund_asked_at'),
+    /** Сколько раз игрок просил вернуть деньги. После отказа можно попросить снова. */
+    refundAsks: integer('refund_asks').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -429,7 +431,7 @@ export const coinPurchases = pgTable(
   ],
 )
 
-/** Возвраты и споры по наборам. Один и тот же сервис может прислать в нескольких событиях. */
+/** Возвраты, отказы в них и споры по наборам. Один и тот же сервис может прислать в нескольких событиях. */
 export const coinAdjustments = pgTable(
   'coin_adjustments',
   {
@@ -438,7 +440,7 @@ export const coinAdjustments = pgTable(
     purchaseId: uuid('purchase_id')
       .notNull()
       .references(() => coinPurchases.id),
-    type: text('type').$type<'refund' | 'chargeback' | 'chargeback_reverse'>().notNull(),
+    type: text('type').$type<'refund' | 'chargeback' | 'chargeback_reverse' | 'refund_rejected'>().notNull(),
     amountMinor: integer('amount_minor').notNull(),
     createdAt: createdAt(),
   },

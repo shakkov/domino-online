@@ -1,3 +1,4 @@
+import { uuidv7 } from 'uuidv7'
 import { describe, expect, it } from 'vitest'
 import { startWorld } from './harness.ts'
 
@@ -267,8 +268,8 @@ describe('кошелёк', () => {
     const p = await w.player()
     await w.pool.query(
       `insert into wallet_entries (id, user_id, kind, amount, balance_after, idempotency_key)
-       select uuidv7(), $1::uuid, 'topup', 0, 1000, 'fill:' || $1::text || g from generate_series(1, 24) g`,
-      [p.me.id],
+       select id, $1::uuid, 'topup', 0, 1000, 'fill:' || id from unnest($2::uuid[]) id`,
+      [p.me.id, Array.from({ length: 24 }, () => uuidv7())],
     )
     const first = (await p.http('GET', '/api/wallet/entries')).body
     expect(first.items).toHaveLength(20)
