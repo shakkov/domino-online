@@ -15,7 +15,7 @@ import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Board, MIDDLE } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Alert, Button, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
+import { Button, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
 import { Tabs } from './profile.tsx'
 
 const CHAIN: ChainData = {
@@ -69,6 +69,16 @@ function Shop({ shop }: { shop: Backgrounds }) {
   const item = shop.items.find((i) => i.id === (picked ?? shop.selected))
   const id = item?.id ?? shop.selected
   const onTable = id === shop.selected
+  const price = item?.price ?? 0
+  const state = onTable ? 'table' : item?.owned ? 'owned' : balance < price ? 'short' : 'buy'
+  const notes = (lack: number, rest: number) => ({
+    table: 'Этот фон вы видите в партиях. У соперника свой.',
+    owned: 'Фон ваш, для домино и нард. Соперник его не увидит.',
+    short: `Не хватает ${money(lack)} монет. На счёте ${money(balance)}.`,
+    buy: `Останется ${money(rest)} монет. Фон ваш навсегда, для домино и нард.`,
+  })
+  // Самые длинные варианты пояснений: по ним карточка держит высоту.
+  const longest = Object.values(notes(Math.max(...shop.items.map((i) => i.price)), balance))
 
   return (
     <div className="fsh">
@@ -107,7 +117,7 @@ function Shop({ shop }: { shop: Backgrounds }) {
       </section>
       <div className="col" style={{ gap: 20 }}>
         <section className="fac" aria-live="polite">
-          <div className="row sp wrap">
+          <div className="row sp">
             <h2>{feltName(id)}</h2>
             {onTable ? (
               <span className="tag w">
@@ -120,31 +130,37 @@ function Shop({ shop }: { shop: Backgrounds }) {
               <span className="tag n">Куплен</span>
             ) : (
               <span style={{ fontSize: 22 }}>
-                <Coin size={26}>{money(item?.price ?? 0)}</Coin>
+                <Coin size={26}>{money(price)}</Coin>
               </span>
             )}
           </div>
-          {onTable ? (
-            <p className="mute">Этот фон вы видите в партиях. У соперника свой.</p>
-          ) : item?.owned ? (
+          {/* Невидимые пояснения лежат под настоящим: место всегда по самому длинному, карточка не прыгает. */}
+          <div className="same">
+            {longest.map((text) => (
+              <p key={text} className="size" aria-hidden="true">
+                {text}
+              </p>
+            ))}
+            <p className={state === 'short' ? undefined : 'mute'}>
+              {notes(price - balance, balance - price)[state]}
+            </p>
+          </div>
+          {state === 'table' ? (
+            <button type="button" className="b big full" disabled>
+              Уже на столе
+            </button>
+          ) : state === 'owned' ? (
             <Button className="big full" onClick={() => choose.mutate(id)}>
               Поставить на стол
             </Button>
-          ) : item && balance < item.price ? (
-            <>
-              <Alert kind="warn">
-                Не хватает {money(item.price - balance)} монет. На счёте {money(balance)}.
-              </Alert>
-              <Link className="b big full" to="/wallet/topup">
-                Пополнить
-              </Link>
-            </>
+          ) : state === 'short' ? (
+            <Link className="b big full" to="/wallet/topup">
+              Пополнить
+            </Link>
           ) : (
-            item && (
-              <Button className="big full" onClick={() => setBuying({ item, balance })}>
-                Купить за {money(item.price)}
-              </Button>
-            )
+            <Button className="big full" onClick={() => item && setBuying({ item, balance })}>
+              Купить за {money(price)}
+            </Button>
           )}
         </section>
         <FeltCards
