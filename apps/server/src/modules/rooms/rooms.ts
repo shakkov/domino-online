@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { type Game, ROOM_TTL_MS, type RoomInfo, type Stake } from '@domino/contracts'
+import { CODE_ALPHABET, type Game, ROOM_TTL_MS, type RoomInfo, type Stake } from '@domino/contracts'
 import { and, desc, eq, lte } from 'drizzle-orm'
 import type { Db } from '../../db/index.ts'
 import { profiles, rooms } from '../../db/schema.ts'
@@ -10,9 +10,7 @@ import type { Matches } from '../match/match.ts'
 import type { Profiles } from '../profile/profile.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 
-/** Без похожих знаков: нет 0 и O, 1, I и L, 5 и S, 8 и B, 2 и Z. */
-const ALPHABET = '34679ACDEFGHJKMNPQRTUVWXY'
-const newCode = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
+const newCode = () => Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
 
 export class Rooms {
   private readonly db: Db

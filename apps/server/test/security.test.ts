@@ -27,23 +27,32 @@ describe('сессия', () => {
   it('токен живёт только в HttpOnly-куке, в ответах его нет', async () => {
     const p = w.newPlayer()
     const signUp = await p.signUp()
-    const verify = await p.http('POST', '/api/auth/email-otp/verify-email', { email: p.email, otp: p.code() })
     const cookie = p.setCookies.find((c) => c.startsWith('domino.session_token='))
     expect(cookie).toMatch(/HttpOnly/i)
     expect(cookie).toMatch(/SameSite=Lax/i)
     expect(cookie).toMatch(/Path=\//)
     expect(cookie).not.toMatch(/Domain/i)
-    const signIn = await p.http('POST', '/api/auth/sign-in/email', { email: p.email, password: PASSWORD })
-    for (const res of [signUp, verify, signIn]) expect(res).toMatchObject({ status: 200, body: { ok: true } })
-    for (const res of [signUp, verify, signIn]) expect(Object.keys(res.body)).toEqual(['ok'])
+    expect(p.setCookies.find((c) => c.startsWith('domino.device='))).toMatch(/HttpOnly; SameSite=Lax/)
+    expect(Object.keys(signUp.body)).toEqual(['recoveryCode'])
+    expect(await p.signIn()).toMatchObject({ status: 200, body: { ok: true } })
   })
 
-  it('закрыты адреса, которые отдают или меняют чужие сессии', async () => {
+  it('адреса Better Auth наружу не выходят', async () => {
     const p = await w.player()
     for (const path of ['get-session', 'list-sessions']) {
       expect((await p.http('GET', `/api/auth/${path}`)).status).toBe(404)
     }
-    for (const path of ['list-sessions', 'revoke-sessions', 'change-email', 'update-user', 'delete-user']) {
+    for (const path of [
+      ...[
+        'list-sessions',
+        'revoke-sessions',
+        'change-email',
+        'update-user',
+        'delete-user',
+        'change-password',
+      ],
+      ...['sign-up/email', 'sign-in/email', 'request-password-reset', 'reset-password'],
+    ]) {
       expect((await p.http('POST', `/api/auth/${path}`, {})).status).toBe(404)
     }
   })
@@ -63,83 +72,62 @@ describe('сессия', () => {
   })
 })
 
-describe('почта и пароль', () => {
-  it('чужая повторная регистрация не подменяет пароль: код действует только в своём браузере', async () => {
-    const victim = w.newPlayer()
-    await victim.signUp('victim-password')
-    const attacker = w.newPlayer()
-    await attacker.http('POST', '/api/auth/sign-up/email', {
-      name: 'x',
-      email: victim.email,
-      password: 'attacker-password',
-    })
-    const res = await victim.http('POST', '/api/auth/email-otp/verify-email', {
-      email: victim.email,
-      otp: victim.code(),
-    })
-    expect(res).toMatchObject({ status: 400, body: { code: 'INVALID_OTP' } })
-    expect(
-      (
-        await attacker.http('POST', '/api/auth/sign-in/email', {
-          email: victim.email,
-          password: 'attacker-password',
-        })
-      ).body.code,
-    ).toBe('EMAIL_NOT_VERIFIED')
-  })
-
+describe('подбор пароля', () => {
   /** Одновременные входы. address задаёт, с какого адреса идёт попытка. */
-  const attack = (email: string, count: number, address: (i: number) => string) =>
+  const attack = (nickname: string, count: number, address?: string) =>
     Promise.all(
-      Array.from({ length: count }, async (_, i) => {
-        const p = w.newPlayer()
-        const res = await fetch(`${w.base()}/api/auth/sign-in/email`, {
+      Array.from({ length: count }, async () => {
+        const res = await fetch(`${w.base()}/api/auth/sign-in`, {
           method: 'POST',
           headers: {
             origin: 'http://domino.test',
             'content-type': 'application/json',
-            'x-forwarded-for': address(i) || p.ip,
+            'x-forwarded-for': address ?? w.newPlayer().ip,
           },
-          body: JSON.stringify({ email, password: 'wrong-password' }),
+          body: JSON.stringify({ nickname, password: 'wrong-password' }),
         })
         return res.status
       }),
     )
   const count = (codes: number[], code: number) => codes.filter((c) => c === code).length
 
-  it('одновременный перебор пароля упирается в предел на почту', async () => {
+  it('упирается в предел на ник, но владельца со знакомого устройства не закрывает', async () => {
     const p = await w.player()
-    const codes = await attack(p.email, 60, () => '')
+    const codes = await attack(p.nickname, 60)
     expect([count(codes, 401), count(codes, 429)]).toEqual([50, 10])
+    expect((await w.newPlayer().signIn(PASSWORD, p.nickname)).status).toBe(429)
+    expect((await p.signIn()).status).toBe(200)
+    // Поддельная или чужая кука устройства отдельного счётчика не даёт.
+    const other = await w.player()
+    expect((await other.signIn(PASSWORD, p.nickname)).status).toBe(429)
+    const forged = w.newPlayer()
+    forged.cookie = `domino.device=${p.me.id}.${crypto.randomUUID()}.${'A'.repeat(43)}`
+    expect((await forged.signIn(PASSWORD, p.nickname)).status).toBe(429)
   })
 
-  it('чужие неудачи с одного адреса не закрывают вход владельцу', async () => {
+  it('у знакомого устройства свой предел', async () => {
     const p = await w.player()
-    const codes = await attack(p.email, 15, () => '10.9.9.9')
+    const tries: number[] = []
+    for (let i = 0; i < 11; i++) {
+      Object.assign(p, { ip: `10.7.0.${i}` })
+      tries.push((await p.signIn('wrong-password')).status)
+    }
+    expect(tries).toEqual([...Array(10).fill(401), 429])
+  })
+
+  it('с одного адреса не больше десяти попыток', async () => {
+    const p = await w.player()
+    const codes = await attack(p.nickname, 15, '10.9.9.9')
     expect([count(codes, 401), count(codes, 429)]).toEqual([10, 5])
-    const enter = () => p.http('POST', '/api/auth/sign-in/email', { email: p.email, password: PASSWORD })
-    // Удачный вход освобождает место: больше десяти подряд проходят.
-    for (let i = 0; i < 8; i++) expect((await enter()).status).toBe(200)
+    // Адреса IPv6 из одной сети считаются вместе.
+    const v6 = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => attack(`nobody_${i}`, 1, `2001:db8:1:2::${i + 1}`)),
+    )
+    expect(count(v6.flat(), 429)).toBe(2)
   })
+})
 
-  it('негодная повторная регистрация не стирает чужую', async () => {
-    const p = w.newPlayer()
-    await p.signUp()
-    const other = w.newPlayer()
-    const again = (data: object) => other.http('POST', '/api/auth/sign-up/email', { name: 'x', ...data })
-    expect((await again({ email: p.email, password: '1' })).body.code).toBe('PASSWORD_TOO_SHORT')
-    expect((await again({ email: p.email, password: 'x'.repeat(129) })).body.code).toBe('PASSWORD_TOO_LONG')
-    expect(
-      (await other.http('POST', '/api/auth/sign-in/email', { email: p.email, password: 'x'.repeat(129) }))
-        .body.code,
-    ).toBe('INVALID_EMAIL_OR_PASSWORD')
-    expect(
-      (await other.http('POST', '/api/auth/sign-up/email', { email: p.email, password: PASSWORD })).status,
-    ).toBe(400)
-    const verify = { email: p.email, otp: p.code() }
-    expect((await p.http('POST', '/api/auth/email-otp/verify-email', verify)).status).toBe(200)
-  })
-
+describe('сессия во времени', () => {
   it('продление входа доходит до куки браузера', async () => {
     const p = await w.player()
     const age = () =>
@@ -243,10 +231,11 @@ describe('партия и комната', () => {
 describe('данные', () => {
   it('управляющие символы отклоняются без внутренней ошибки', async () => {
     const [a, b] = [await w.player(), await w.player()]
-    const verify = { email: 'a\u0000@domino.test', otp: '123456' }
-    expect((await a.http('POST', '/api/auth/email-otp/verify-email', verify)).status).toBe(400)
-    const reset = { token: 'x\u0000y', newPassword: 'new-password' }
-    expect((await a.http('POST', '/api/auth/reset-password', reset)).status).toBe(400)
+    expect((await a.signIn('x', 'a\u0000b')).status).toBe(422)
+    expect(
+      (await a.http('POST', '/api/auth/recover', { nickname: 'x\u0000', code: 'y', newPassword: 'z' }))
+        .status,
+    ).toBe(422)
     const { code } = (await a.http('POST', '/api/rooms', { game: 'domino', stake: 50 })).body
     const { matchId } = (await b.http('POST', `/api/rooms/${code}/join`, {})).body
     expect(await a.emit('chat:send', { matchId, text: 'при\u0000вет' })).toEqual({
@@ -315,8 +304,6 @@ describe('данные', () => {
       MIGRATION_DATABASE_URL: 'postgres://owner@db/domino',
       BETTER_AUTH_SECRET: 'x'.repeat(44),
       APP_URL: 'https://domino.test',
-      SMTP_URL: 'smtp://mail',
-      MAIL_FROM: 'a@domino.test',
     }
     expect(loadConfig(good).APP_URL).toBe('https://domino.test')
     for (const bad of [

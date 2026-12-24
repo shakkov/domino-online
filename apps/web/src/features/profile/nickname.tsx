@@ -44,17 +44,25 @@ export function useNickname(initial: string) {
   }
 }
 
-export function NicknameField({ state }: { state: ReturnType<typeof useNickname> }) {
+export function NicknameField({
+  state,
+  login = false,
+}: {
+  state: ReturnType<typeof useNickname>
+  /** При регистрации ник это логин: его запомнит менеджер паролей. */
+  login?: boolean
+}) {
   return (
     <Field
       label="Ник"
       name="nickname"
-      autoComplete="off"
+      autoComplete={login ? 'username' : 'off'}
+      autoCapitalize="none"
       spellCheck={false}
       maxLength={16}
       value={state.value}
       error={state.error}
-      ok={state.ok}
+      ok={state.ok && login ? `${state.ok}. По нику вы входите, и его видят соперники.` : state.ok}
       hint={FORMAT}
       onChange={(e) => state.change(e.target.value)}
     />

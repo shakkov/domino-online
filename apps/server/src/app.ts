@@ -24,10 +24,9 @@ import { openDb } from './db/index.ts'
 import { Lease } from './db/lease.ts'
 import { session } from './db/schema.ts'
 import { AppError } from './errors.ts'
-import { Limiter } from './limiter.ts'
+import { Limiter, networkOf } from './limiter.ts'
 import { loggerOptions } from './log.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
-import { createMailer, type Mailer } from './modules/auth/mailer.ts'
 import { authRoutes } from './modules/auth/routes.ts'
 import { Chat } from './modules/chat/chat.ts'
 import { History } from './modules/match/history.ts'
@@ -42,7 +41,6 @@ import { Realtime } from './realtime/realtime.ts'
 
 const WEB_ROOT = fileURLToPath(new URL('../../web/dist', import.meta.url))
 type Options = {
-  mailer?: Mailer
   logger?: boolean
   timing?: Partial<Timing>
   sessionCheckMs?: number
@@ -86,8 +84,7 @@ export async function buildApp(config: Config, options: Options = {}) {
   pool.on('error', (err) => log.error({ err }, 'database connection lost'))
 
   const rt = new Realtime()
-  const mailer = options.mailer ?? createMailer(config)
-  const auth = createAuth(config, db, mailer, (ended) => rt.endSession(ended.id))
+  const auth = createAuth(config, db, (ended) => rt.endSession(ended.id))
   const wallet = new Wallet(db)
   const profiles = new Profiles(db, wallet)
   const timing = { ...defaultTiming, ...options.timing }
@@ -145,7 +142,7 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: (req) => req.clientIp,
+    keyGenerator: (req) => networkOf(req.clientIp),
     errorResponseBuilder: () => new AppError('RATE_LIMITED'),
   })
   app.setErrorHandler((error, _req, reply) => {
@@ -198,7 +195,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     // Раз в сутки Better Auth продлевает вход. Новый срок должен узнать и браузер.
     const cookies = headers.getSetCookie()
     if (cookies.length) renewed.set(req, cookies)
-    return { id: found.user.id, email: found.user.email }
+    return { id: found.user.id, sessionId: found.session.id }
   }
   const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: 60_000 } } })
   const pageQuery = z.object({ cursor: z.uuid().optional() })
@@ -227,7 +224,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     }
   })
 
-  authRoutes({ app, auth, db, config, toHeaders })
+  const { confirm } = authRoutes({ app, auth, profiles, config, rt, parse, account, toHeaders })
 
   app.get('/api/me', async (req) => profiles.me(await account(req)))
   app.patch('/api/me/profile', async (req) => {
@@ -235,13 +232,11 @@ export async function buildApp(config: Config, options: Options = {}) {
     await profiles.update(me.id, parse(profilePatchSchema, req.body))
     return profiles.me(me)
   })
-  app.delete('/api/me', perMinute(5), async (req) => {
+  app.delete('/api/me', async (req) => {
     const me = await account(req)
     const { password } = parse(deleteAccountSchema, req.body)
     if (matches.isPlaying(me.id)) throw new AppError('ALREADY_IN_MATCH')
-    if (!(await profiles.checkPassword(auth, me.id, password))) {
-      throw new AppError('VALIDATION_FAILED', { fields: { password: 'Пароль не подошёл' } })
-    }
+    await confirm(me.id, password)
     queue.leave(me.id)
     rematches.leave(me.id)
     await rooms.closeOwn(me.id)
@@ -260,9 +255,10 @@ export async function buildApp(config: Config, options: Options = {}) {
     return history.list(me.id, parse(pageQuery.extend(filters), req.query))
   })
   app.get('/api/nicknames/check', perMinute(30), async (req) => {
-    const me = await account(req)
+    // При регистрации входа ещё нет. В настройках свой ник свободен для себя.
+    const me = await account(req).catch(() => null)
     const { value } = parse(z.object({ value: nicknameSchema }), req.query)
-    return { available: await profiles.nicknameFree(me.id, value) }
+    return { available: await profiles.nicknameFree(me?.id ?? null, value) }
   })
   app.get('/api/matches/:id', async (req) => {
     const me = await account(req)

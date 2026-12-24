@@ -26,7 +26,11 @@ export const ROOM_TTL_MS = 15 * 60_000
 
 export const errorCodes = [
   'UNAUTHORIZED',
-  'EMAIL_NOT_VERIFIED',
+  'INVALID_CREDENTIALS',
+  'RECOVERY_FAILED',
+  'PASSWORD_TOO_SHORT',
+  'PASSWORD_TOO_LONG',
+  'PASSWORD_TOO_WEAK',
   'VALIDATION_FAILED',
   'NICKNAME_TAKEN',
   'INSUFFICIENT_FUNDS',
@@ -70,6 +74,55 @@ export const profilePatchSchema = z.strictObject({
     .min(0)
     .max(AVATAR_COUNT - 1),
 })
+/** Ники видны всем, поэтому пароли, которые пробуют первыми, не принимаем. */
+const COMMON = [
+  'password',
+  'qwerty',
+  'qwertyui',
+  'qwertyuiop',
+  'йцукен',
+  'йцукенгш',
+  'пароль',
+  'domino',
+  'дубль',
+]
+export const isWeakPassword = (password: string, nickname: string) => {
+  const value = password.toLowerCase()
+  const word = value.replace(/[\d\s!._-]+$/, '')
+  return (
+    value.includes(nickname.toLowerCase()) ||
+    new Set(value).size < 4 ||
+    '01234567890123456789'.includes(value) ||
+    '98765432109876543210'.includes(value) ||
+    COMMON.includes(word)
+  )
+}
+const password = z.string().min(1).max(PASSWORD_MAX)
+export const signUpSchema = z.strictObject({
+  nickname: nicknameSchema,
+  password: z.string(),
+  adult: z.literal(true),
+})
+/** Ник. У аккаунтов, созданных до входа по нику, подходит и почта. */
+const loginName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(254)
+  .regex(/^\P{Cc}*$/u)
+export const signInSchema = z.strictObject({ nickname: loginName, password: z.string().min(1) })
+/** Код восстановления: 16 знаков из 25 без похожих, это 74 бита. Вводить можно в любом регистре и без дефисов. */
+export const RECOVERY_LENGTH = 16
+/** Для кодов комнат и восстановления. Без похожих знаков: нет 0 и O, 1, I и L, 5 и S, 8 и B, 2 и Z. */
+export const CODE_ALPHABET = '34679ACDEFGHJKMNPQRTUVWXY'
+export const cleanRecoveryCode = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+export const recoverSchema = z.strictObject({
+  nickname: loginName,
+  code: z.string().max(64),
+  newPassword: z.string(),
+})
+export const changePasswordSchema = z.strictObject({ current: password, next: z.string() })
+export const newRecoverySchema = z.strictObject({ password })
 export const deleteAccountSchema = z.strictObject({
   password: z.string().min(1).max(PASSWORD_MAX, 'Пароль не подошёл'),
 })
@@ -128,7 +181,6 @@ export type Page<T> = { items: T[]; nextCursor: string | null }
 
 export type Me = {
   id: string
-  email: string
   nickname: string | null
   avatarId: number
   ratings: Record<Game, { rating: number; games: number }>
@@ -137,6 +189,8 @@ export type Me = {
   topupRemaining: number
   activeMatchId: string | null
   /** Комната, которую игрок открыл и в которой ждёт друга. */
+  /** Код восстановления: нет, выдан, игрок подтвердил, что записал. */
+  recovery: 'none' | 'unconfirmed' | 'saved'
   openRoom: { code: string; game: Game; stake: number } | null
 }
 export type Stats = {

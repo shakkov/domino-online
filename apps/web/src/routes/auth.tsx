@@ -1,20 +1,21 @@
-import { PASSWORD_MAX, PASSWORD_MIN } from '@domino/contracts'
+import {
+  cleanRecoveryCode,
+  isWeakPassword,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  RECOVERY_LENGTH,
+} from '@domino/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useState } from 'react'
 import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
-import { api, failureOf, queries, queryClient } from '../lib/api.ts'
-import { errorText, textOf } from '../lib/errors.ts'
-import { clock, plural } from '../lib/format.ts'
-import { useNow } from '../lib/hooks.ts'
-import { pendingEmail, returnTo, signedIn } from '../lib/session.ts'
+import { freshCode, RecoveryCode } from '../features/profile/recovery.tsx'
+import { api, type FailureCode, failureOf, queries, queryClient } from '../lib/api.ts'
+import { errorText } from '../lib/errors.ts'
+import { lastNickname, returnTo, signedIn } from '../lib/session.ts'
 import { toast } from '../lib/toast.ts'
 import { ART_BIG, Art } from '../ui/domino.tsx'
-import { Icon } from '../ui/icons.tsx'
 import { Alert, BackLink, Button, Field, focusInvalid, Logo } from '../ui/ui.tsx'
-
-const RESEND_MS = 60_000
-const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
 
 function Page({
   caption = 'Домино и длинные нарды один на один',
@@ -72,33 +73,36 @@ const passwordError = (value: string) =>
       ? `Нужно не больше ${PASSWORD_MAX} символов.`
       : undefined
 
+async function enter() {
+  const me = await queryClient.fetchQuery({ ...queries.me, staleTime: 0 })
+  signedIn.set(true)
+  return me
+}
+
 export function SignUp() {
   const navigate = useNavigate()
-  const [email, setEmail] = useState(pendingEmail.get)
+  const nickname = useNickname('')
   const [password, setPassword] = useState('')
   const [agreed, setAgreed] = useState(false)
-  const [errors, setErrors] = useState<{
-    email?: string | undefined
-    password?: string | undefined
-    agreed?: boolean
-  }>({})
+  const [tried, setTried] = useState(false)
+  const weak = isWeakPassword(password, nickname.value || ' ')
+  const problem = passwordError(password) ?? (weak ? errorText('PASSWORD_TOO_WEAK') : undefined)
   const signUp = useMutation({
-    mutationFn: () => api.signUp(email.trim(), password),
-    onSuccess: () => {
-      pendingEmail.set(email.trim())
-      codeSentAt = Date.now()
-      return navigate({ to: '/code' })
+    mutationFn: async () => {
+      const { recoveryCode } = await api.signUp(nickname.value, password)
+      Object.assign(freshCode, { value: recoveryCode, reset: false })
+      await enter()
     },
+    onSuccess: () => {
+      return navigate({ to: '/recovery-code' })
+    },
+    onError: (e) => void nickname.fail(e),
   })
   const failure = signUp.error && failureOf(signUp.error).code
   const submit = (form: HTMLFormElement) => {
-    const next = {
-      email: isEmail(email.trim()) ? undefined : errorText('INVALID_EMAIL'),
-      password: passwordError(password),
-      agreed: !agreed,
-    }
-    setErrors(next)
-    if (next.email || next.password || next.agreed) return focusInvalid(form)
+    setTried(true)
+    if (!nickname.valid) nickname.reject()
+    if (!nickname.valid || problem || !agreed) return focusInvalid(form)
     signUp.mutate()
   }
   return (
@@ -107,22 +111,15 @@ export function SignUp() {
         Уже есть аккаунт? <Link to="/login">Войти</Link>
       </Head>
       <Form onSubmit={submit}>
-        {failure && <Alert>{errorText(failure)}</Alert>}
+        {failure && failure !== 'NICKNAME_TAKEN' && failure !== 'VALIDATION_FAILED' && (
+          <Alert>
+            {failure === 'RATE_LIMITED'
+              ? 'С вашего адреса уже создали несколько аккаунтов. Попробуйте позже или войдите в свой.'
+              : errorText(failure)}
+          </Alert>
+        )}
         <div className="col">
-          <Field
-            label="Почта"
-            type="email"
-            name="email"
-            autoComplete="email"
-            placeholder="name@example.com"
-            value={email}
-            error={errors.email}
-            onChange={(e) => {
-              setEmail(e.target.value)
-              setErrors({ ...errors, email: undefined })
-              signUp.reset()
-            }}
-          />
+          <NicknameField state={nickname} login />
           <Field
             label="Пароль"
             type="password"
@@ -130,19 +127,22 @@ export function SignUp() {
             autoComplete="new-password"
             hint={`Не меньше ${PASSWORD_MIN} символов`}
             value={password}
-            error={errors.password && passwordError(password)}
-            onChange={(e) => setPassword(e.target.value)}
+            error={tried ? problem : null}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              signUp.reset()
+            }}
           />
           <label className="chk">
             <input
               type="checkbox"
               checked={agreed}
-              aria-invalid={errors.agreed && !agreed ? true : undefined}
+              aria-invalid={tried && !agreed ? true : undefined}
               onChange={(e) => setAgreed(e.target.checked)}
             />
             <span>
               Мне есть 18 лет, и я понимаю, что монеты виртуальные
-              {errors.agreed && !agreed && (
+              {tried && !agreed && (
                 <>
                   <br />
                   <b style={{ color: 'var(--err)' }}>Отметьте, чтобы продолжить</b>
@@ -159,135 +159,66 @@ export function SignUp() {
   )
 }
 
-/** Когда ушло последнее письмо с кодом. Переживает переходы между экранами входа. */
-let codeSentAt = 0
-
-async function enter() {
-  const me = await queryClient.fetchQuery({ ...queries.me, staleTime: 0 })
-  signedIn.set(true)
-  return me
-}
-
-export function Code() {
+export function SaveCode() {
   const navigate = useNavigate()
-  const email = pendingEmail.get()
-  const [code, setCode] = useState('')
-  const [left, setLeft] = useState(3)
-  const [sentAt, setSentAt] = useState(() => codeSentAt || Date.now())
-  const wait = sentAt + RESEND_MS - useNow()
-  const verify = useMutation({
-    mutationFn: (otp: string) => api.verify(email, otp).then(enter),
-    onSuccess: (me) => {
-      pendingEmail.set(null)
-      return navigate(me.nickname ? { to: returnTo.take() } : { to: '/onboard' })
-    },
-    onError: () => setLeft((n) => n - 1),
-  })
-  const resend = useMutation({
-    mutationFn: () => api.sendCode(email),
-    onSuccess: () => {
-      codeSentAt = Date.now()
-      setSentAt(codeSentAt)
-      setLeft(3)
-      setCode('')
-      verify.reset()
-    },
-  })
-  const failure = verify.error && failureOf(verify.error).code
-  const problem =
-    failure === 'INVALID_OTP' && left > 0
-      ? `Код не подошёл. Осталось попыток: ${left}.`
-      : failure === 'INVALID_OTP' || failure === 'TOO_MANY_ATTEMPTS'
-        ? 'Попытки закончились. Запросите новый код.'
-        : failure === 'OTP_EXPIRED'
-          ? 'Код устарел. Запросите новый.'
-          : failure
-            ? errorText(failure)
-            : null
-  const change = (value: string) => {
-    const digits = value.replace(/\D/g, '').slice(0, 6)
-    setCode(digits)
-    verify.reset()
-    if (digits.length === 6 && !verify.isPending) verify.mutate(digits)
-  }
+  const [{ value, reset }] = useState(() => ({ ...freshCode }))
   return (
-    <Page>
-      <BackLink to="/signup">Назад</BackLink>
-      <Head title="Код из письма">
-        Отправили 6 цифр на <b style={{ color: 'var(--ink)' }}>{email}</b>
-      </Head>
-      <Form onSubmit={() => code.length === 6 && verify.mutate(code)}>
-        <div className="col" style={{ gap: 10 }}>
-          <div className="code">
-            <input
-              name="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={12}
-              aria-label="Код из 6 цифр"
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? 'code-problem' : undefined}
-              // biome-ignore lint/a11y/noAutofocus: на экране одно поле
-              autoFocus
-              value={code}
-              onChange={(e) => change(e.target.value)}
-            />
-            {Array.from({ length: 6 }, (_, i) => (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: клетки не меняются местами
-                key={i}
-                aria-hidden="true"
-                className={`in ${problem ? 'bad' : i === Math.min(code.length, 5) ? 'is-focus' : ''}`}
-              >
-                {code[i]}
-              </span>
-            ))}
-          </div>
-          {problem && (
-            <p className="hint bad" id="code-problem" role="alert">
-              <Icon name="alert" size={18} />
-              <span>{problem}</span>
-            </p>
-          )}
-        </div>
-        <Button type="submit" className="big full" busy={verify.isPending} busyLabel="Проверяем">
-          Подтвердить
-        </Button>
-      </Form>
-      <p className="mute sm">
-        {resend.isError ? (
-          <span role="alert">{textOf(resend.error)}</span>
-        ) : wait > 0 && !problem ? (
-          `Новый код можно запросить через ${clock(wait)}`
-        ) : (
-          <button type="button" className="link" disabled={resend.isPending} onClick={() => resend.mutate()}>
-            Отправить код ещё раз
-          </button>
-        )}
-      </p>
+    <Page caption={reset ? undefined : 'Осталось сохранить код и выбрать аватар'}>
+      {reset ? (
+        <Head title="Новый код восстановления">
+          Пароль сменили, старый код больше не работает. Сохраните новый.
+        </Head>
+      ) : (
+        <Head title="Сохраните код восстановления">
+          Почты у аккаунта нет, поэтому забытый пароль можно сбросить только этим кодом.
+        </Head>
+      )}
+      <RecoveryCode
+        code={value ?? ''}
+        checkbox
+        done="Продолжить"
+        note={
+          <Alert kind="warn">
+            Показываем код один раз. Если потерять и пароль, и код, вернуть аккаунт не сможем даже мы.
+          </Alert>
+        }
+        onDone={() => {
+          freshCode.value = null
+          void navigate({ to: reset ? returnTo.take() : '/onboard' })
+        }}
+      />
     </Page>
   )
 }
 
+/** Аватар после регистрации. У старого аккаунта без ника здесь выбирают и ник. */
 export function Onboard() {
   const navigate = useNavigate()
-  const nickname = useNickname('')
+  const known = queryClient.getQueryData(queries.me.queryKey)?.nickname ?? null
+  const [old] = useState(known === null)
+  const nickname = useNickname(known ?? '')
   const [avatarId, setAvatarId] = useState(0)
   const save = useMutation({
     mutationFn: () => api.updateProfile(nickname.value, avatarId),
     onSuccess: (me) => {
       queryClient.setQueryData(queries.me.queryKey, me)
-      toast('coin', 'Начислили 1 000 монет')
+      if (!old) toast('coin', 'Начислили 1 000 монет')
       return navigate({ to: returnTo.take() })
     },
-    onError: nickname.fail,
+    onError: (e) => void nickname.fail(e),
   })
   const failure = save.isError ? failureOf(save.error).code : null
   return (
     <Page caption="Остался один шаг">
-      <Head title="Как вас называть за столом?">
-        Ник и аватар увидят соперники. Их можно сменить в кабинете.
-      </Head>
+      {old ? (
+        <Head title="Как вас называть за столом?">
+          Дальше вы будете входить по нику, почта больше не нужна. Его увидят и соперники.
+        </Head>
+      ) : (
+        <Head title="Выберите аватар">
+          Его увидят соперники рядом с ником {known}. Сменить можно в кабинете.
+        </Head>
+      )}
       <Form
         onSubmit={(form) => {
           if (nickname.valid) return save.mutate()
@@ -298,46 +229,44 @@ export function Onboard() {
         {failure && failure !== 'NICKNAME_TAKEN' && failure !== 'VALIDATION_FAILED' && (
           <Alert>{errorText(failure)}</Alert>
         )}
-        <NicknameField state={nickname} />
+        {old && <NicknameField state={nickname} login />}
         <fieldset className="f">
           <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 12 }}>Аватар</legend>
           <AvatarPicker value={avatarId} onChange={setAvatarId} />
         </fieldset>
         <Button type="submit" className="big full" busy={save.isPending} busyLabel="Сохраняем">
-          Сесть за стол
+          {old ? 'Сохранить' : 'Сесть за стол'}
         </Button>
       </Form>
     </Page>
   )
 }
 
+/** Вход и сброс ждут дольше остальных действий. */
+const authError = (code: FailureCode) =>
+  code === 'RATE_LIMITED' ? 'Слишком много попыток. Подождите 15 минут.' : errorText(code)
+
 const loginRoute = getRouteApi('/login')
 
 export function Login() {
   const navigate = useNavigate()
   const { expired } = loginRoute.useSearch()
-  const [email, setEmail] = useState(pendingEmail.get)
+  const [nickname, setNickname] = useState(lastNickname.get)
   const [password, setPassword] = useState('')
-  const [errors, setErrors] = useState<{ email?: string | undefined; password?: string | undefined }>({})
+  const [errors, setErrors] = useState<{ nickname?: string | undefined; password?: string | undefined }>({})
   const signIn = useMutation({
-    mutationFn: () => api.signIn(email.trim(), password).then(enter),
+    mutationFn: () => api.signIn(nickname.trim(), password).then(enter),
     onSuccess: (me) => navigate(me.nickname ? { to: returnTo.take() } : { to: '/onboard' }),
-    onError: (e) => {
-      if (failureOf(e).code !== 'EMAIL_NOT_VERIFIED') return
-      pendingEmail.set(email.trim())
-      codeSentAt = Date.now()
-      toast('alert', 'Сначала подтвердите почту')
-      void navigate({ to: '/code' })
-    },
   })
   const failure = signIn.error && failureOf(signIn.error).code
   const submit = (form: HTMLFormElement) => {
     const next = {
-      email: isEmail(email.trim()) ? undefined : errorText('INVALID_EMAIL'),
+      nickname: nickname.trim() ? undefined : 'Введите ник',
       password: password ? undefined : 'Введите пароль',
     }
     setErrors(next)
-    if (next.email || next.password) return focusInvalid(form)
+    if (next.nickname || next.password) return focusInvalid(form)
+    lastNickname.set(nickname.trim())
     signIn.mutate()
   }
   return (
@@ -345,31 +274,32 @@ export function Login() {
       <Head title="Вход">
         Нет аккаунта? <Link to="/signup">Зарегистрироваться</Link>
       </Head>
-      {failure === 'INVALID_EMAIL_OR_PASSWORD' ? (
+      {failure === 'INVALID_CREDENTIALS' ? (
         <Alert>
-          Почта или пароль не подошли. Проверьте раскладку или{' '}
+          Ник или пароль не подошли. Проверьте раскладку или{' '}
           <Link to="/forgot" style={{ color: 'inherit', fontWeight: 700 }}>
             сбросьте пароль
           </Link>
           .
         </Alert>
-      ) : failure && failure !== 'EMAIL_NOT_VERIFIED' ? (
-        <Alert>{errorText(failure)}</Alert>
+      ) : failure ? (
+        <Alert>{authError(failure)}</Alert>
       ) : (
         expired && !signIn.isPending && <Alert>{errorText('UNAUTHORIZED')}</Alert>
       )}
       <Form onSubmit={submit}>
         <div className="col">
           <Field
-            label="Почта"
-            type="email"
-            name="email"
-            autoComplete="email"
-            value={email}
-            error={errors.email}
+            label="Ник"
+            name="nickname"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={nickname}
+            error={errors.nickname}
             onChange={(e) => {
-              setEmail(e.target.value)
-              setErrors({ ...errors, email: undefined })
+              setNickname(e.target.value)
+              setErrors({ ...errors, nickname: undefined })
             }}
           />
           <Field
@@ -397,150 +327,82 @@ export function Login() {
 }
 
 export function Forgot() {
-  const known = queryClient.getQueryData(queries.me.queryKey)?.email
-  const [email, setEmail] = useState(known ?? pendingEmail.get())
-  const [invalid, setInvalid] = useState(false)
-  const [sentAt, setSentAt] = useState(0)
-  const wait = sentAt + RESEND_MS - useNow(sentAt > 0)
-  const request = useMutation({
-    mutationFn: () => api.forgot(email.trim()),
-    onSuccess: () => setSentAt(Date.now()),
-  })
-  const problem = request.error && textOf(request.error)
-
-  if (sentAt) {
-    return (
-      <Page>
-        <span style={{ color: 'var(--act)' }}>
-          <Icon name="mail" size={56} />
-        </span>
-        <Head title="Проверьте почту">
-          Если аккаунт с адресом {email.trim()} существует, ссылка уже там. Она работает 30 минут.
-        </Head>
-        {known ? (
-          <Link className="b sec big full" to="/profile/settings">
-            Вернуться в настройки
-          </Link>
-        ) : (
-          <Link className="b sec big full" to="/login">
-            Вернуться ко входу
-          </Link>
-        )}
-        <p className="mute sm">
-          {problem ? (
-            <span role="alert">{problem}</span>
-          ) : wait > 0 ? (
-            `Отправить ещё раз можно через ${clock(wait)}`
-          ) : (
-            <button
-              type="button"
-              className="link"
-              disabled={request.isPending}
-              onClick={() => request.mutate()}
-            >
-              Отправить ещё раз
-            </button>
-          )}
-        </p>
-      </Page>
-    )
+  const navigate = useNavigate()
+  const [nickname, setNickname] = useState(lastNickname.get)
+  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [tried, setTried] = useState(false)
+  const problems = {
+    nickname: nickname.trim() ? null : 'Введите ник',
+    code: cleanRecoveryCode(code).length === RECOVERY_LENGTH ? null : `В коде ${RECOVERY_LENGTH} знаков`,
+    password:
+      passwordError(password) ??
+      (isWeakPassword(password, nickname.trim() || ' ') ? errorText('PASSWORD_TOO_WEAK') : null),
   }
+  const recover = useMutation({
+    mutationFn: async () => {
+      const { recoveryCode } = await api.recover(nickname.trim(), code, password)
+      Object.assign(freshCode, { value: recoveryCode, reset: true })
+      queryClient.clear()
+      await enter()
+    },
+    onSuccess: () => navigate({ to: '/recovery-code' }),
+  })
   return (
     <Page>
-      {known ? (
-        <Link to="/profile/settings" className="row" style={{ gap: 6, minHeight: 44 }}>
-          <Icon name="back" size={20} />К настройкам
-        </Link>
-      ) : (
-        <BackLink to="/login">Ко входу</BackLink>
-      )}
-      <Head title={known ? 'Смена пароля' : 'Сброс пароля'}>
-        Пришлём ссылку, по которой можно задать новый пароль.
+      <BackLink to="/login">Ко входу</BackLink>
+      <Head title="Сброс пароля">
+        Нужен код восстановления: вы сохранили его при регистрации или создали в настройках.
       </Head>
       <Form
         onSubmit={(form) => {
-          const bad = !isEmail(email.trim())
-          setInvalid(bad)
-          if (bad) focusInvalid(form)
-          else request.mutate()
-        }}
-      >
-        {problem && <Alert>{problem}</Alert>}
-        <Field
-          label="Почта"
-          type="email"
-          name="email"
-          autoComplete="email"
-          value={email}
-          error={invalid ? errorText('INVALID_EMAIL') : null}
-          onChange={(e) => {
-            setEmail(e.target.value)
-            setInvalid(false)
-          }}
-        />
-        <Button type="submit" className="big full" busy={request.isPending} busyLabel="Отправляем">
-          Отправить ссылку
-        </Button>
-      </Form>
-    </Page>
-  )
-}
-
-export function Reset() {
-  const navigate = useNavigate()
-  const token = useRef(location.hash.slice(1))
-  // Ссылка из письма не должна оставаться в адресной строке и истории.
-  useEffect(() => history.replaceState(history.state, '', location.pathname), [])
-  const [password, setPassword] = useState('')
-  const [tried, setTried] = useState(false)
-  const problem = passwordError(password)
-  const save = useMutation({
-    mutationFn: () => api.reset(token.current, password),
-    onSuccess: () => {
-      signedIn.set(false)
-      queryClient.clear()
-      toast('check', 'Пароль сохранён')
-      return navigate({ to: '/login' })
-    },
-  })
-  const failure = save.isError ? failureOf(save.error).code : null
-
-  if (!token.current || failure === 'INVALID_TOKEN') {
-    return (
-      <Page>
-        <Head title="Ссылка не работает">Она одноразовая и действует 30 минут. Запросите новую.</Head>
-        <Link className="b big full" to="/forgot">
-          Запросить ссылку
-        </Link>
-      </Page>
-    )
-  }
-  return (
-    <Page>
-      <Head title="Новый пароль">После смены мы завершим вход на других устройствах.</Head>
-      <Form
-        onSubmit={(form) => {
           setTried(true)
-          if (problem) focusInvalid(form)
-          else save.mutate()
+          if (problems.nickname || problems.code || problems.password) return focusInvalid(form)
+          lastNickname.set(nickname.trim())
+          recover.mutate()
         }}
       >
-        {failure && <Alert>{errorText(failure)}</Alert>}
-        <Field
-          label="Новый пароль"
-          type="password"
-          name="password"
-          autoComplete="new-password"
-          value={password}
-          error={tried ? problem : null}
-          ok={password && !problem ? 'Подходит' : null}
-          hint={`Не меньше ${PASSWORD_MIN} ${plural(PASSWORD_MIN, 'символа', 'символов', 'символов')}`}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <Button type="submit" className="big full" busy={save.isPending} busyLabel="Сохраняем">
-          Сохранить пароль
+        {recover.isError && <Alert>{authError(failureOf(recover.error).code)}</Alert>}
+        <div className="col">
+          <Field
+            label="Ник"
+            name="nickname"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={nickname}
+            error={tried ? problems.nickname : null}
+            onChange={(e) => setNickname(e.target.value)}
+          />
+          <Field
+            label="Код восстановления"
+            name="code"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="XXXX-XXXX-XXXX-XXXX"
+            value={code}
+            error={tried ? problems.code : null}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <Field
+            label="Новый пароль"
+            type="password"
+            name="password"
+            autoComplete="new-password"
+            hint={`Не меньше ${PASSWORD_MIN} символов`}
+            value={password}
+            error={tried ? problems.password : null}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+        <Button type="submit" className="big full" busy={recover.isPending} busyLabel="Сохраняем">
+          Сменить пароль и войти
         </Button>
       </Form>
+      <p className="mute sm">
+        После смены завершим вход на других устройствах. Без кода сбросить пароль нельзя.
+      </p>
     </Page>
   )
 }

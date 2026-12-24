@@ -1,12 +1,8 @@
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import pg from 'pg'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
 import { prepareDatabase } from '../src/db/prepare.ts'
-import { brevoMailer, codeMail } from '../src/modules/auth/mailer.ts'
 import { FAST, startWorld } from './harness.ts'
 
 const w = await startWorld()
@@ -17,8 +13,6 @@ const RENDER = {
     'postgresql://neondb_owner:own%2Fer@ep-cool-1-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require',
   DATABASE_APP_PASSWORD: 'a+b/c=d-long-enough-password',
   BETTER_AUTH_SECRET: 'x'.repeat(44),
-  BREVO_API_KEY: 'key',
-  MAIL_FROM: 'me@example.com',
 }
 
 describe('настройки хостинга', () => {
@@ -34,49 +28,11 @@ describe('настройки хостинга', () => {
     expect(url.search).toBe('?sslmode=require')
     expect(c.MIGRATION_DATABASE_URL).not.toContain('-pooler')
   })
-  it('без почты сервер не запускается', () => {
-    expect(() => loadConfig({ ...RENDER, BREVO_API_KEY: '' })).toThrow('BREVO_API_KEY')
-  })
-})
-
-describe('Brevo', () => {
-  let close = () => {}
-  afterEach(() => close())
-  const brevo = async (status: number, answer: object) => {
-    const got: { key?: unknown; body?: unknown } = {}
-    const server = createServer(async (req, res) => {
-      let raw = ''
-      for await (const part of req) raw += part
-      Object.assign(got, { key: req.headers['api-key'], body: JSON.parse(raw) })
-      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
-    }).listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    close = () => server.close()
-    return { got, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
-  }
-
-  it('отправляет письмо с кодом', async () => {
-    const { got, url } = await brevo(201, { messageId: 'x' })
-    await brevoMailer('key', 'me@example.com', url).send(codeMail('p@example.com', '123456'))
-    expect(got.key).toBe('key')
-    expect(got.body).toMatchObject({
-      sender: { name: 'Дубль', email: 'me@example.com' },
-      to: [{ email: 'p@example.com' }],
-      subject: expect.stringContaining('123456'),
-      htmlContent: expect.stringContaining('123456'),
-      textContent: expect.stringContaining('123456'),
-    })
-  })
-  it('отказ называет причину, но не почту игрока', async () => {
-    const { url } = await brevo(400, { code: 'invalid_parameter', message: 'bad p@example.com' })
-    const sent = brevoMailer('key', 'Игра <me@example.com>', url).send(codeMail('p@example.com', '123456'))
-    await expect(sent).rejects.toThrow('400 invalid_parameter bad …')
-  })
 })
 
 it('адрес посетителя берётся только из заголовка хостинга', async () => {
   const config = { ...w.config, TRUSTED_PROXIES: [], CLIENT_IP_HEADER: 'cf-connecting-ip' }
-  const app = await buildApp(config, { mailer: { send: async () => {} }, logger: false })
+  const app = await buildApp(config, { logger: false })
   app.get('/ip', async (req) => ({ ip: req.clientIp }))
   const ip = async (headers: Record<string, string>) =>
     (await app.inject({ url: '/ip', headers, remoteAddress: '10.1.1.1' })).json().ip

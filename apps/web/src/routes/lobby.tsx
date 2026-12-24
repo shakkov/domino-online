@@ -5,6 +5,7 @@ import { type ReactNode, useId, useState } from 'react'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
+import { CodeDialog } from '../features/profile/recovery.tsx'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
@@ -57,6 +58,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
   const game = useSettings((s) => s.game)
   const remember = useSettings((s) => s.set)
   const [chosen, setChosen] = useState<Stake | null>(null)
+  const [renewing, setRenewing] = useState(false)
   const balance = me?.balance ?? 0
   const recent = matches.data?.pages[0]?.items.slice(0, 4)
   const isNew = recent?.length === 0
@@ -68,6 +70,17 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
       <main className="main">
         <ReturnBanner />
         {me?.openRoom && !overlay && <RoomBanner {...me.openRoom} />}
+        {me && me.recovery !== 'saved' && (
+          <div className="al warn" role="status" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Icon name="alert" />
+            <span style={{ flex: '1 1 220px' }}>
+              <b>Создайте код восстановления.</b> Без него забытый пароль не сбросить.
+            </span>
+            <button type="button" className="b" onClick={() => setRenewing(true)}>
+              Создать код
+            </button>
+          </div>
+        )}
         {low && (
           <Alert kind="warn">
             На балансе {money(balance)} монет, а минимальная ставка {MIN_STAKE}. Пополните баланс или сыграйте
@@ -128,6 +141,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
           <RecentMatches />
         )}
       </main>
+      {renewing && <CodeDialog onClose={() => setRenewing(false)} />}
     </Shell>
   )
 }

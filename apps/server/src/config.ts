@@ -29,10 +29,8 @@ const schema = z
     MIGRATION_DATABASE_URL: z.string().min(1).optional(),
     BETTER_AUTH_SECRET: z.string().min(32, 'Нужна случайная строка от 32 символов'),
     APP_URL: z.url().transform((v) => new URL(v).origin),
-    /** Почта: ключ Brevo или адрес SMTP. Если задано и то и другое, письма идут через Brevo. */
-    BREVO_API_KEY: z.string().min(1).optional(),
-    SMTP_URL: z.string().min(1).optional(),
-    MAIL_FROM: z.string().min(1),
+    /** Регистраций в час с одного адреса. В сутки вчетверо больше. Друзьям из одной сети может понадобиться больше. */
+    SIGNUPS_PER_HOUR: z.coerce.number().int().min(1).default(5),
     PORT: z.coerce.number().int().default(3000),
     HOST: z.string().default('127.0.0.1'),
     ALLOW_SIMULATED_FAILURES: flag,
@@ -50,9 +48,6 @@ const schema = z
       ),
   })
   .superRefine((c, ctx) => {
-    if (!c.BREVO_API_KEY && !c.SMTP_URL) {
-      ctx.addIssue({ code: 'custom', path: ['BREVO_API_KEY'], message: 'Нужен BREVO_API_KEY или SMTP_URL' })
-    }
     if (c.NODE_ENV !== 'production') return
     const deny = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
     if (c.ALLOW_SIMULATED_FAILURES) deny('ALLOW_SIMULATED_FAILURES', 'В production должно быть выключено')

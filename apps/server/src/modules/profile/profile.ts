@@ -1,16 +1,17 @@
 import { GAMES, type Game, type Me, type Player, START_RATING, type Stats } from '@domino/contracts'
-import { and, count, eq, gt, ne, or, sql } from 'drizzle-orm'
-import type { Db } from '../../db/index.ts'
+import { and, count, eq, gt, ne, sql } from 'drizzle-orm'
+import { uuidv7 } from 'uuidv7'
+import type { Db, Tx } from '../../db/index.ts'
 import {
   account,
   matches,
   matchPlayers,
   playerStats,
   profiles,
+  recoveryCodes,
   rooms,
   session,
   user,
-  verification,
 } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Auth } from '../auth/auth.ts'
@@ -36,6 +37,9 @@ const reserved = new Set(RESERVED.map(skeleton))
 const isReserved = (name: string) =>
   reserved.has(skeleton(name)) || reserved.has(skeleton(name.replace(/b/gi, 'б')))
 
+/** Вход идёт по нику, но Better Auth требует почту у каждого: даём ей несуществующий адрес. */
+export const internalEmail = () => `${uuidv7()}@players.invalid`
+
 export type Profile = typeof profiles.$inferSelect
 
 export const BOT: Player = { kind: 'bot', nickname: 'Бот', avatarId: 0, rating: null }
@@ -52,7 +56,7 @@ export class Profiles {
     this.wallet = wallet
   }
 
-  /** Сессия бывает только у подтверждённой почты, поэтому первый запрос заводит профиль, кошелёк и подарок. */
+  /** Первый запрос с сессией заводит профиль, кошелёк и подарок. */
   async ensure(userId: string): Promise<Profile> {
     const [found] = await this.db.select().from(profiles).where(eq(profiles.userId, userId))
     if (found) return found
@@ -73,9 +77,9 @@ export class Profiles {
     return { ...profile, nickname: profile.nickname }
   }
 
-  async me(account: { id: string; email: string }): Promise<Me> {
+  async me(account: { id: string }): Promise<Me> {
     const profile = await this.ensure(account.id)
-    const [balance, topupRemaining, [active], [room], stats] = await Promise.all([
+    const [balance, topupRemaining, [active], [room], stats, [recovery]] = await Promise.all([
       this.wallet.balance(account.id),
       this.wallet.topupRemaining(account.id),
       this.db
@@ -87,6 +91,10 @@ export class Profiles {
         .from(rooms)
         .where(and(eq(rooms.hostId, account.id), eq(rooms.status, 'open'), gt(rooms.expiresAt, new Date()))),
       this.db.select().from(playerStats).where(eq(playerStats.userId, account.id)),
+      this.db
+        .select({ confirmedAt: recoveryCodes.confirmedAt })
+        .from(recoveryCodes)
+        .where(eq(recoveryCodes.userId, account.id)),
     ])
     const ratings = Object.fromEntries(
       GAMES.map((game) => {
@@ -96,7 +104,6 @@ export class Profiles {
     ) as Me['ratings']
     return {
       id: account.id,
-      email: account.email,
       nickname: profile.nickname,
       avatarId: profile.avatarId,
       ratings,
@@ -104,6 +111,7 @@ export class Profiles {
       balance,
       topupRemaining,
       activeMatchId: active?.id ?? null,
+      recovery: !recovery ? 'none' : recovery.confirmedAt ? 'saved' : 'unconfirmed',
       openRoom: room ?? null,
     }
   }
@@ -119,12 +127,17 @@ export class Profiles {
     }
   }
 
-  async nicknameFree(userId: string, nickname: string): Promise<boolean> {
+  async nicknameFree(userId: string | null, nickname: string): Promise<boolean> {
     if (isReserved(nickname)) return false
     const rows = await this.db
       .select({ id: profiles.userId })
       .from(profiles)
-      .where(and(sql`lower(${profiles.nickname}) = lower(${nickname})`, ne(profiles.userId, userId)))
+      .where(
+        and(
+          sql`lower(${profiles.nickname}) = lower(${nickname})`,
+          userId ? ne(profiles.userId, userId) : undefined,
+        ),
+      )
       .limit(1)
     return rows.length === 0
   }
@@ -155,6 +168,95 @@ export class Profiles {
     return { rating, games, wins, losses, draws, bestStreak, mars }
   }
 
+  /** Аккаунт по нику в любом регистре. У старых аккаунтов подходит и подтверждённая почта. */
+  async byLogin(login: string) {
+    const [row] = await this.db
+      .select({ id: user.id, email: user.email, nickname: profiles.nickname })
+      .from(user)
+      .leftJoin(profiles, eq(profiles.userId, user.id))
+      .where(
+        login.includes('@')
+          ? and(eq(user.email, login.toLowerCase()), eq(user.emailVerified, true))
+          : sql`lower(${profiles.nickname}) = lower(${login})`,
+      )
+    return row ?? null
+  }
+
+  /** Новый игрок целиком: ник, кошелёк с подарком и код восстановления. Занятый ник отменяет всё сразу. */
+  async create(userId: string, nickname: string, codeHash: string) {
+    try {
+      await this.db.transaction(async (tx) => {
+        await tx.insert(profiles).values({ userId, nickname })
+        await this.wallet.open(tx, userId)
+        await tx.insert(recoveryCodes).values({ userId, codeHash })
+      })
+    } catch (e) {
+      if (uniqueViolation(e) === 'profiles_nickname') throw new AppError('NICKNAME_TAKEN')
+      throw e
+    }
+  }
+
+  /** Аккаунт, которому не достался ник: его занял другой, пока мы создавали этот. */
+  async discard(userId: string) {
+    await this.db.delete(user).where(eq(user.id, userId))
+  }
+
+  async codeMatches(userId: string, codeHash: string): Promise<boolean> {
+    const rows = await this.db.select().from(recoveryCodes).where(eq(recoveryCodes.userId, userId))
+    return rows[0]?.codeHash === codeHash
+  }
+
+  /** Гасит код, меняет пароль, завершает все входы и кладёт новый код. false: код уже использован. */
+  async recover(userId: string, codeHash: string, passwordHash: string, nextHash: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const used = await tx
+        .update(recoveryCodes)
+        .set({ codeHash: nextHash, createdAt: new Date(), confirmedAt: null })
+        .where(and(eq(recoveryCodes.userId, userId), eq(recoveryCodes.codeHash, codeHash)))
+        .returning({ id: recoveryCodes.userId })
+      if (!used.length) return false
+      await this.writePassword(tx, userId, passwordHash)
+      await tx.delete(session).where(eq(session.userId, userId))
+      return true
+    })
+  }
+
+  /** Меняет пароль и завершает остальные входы. Возвращает их номера. */
+  async changePassword(userId: string, passwordHash: string, keep: string): Promise<string[]> {
+    return this.db.transaction(async (tx) => {
+      await this.writePassword(tx, userId, passwordHash)
+      const ended = await tx
+        .delete(session)
+        .where(and(eq(session.userId, userId), ne(session.id, keep)))
+        .returning({ id: session.id })
+      return ended.map((s) => s.id)
+    })
+  }
+
+  private async writePassword(tx: Tx, userId: string, password: string) {
+    await tx
+      .update(account)
+      .set({ password, updatedAt: new Date() })
+      .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
+  }
+
+  async setRecovery(userId: string, codeHash: string) {
+    await this.db
+      .insert(recoveryCodes)
+      .values({ userId, codeHash })
+      .onConflictDoUpdate({
+        target: recoveryCodes.userId,
+        set: { codeHash, createdAt: new Date(), confirmedAt: null },
+      })
+  }
+
+  async confirmRecovery(userId: string) {
+    await this.db
+      .update(recoveryCodes)
+      .set({ confirmedAt: new Date() })
+      .where(eq(recoveryCodes.userId, userId))
+  }
+
   async checkPassword(auth: Auth, userId: string, password: string): Promise<boolean> {
     const [row] = await this.db
       .select({ hash: account.password })
@@ -174,23 +276,13 @@ export class Profiles {
         .from(matchPlayers)
         .where(and(eq(matchPlayers.userId, userId), eq(matchPlayers.active, true)))
       if (playing.length) throw new AppError('ALREADY_IN_MATCH')
-      const [row] = await tx.select({ email: user.email }).from(user).where(eq(user.id, userId))
       await tx
         .update(profiles)
         .set({ nickname: null, avatarId: 0, deletedAt: new Date() })
         .where(eq(profiles.userId, userId))
       await tx.delete(session).where(eq(session.userId, userId))
       await tx.delete(account).where(eq(account.userId, userId))
-      if (row) {
-        await tx
-          .delete(verification)
-          .where(
-            or(
-              eq(verification.value, userId),
-              eq(verification.identifier, `email-verification-otp-${row.email}`),
-            ),
-          )
-      }
+      await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId))
       await tx
         .update(user)
         .set({

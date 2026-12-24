@@ -1,152 +1,231 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
-import { PASSWORD_MAX, PASSWORD_MIN } from '@domino/contracts'
-import { eq } from 'drizzle-orm'
+import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import {
+  CODE_ALPHABET,
+  changePasswordSchema,
+  cleanRecoveryCode,
+  isWeakPassword,
+  newRecoverySchema,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  RECOVERY_LENGTH,
+  recoverSchema,
+  signInSchema,
+  signUpSchema,
+} from '@domino/contracts'
+import { APIError } from 'better-auth/api'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { uuidv7 } from 'uuidv7'
-import { z } from 'zod'
+import type { z } from 'zod'
 import type { Config } from '../../config.ts'
-import type { Db } from '../../db/index.ts'
-import * as schema from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
-import { Limiter } from '../../limiter.ts'
+import { Limiter, networkOf } from '../../limiter.ts'
+import type { Realtime } from '../../realtime/realtime.ts'
+import { internalEmail, type Profiles } from '../profile/profile.ts'
 import type { Auth } from './auth.ts'
 
-// Нулевой символ не хранит PostgreSQL, остальным управляющим здесь тоже не место.
-const clean = (max: number) =>
-  z
-    .string()
-    .min(1)
-    .max(max)
-    .regex(/^\P{Cc}*$/u)
-const email = z.string().trim().toLowerCase().max(254).pipe(z.email())
-const newPassword = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX)
-
-/** Только то, чем пользуется клиент. Остальные адреса Better Auth наружу не выходят, лишние поля отбрасываем. */
-const SCHEMAS = {
-  'sign-up/email': z.object({ name: clean(64), email, password: newPassword }),
-  'sign-in/email': z.object({ email, password: z.string().min(1).max(PASSWORD_MAX) }),
-  'sign-out': z.object({}),
-  'email-otp/verify-email': z.object({ email, otp: clean(16) }),
-  'email-otp/send-verification-otp': z.object({ email, type: z.literal('email-verification') }),
-  'request-password-reset': z.object({ email }),
-  'reset-password': z.object({ token: clean(256), newPassword }),
-}
-type Path = keyof typeof SCHEMAS
-const isPath = (path: string): path is Path => Object.hasOwn(SCHEMAS, path)
-/** Коды, которые понимает клиент. */
-const FIELD_CODES: Record<string, string> = {
-  email: 'INVALID_EMAIL',
-  password: 'PASSWORD_TOO_SHORT',
-  newPassword: 'PASSWORD_TOO_SHORT',
-  otp: 'INVALID_OTP',
-  token: 'INVALID_TOKEN',
-}
-const PENDING_SECONDS = 24 * 60 * 60
+const MINUTE = 60_000
+const QUARTER = 15 * MINUTE
+const HOUR = 60 * MINUTE
+const YEAR_SECONDS = 365 * 24 * 60 * 60
 
 type Options = {
   app: FastifyInstance
   auth: Auth
-  db: Db
+  profiles: Profiles
   config: Config
+  rt: Realtime
+  parse: <T extends z.ZodType>(schema: T, data: unknown) => z.infer<T>
+  account: (req: FastifyRequest) => Promise<{ id: string; sessionId: string }>
   toHeaders: (r: FastifyRequest) => Headers
 }
 
-export function authRoutes({ app, auth, db, config, toHeaders }: Options) {
-  const secure = config.APP_URL.startsWith('https:')
-  const pendingName = `${secure ? '__Secure-' : ''}domino.pending`
-  // Неудачные входы. Предел на почту выше, чтобы посторонний с одного адреса не закрыл вход владельцу.
-  const fromAddress = new Limiter(10, 15 * 60_000)
-  const onAccount = new Limiter(50, 15 * 60_000)
+/** В коде 74 случайных бита, поэтому медленный хеш, как у пароля, ему не нужен. */
+const hashCode = (code: string) => createHash('sha256').update(cleanRecoveryCode(code)).digest('base64url')
+const newCode = () => {
+  const chars = Array.from({ length: RECOVERY_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)])
+  return chars.join('').replace(/.{4}(?=.)/g, '$&-')
+}
 
-  const sign = (id: string) =>
-    createHmac('sha256', config.BETTER_AUTH_SECRET).update(`domino-pending|${id}`).digest('base64url')
-  /**
-   * Код подтверждает только тот браузер, где ввели пароль. Иначе чужая повторная регистрация на ту же почту
-   * подменила бы пароль, а владелец подтвердил бы её своим кодом.
-   */
-  const remember = (reply: FastifyReply, id: string) =>
-    reply.header(
-      'set-cookie',
-      `${pendingName}=${id}.${sign(id)}; Path=/api/auth; Max-Age=${PENDING_SECONDS}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`,
-    )
-  const pendingId = (req: FastifyRequest): string | null => {
-    const raw = req.headers.cookie?.split('; ').find((c) => c.startsWith(`${pendingName}=`))
-    const [id, mac] = raw?.slice(pendingName.length + 1).split('.') ?? []
-    if (!id || !mac) return null
-    const expected = Buffer.from(sign(id))
+function checkNewPassword(password: string, nickname: string) {
+  if (password.length < PASSWORD_MIN) throw new AppError('PASSWORD_TOO_SHORT')
+  if (password.length > PASSWORD_MAX) throw new AppError('PASSWORD_TOO_LONG')
+  if (isWeakPassword(password, nickname)) throw new AppError('PASSWORD_TOO_WEAK')
+}
+
+/**
+ * Вход по нику и паролю. Better Auth хранит пароли и сессии, но его адреса наружу не выходят,
+ * а токен сессии уходит только в HttpOnly-куку.
+ */
+export function authRoutes({ app, auth, profiles, config, rt, parse, account, toHeaders }: Options) {
+  const secure = config.APP_URL.startsWith('https:')
+  const deviceName = `${secure ? '__Secure-' : ''}domino.device`
+
+  const signUpsHour = new Limiter(config.SIGNUPS_PER_HOUR, HOUR)
+  const signUpsDay = new Limiter(config.SIGNUPS_PER_HOUR * 4, 24 * HOUR)
+  const signIns = new Limiter(10, MINUTE)
+  // Неудачные входы. Ник знают соперники, поэтому знакомое устройство считаем отдельно: чужие попытки
+  // не закроют вход владельцу.
+  const onPair = new Limiter(10, QUARTER)
+  const onAccount = new Limiter(50, QUARTER)
+  const onDevice = new Limiter(10, QUARTER)
+  const recoveries = new Limiter(10, QUARTER)
+  const confirmations = new Limiter(5, MINUTE)
+
+  /** Занимает место во всех пределах или ни в одном. Возвращает отмену. */
+  const take = (...places: [Limiter, string][]) => {
+    if (places.some(([limiter, key]) => limiter.isFull(key))) throw new AppError('RATE_LIMITED')
+    for (const [limiter, key] of places) limiter.add(key)
+    return () => {
+      for (const [limiter, key] of places) limiter.release(key)
+    }
+  }
+
+  const sign = (value: string) =>
+    createHmac('sha256', config.BETTER_AUTH_SECRET).update(`domino-device|${value}`).digest('base64url')
+  /** Устройство, с которого в этот аккаунт уже входили. Само по себе входа не даёт. */
+  const deviceOf = (req: FastifyRequest, userId: string): string | null => {
+    const raw = req.headers.cookie?.split('; ').find((c) => c.startsWith(`${deviceName}=`))
+    const [owner, id, mac] = raw?.slice(deviceName.length + 1).split('.') ?? []
+    if (owner !== userId || !id || !mac) return null
+    const expected = Buffer.from(sign(`${owner}.${id}`))
     const given = Buffer.from(mac)
     return given.length === expected.length && timingSafeEqual(given, expected) ? id : null
   }
-  const userOf = async (email: string) => {
-    const [user] = await db
-      .select({ id: schema.user.id, verified: schema.user.emailVerified })
-      .from(schema.user)
-      .where(eq(schema.user.email, email))
-    return user
+  const enter = (req: FastifyRequest, reply: FastifyReply, headers: Headers, userId: string) => {
+    const value = `${userId}.${deviceOf(req, userId) ?? randomUUID()}`
+    const device = `${deviceName}=${value}.${sign(value)}; Path=/api/auth; Max-Age=${YEAR_SECONDS}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
+    reply.header('set-cookie', [...headers.getSetCookie(), device])
   }
 
-  app.post('/api/auth/*', async (req, reply) => {
-    const path = (req.params as { '*': string })['*']
-    if (!isPath(path)) throw new AppError('NOT_FOUND')
-    const checked = SCHEMAS[path].safeParse(req.body ?? {})
-    if (!checked.success) {
-      const issue = checked.error.issues[0]
-      const field = String(issue?.path[0])
-      // При входе такой пароль просто неверный: у аккаунта его быть не может.
-      if (path === 'sign-in/email' && field === 'password') {
-        const wrong = 'INVALID_EMAIL_OR_PASSWORD'
-        return reply.status(401).send({ code: wrong, message: wrong })
-      }
-      const long = issue?.code === 'too_big' && /password/i.test(field)
-      const code = long ? 'PASSWORD_TOO_LONG' : (FIELD_CODES[field] ?? 'VALIDATION_FAILED')
-      return reply.status(400).send({ code, message: code })
-    }
-    const body = checked.data
-    const email = 'email' in body ? body.email : ''
-
-    // Место занимаем до проверки пароля: иначе одновременные запросы прошли бы мимо предела.
-    const pair = `${email}|${req.clientIp}`
-    if (path === 'sign-in/email') {
-      if (!fromAddress.take(pair)) throw new AppError('RATE_LIMITED')
-      if (!onAccount.take(email)) {
-        fromAddress.release(pair)
-        throw new AppError('RATE_LIMITED')
-      }
-    }
-    if (path.startsWith('email-otp/')) {
-      const user = await userOf(email)
-      const own = user && !user.verified && user.id === pendingId(req)
-      // Отвечаем так же, как незнакомой почте: по ответу не узнать, есть ли аккаунт.
-      if (!own && path === 'email-otp/verify-email') {
-        return reply.status(400).send({ code: 'INVALID_OTP', message: 'INVALID_OTP' })
-      }
-      if (!own) return { ok: true }
-    }
-
-    const response = await auth.handler(
-      new Request(new URL(`/api/auth/${path}`, config.APP_URL), {
-        method: 'POST',
+  /** Проверяет пароль и открывает сессию. null: пароль или аккаунт не подошли. */
+  const openSession = async (req: FastifyRequest, email: string, password: string) => {
+    try {
+      const { headers } = await auth.api.signInEmail({
+        body: { email, password },
         headers: toHeaders(req),
-        body: JSON.stringify(body),
-      }),
-    )
-    const cookies = response.headers.getSetCookie()
-    if (cookies.length) reply.header('set-cookie', cookies)
-    const answer = (await response.json().catch(() => null)) as { code?: string } | null
-    if (path === 'sign-in/email') {
-      if (response.ok) fromAddress.forget(pair)
-      else if (response.status !== 401) fromAddress.release(pair)
-      if (response.status !== 401) onAccount.release(email)
-      if (answer?.code === 'EMAIL_NOT_VERIFIED') remember(reply, (await userOf(email))?.id ?? uuidv7())
+        returnHeaders: true,
+      })
+      return headers
+    } catch (e) {
+      if (e instanceof APIError && e.statusCode === 401) return null
+      throw e
     }
-    if (response.status === 429) throw new AppError('RATE_LIMITED')
-    if (path === 'sign-up/email' && response.ok) {
-      const user = await userOf(email)
-      remember(reply, user && !user.verified ? user.id : uuidv7())
+  }
+  const hashPassword = async (password: string) => (await auth.$context).password.hash(password)
+
+  /** Подтверждение паролем внутри аккаунта: с чужой открытой вкладки пароль не подобрать. */
+  const confirm = async (userId: string, password: string) => {
+    if (!confirmations.take(userId)) throw new AppError('RATE_LIMITED')
+    if (!(await profiles.checkPassword(auth, userId, password))) {
+      throw new AppError('VALIDATION_FAILED', { fields: { password: 'Пароль не подошёл' } })
     }
-    // Better Auth кладёт токен сессии и в тело. Он нужен только в HttpOnly-куке, поэтому тело не пересказываем.
-    if (response.ok) return { ok: true }
-    const code = path === 'email-otp/verify-email' ? 'INVALID_OTP' : (answer?.code ?? 'INTERNAL')
-    return reply.status(response.status).send({ code, message: code })
+  }
+
+  app.post('/api/auth/sign-up', async (req, reply) => {
+    const { nickname, password } = parse(signUpSchema, req.body)
+    checkNewPassword(password, nickname)
+    if (!(await profiles.nicknameFree(null, nickname))) throw new AppError('NICKNAME_TAKEN')
+    const network = networkOf(req.clientIp)
+    const giveBack = take([signUpsHour, network], [signUpsDay, network])
+    const recoveryCode = newCode()
+    try {
+      const { headers, response } = await auth.api.signUpEmail({
+        body: { email: internalEmail(), name: '', password },
+        headers: toHeaders(req),
+        returnHeaders: true,
+      })
+      const userId = response.user.id
+      await profiles.create(userId, nickname, hashCode(recoveryCode)).catch(async (e) => {
+        await profiles.discard(userId)
+        throw e
+      })
+      enter(req, reply, headers, userId)
+    } catch (e) {
+      giveBack()
+      throw e
+    }
+    return { recoveryCode }
   })
+
+  app.post('/api/auth/sign-in', async (req, reply) => {
+    const { nickname, password } = parse(signInSchema, req.body)
+    const network = networkOf(req.clientIp)
+    if (!signIns.take(network)) throw new AppError('RATE_LIMITED')
+    const found = await profiles.byLogin(nickname)
+    const key = found?.id ?? nickname.toLowerCase()
+    const device = found && deviceOf(req, found.id)
+    // Место занимаем до проверки пароля: иначе одновременные запросы прошли бы мимо предела.
+    const giveBack = device ? take([onDevice, device]) : take([onPair, `${key}|${network}`], [onAccount, key])
+    let headers: Headers | null
+    try {
+      // Незнакомому нику отвечаем через ту же проверку пароля: по времени ответа ник не узнать.
+      headers =
+        password.length > PASSWORD_MAX
+          ? null
+          : await openSession(req, found?.email ?? internalEmail(), password)
+    } catch (e) {
+      giveBack()
+      throw e
+    }
+    if (!headers || !found) throw new AppError('INVALID_CREDENTIALS')
+    giveBack()
+    if (device) onDevice.forget(device)
+    else onPair.forget(`${key}|${network}`)
+    enter(req, reply, headers, found.id)
+    return { ok: true }
+  })
+
+  app.post('/api/auth/sign-out', async (req, reply) => {
+    const { headers } = await auth.api.signOut({ headers: toHeaders(req), returnHeaders: true })
+    reply.header('set-cookie', headers.getSetCookie())
+    return { ok: true }
+  })
+
+  /** Забытый пароль: код срабатывает один раз, взамен игрок получает новый. */
+  app.post('/api/auth/recover', async (req, reply) => {
+    const { nickname, code, newPassword } = parse(recoverSchema, req.body)
+    checkNewPassword(newPassword, nickname)
+    if (!recoveries.take(networkOf(req.clientIp))) throw new AppError('RATE_LIMITED')
+    const found = await profiles.byLogin(nickname)
+    const codeHash = hashCode(code)
+    if (!found || !(await profiles.codeMatches(found.id, codeHash))) throw new AppError('RECOVERY_FAILED')
+    // Вход по почте: слабый пароль с ником внутри виден только теперь.
+    if (found.nickname) checkNewPassword(newPassword, found.nickname)
+    const recoveryCode = newCode()
+    const done = await profiles.recover(
+      found.id,
+      codeHash,
+      await hashPassword(newPassword),
+      hashCode(recoveryCode),
+    )
+    if (!done) throw new AppError('RECOVERY_FAILED')
+    rt.endUser(found.id)
+    onAccount.forget(found.id)
+    const headers = await openSession(req, found.email, newPassword)
+    if (headers) enter(req, reply, headers, found.id)
+    return { recoveryCode }
+  })
+
+  app.post('/api/me/password', async (req) => {
+    const me = await account(req)
+    const { current, next } = parse(changePasswordSchema, req.body)
+    checkNewPassword(next, (await profiles.ready(me.id)).nickname)
+    await confirm(me.id, current)
+    const ended = await profiles.changePassword(me.id, await hashPassword(next), me.sessionId)
+    for (const id of ended) rt.endSession(id)
+    return { ok: true }
+  })
+
+  app.post('/api/me/recovery', async (req) => {
+    const me = await account(req)
+    await confirm(me.id, parse(newRecoverySchema, req.body).password)
+    const recoveryCode = newCode()
+    await profiles.setRecovery(me.id, hashCode(recoveryCode))
+    return { recoveryCode }
+  })
+  app.post('/api/me/recovery/confirm', async (req) => {
+    await profiles.confirmRecovery((await account(req)).id)
+    return { ok: true }
+  })
+
+  return { confirm }
 }

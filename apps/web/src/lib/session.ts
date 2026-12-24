@@ -15,7 +15,11 @@ const write = (key: string, value: string | null) => {
   }
 }
 
-export const pendingEmail = { get: () => read('email') ?? '', set: (v: string | null) => write('email', v) }
+/** Последний введённый ник: переходит между экранами входа. */
+export const lastNickname = {
+  get: () => read('nickname') ?? '',
+  set: (v: string | null) => write('nickname', v),
+}
 
 /** Куда вернуть игрока после входа. Только адреса этого сайта. */
 export const returnTo = {

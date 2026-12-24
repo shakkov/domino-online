@@ -100,6 +100,16 @@ export const verification = pgTable(
 
 // ---- игра
 
+/** Код восстановления пароля. Сам код знает только игрок. */
+export const recoveryCodes = pgTable('recovery_codes', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').notNull(),
+  createdAt: createdAt(),
+  confirmedAt: time('confirmed_at'),
+})
+
 const userRef = () =>
   uuid('user_id')
     .notNull()

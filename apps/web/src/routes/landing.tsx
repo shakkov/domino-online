@@ -6,7 +6,7 @@ import { NardyArt } from '../ui/nardy.tsx'
 import { CoinIcon, Logo } from '../ui/ui.tsx'
 
 const STEPS = [
-  { tile: 1, title: 'Создайте аккаунт', text: 'Понадобятся почта, пароль и ник.' },
+  { tile: 1, title: 'Создайте аккаунт', text: 'Нужны только ник и пароль, почту не спрашиваем.' },
   {
     tile: 2,
     title: 'Выберите ставку',

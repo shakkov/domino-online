@@ -1,9 +1,10 @@
-import type { Game, Outcome } from '@domino/contracts'
+import { type Game, isWeakPassword, type Outcome, PASSWORD_MAX, PASSWORD_MIN } from '@domino/contracts'
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { disconnect } from '../features/match/socket.ts'
 import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
+import { CodeDialog } from '../features/profile/recovery.tsx'
 import { api, failureOf, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { longDate, money } from '../lib/format.ts'
@@ -14,7 +15,18 @@ import { Tile } from '../ui/domino.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Alert, Avatar, Button, Dialog, Field, Filter, focusInvalid, LoadError, Skeleton } from '../ui/ui.tsx'
+import {
+  Alert,
+  Avatar,
+  Button,
+  Dialog,
+  DialogHead,
+  Field,
+  Filter,
+  focusInvalid,
+  LoadError,
+  Skeleton,
+} from '../ui/ui.tsx'
 import { ListSkeleton, RecentMatches } from './lobby.tsx'
 import { MoreButton } from './wallet.tsx'
 
@@ -224,7 +236,7 @@ export function Settings() {
   const navigate = useNavigate()
   const nickname = useNickname(me?.nickname ?? '')
   const [avatarId, setAvatarId] = useState(me?.avatarId ?? 0)
-  const [deleting, setDeleting] = useState(false)
+  const [dialog, setDialog] = useState<'password' | 'code' | 'delete' | null>(null)
   const save = useMutation({
     mutationFn: () => api.updateProfile(nickname.value, avatarId),
     onSuccess: (next) => {
@@ -307,11 +319,25 @@ export function Settings() {
           </div>
           <section className="panel col" style={{ gap: 4 }}>
             <h2>Аккаунт</h2>
-            <Row title="Почта" note={me?.email} />
             <Row title="Пароль">
-              <Link to="/forgot" style={{ padding: '10px 0' }}>
+              <button
+                type="button"
+                className="link"
+                style={{ padding: '10px 0' }}
+                onClick={() => setDialog('password')}
+              >
                 Сменить
-              </Link>
+              </button>
+            </Row>
+            <Row title="Код восстановления" note="Нужен, если забудете пароль">
+              <button
+                type="button"
+                className="link"
+                style={{ padding: '10px 0', whiteSpace: 'nowrap', flex: 'none' }}
+                onClick={() => setDialog('code')}
+              >
+                {me?.recovery === 'none' ? 'Создать' : 'Создать новый'}
+              </button>
             </Row>
             <Row title="Выйти на этом устройстве">
               <button
@@ -329,7 +355,7 @@ export function Settings() {
                 type="button"
                 className="link"
                 style={{ padding: '10px 0', color: 'var(--err)' }}
-                onClick={() => setDeleting(true)}
+                onClick={() => setDialog('delete')}
               >
                 Удалить
               </button>
@@ -337,7 +363,9 @@ export function Settings() {
           </section>
         </div>
       </main>
-      {deleting && <DeleteDialog balance={me?.balance ?? 0} onClose={() => setDeleting(false)} />}
+      {dialog === 'password' && <PasswordDialog onClose={() => setDialog(null)} />}
+      {dialog === 'code' && <CodeDialog onClose={() => setDialog(null)} />}
+      {dialog === 'delete' && <DeleteDialog balance={me?.balance ?? 0} onClose={() => setDialog(null)} />}
     </Shell>
   )
 }
@@ -345,6 +373,82 @@ export function Settings() {
 function forget() {
   signedIn.set(false)
   disconnect()
+}
+
+function PasswordDialog({ onClose }: { onClose: () => void }) {
+  const nickname = useQuery(queries.me).data?.nickname ?? ''
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [tried, setTried] = useState(false)
+  const change = useMutation({
+    mutationFn: () => api.changePassword(current, next),
+    onSuccess: () => {
+      toast('check', 'Пароль сохранён')
+      onClose()
+    },
+  })
+  const failure = change.error && failureOf(change.error)
+  const problem =
+    next.length < PASSWORD_MIN
+      ? errorText('PASSWORD_TOO_SHORT')
+      : next.length > PASSWORD_MAX
+        ? errorText('PASSWORD_TOO_LONG')
+        : isWeakPassword(next, nickname || ' ')
+          ? errorText('PASSWORD_TOO_WEAK')
+          : null
+  return (
+    <Dialog label="Сменить пароль" onClose={onClose}>
+      <DialogHead title="Сменить пароль" onClose={onClose} />
+      <p>Вход на других устройствах завершится.</p>
+      {failure && !failure.fields.password && <Alert>{errorText(failure.code)}</Alert>}
+      <form
+        noValidate
+        className="col"
+        style={{ gap: 20 }}
+        onSubmit={(e) => {
+          e.preventDefault()
+          setTried(true)
+          if (current && !problem) change.mutate()
+          else focusInvalid(e.currentTarget)
+        }}
+      >
+        <Field
+          label="Старый пароль"
+          type="password"
+          name="current"
+          autoComplete="current-password"
+          data-autofocus
+          value={current}
+          error={tried && !current ? 'Введите пароль' : failure?.fields.password}
+          onChange={(e) => {
+            setCurrent(e.target.value)
+            change.reset()
+          }}
+        />
+        <Field
+          label="Новый пароль"
+          type="password"
+          name="next"
+          autoComplete="new-password"
+          hint={`Не меньше ${PASSWORD_MIN} символов`}
+          value={next}
+          error={tried ? problem : null}
+          onChange={(e) => setNext(e.target.value)}
+        />
+        <p className="sm">
+          <Link to="/forgot">Не помню старый пароль</Link>
+        </p>
+        <div className="acts">
+          <button type="button" className="b out" onClick={onClose}>
+            Отмена
+          </button>
+          <Button type="submit" busy={change.isPending} busyLabel="Меняем">
+            Сменить
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
 }
 
 function DeleteDialog({ balance, onClose }: { balance: number; onClose: () => void }) {

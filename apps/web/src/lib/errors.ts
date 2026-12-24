@@ -15,7 +15,9 @@ const TEXTS: Partial<Record<FailureCode, string>> = {
   OFFLINE: 'Сервер не отвечает. Проверьте связь и попробуйте ещё раз.',
   PASSWORD_TOO_SHORT: `Пароль короче ${PASSWORD_MIN} символов.`,
   PASSWORD_TOO_LONG: `Пароль длиннее ${PASSWORD_MAX} символов.`,
-  INVALID_EMAIL: 'Нужен адрес вида name@example.com',
+  PASSWORD_TOO_WEAK: 'Слишком простой пароль. Не используйте ник и частые сочетания.',
+  INVALID_CREDENTIALS: 'Ник или пароль не подошли. Проверьте раскладку или сбросьте пароль.',
+  RECOVERY_FAILED: 'Ник или код не подошли. Код состоит из 16 букв и цифр, дефисы можно не вводить.',
 }
 
 export const errorText = (code: FailureCode) => TEXTS[code] ?? 'Что-то пошло не так. Попробуйте ещё раз.'

@@ -10,11 +10,12 @@ import {
 } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { connect } from './features/match/socket.ts'
+import { freshCode } from './features/profile/recovery.tsx'
 import { failureOf, queries, queryClient } from './lib/api.ts'
-import { pendingEmail, returnTo, signedIn } from './lib/session.ts'
+import { returnTo, signedIn } from './lib/session.ts'
 import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
-import { Code, Forgot, Login, Onboard, Reset, SignUp } from './routes/auth.tsx'
+import { Forgot, Login, Onboard, SaveCode, SignUp } from './routes/auth.tsx'
 import { NotFound, ServerError } from './routes/errors.tsx'
 import { FairCheck, MatchReview } from './routes/history.tsx'
 import { Landing } from './routes/landing.tsx'
@@ -101,20 +102,20 @@ const routes = [
   }),
   createRoute({
     getParentRoute: () => root,
-    path: '/code',
-    component: Code,
-    staticData: { title: 'Код из письма' },
+    path: '/recovery-code',
+    component: SaveCode,
+    staticData: { title: 'Код восстановления' },
     beforeLoad: () => {
-      if (!pendingEmail.get()) throw redirect({ to: '/signup' })
+      if (!freshCode.value) throw redirect({ to: '/lobby' })
     },
   }),
   createRoute({
     getParentRoute: () => root,
     path: '/onboard',
     component: Onboard,
-    staticData: { title: 'Ник и аватар' },
+    staticData: { title: 'Аватар' },
     beforeLoad: async ({ location }) => {
-      if ((await requireMe(location)).nickname) throw redirect({ to: '/lobby' })
+      await requireMe(location)
     },
   }),
   createRoute({
@@ -122,12 +123,6 @@ const routes = [
     path: '/forgot',
     component: Forgot,
     staticData: { title: 'Сброс пароля' },
-  }),
-  createRoute({
-    getParentRoute: () => root,
-    path: '/reset',
-    component: Reset,
-    staticData: { title: 'Новый пароль' },
   }),
   createRoute({
     getParentRoute: () => root,

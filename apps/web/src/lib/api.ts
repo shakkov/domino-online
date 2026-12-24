@@ -15,18 +15,8 @@ import type {
 import { infiniteQueryOptions, QueryClient, queryOptions } from '@tanstack/react-query'
 import { nav } from './nav.ts'
 
-/** Код ошибки сервера. OFFLINE: ответа не было. Коды входа приходят от Better Auth. */
-export type FailureCode =
-  | ErrorCode
-  | 'OFFLINE'
-  | 'INVALID_EMAIL_OR_PASSWORD'
-  | 'INVALID_OTP'
-  | 'OTP_EXPIRED'
-  | 'TOO_MANY_ATTEMPTS'
-  | 'INVALID_TOKEN'
-  | 'INVALID_EMAIL'
-  | 'PASSWORD_TOO_SHORT'
-  | 'PASSWORD_TOO_LONG'
+/** Код ошибки сервера. OFFLINE: ответа не было. */
+export type FailureCode = ErrorCode | 'OFFLINE'
 
 export class ApiFailure extends Error {
   readonly code: FailureCode
@@ -65,14 +55,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const post = <T = unknown>(path: string, body: unknown = {}) => request<T>('POST', path, body)
 
 export const api = {
-  signUp: (email: string, password: string) =>
-    post('/api/auth/sign-up/email', { name: 'Игрок', email, password }),
-  signIn: (email: string, password: string) => post('/api/auth/sign-in/email', { email, password }),
-  verify: (email: string, otp: string) => post('/api/auth/email-otp/verify-email', { email, otp }),
-  sendCode: (email: string) =>
-    post('/api/auth/email-otp/send-verification-otp', { email, type: 'email-verification' }),
-  forgot: (email: string) => post('/api/auth/request-password-reset', { email }),
-  reset: (token: string, newPassword: string) => post('/api/auth/reset-password', { token, newPassword }),
+  signUp: (nickname: string, password: string) =>
+    post<{ recoveryCode: string }>('/api/auth/sign-up', { nickname, password, adult: true }),
+  signIn: (nickname: string, password: string) => post('/api/auth/sign-in', { nickname, password }),
+  recover: (nickname: string, code: string, newPassword: string) =>
+    post<{ recoveryCode: string }>('/api/auth/recover', { nickname, code, newPassword }),
+  changePassword: (current: string, next: string) => post('/api/me/password', { current, next }),
+  newRecoveryCode: (password: string) => post<{ recoveryCode: string }>('/api/me/recovery', { password }),
+  confirmRecoveryCode: () => post('/api/me/recovery/confirm'),
   signOut: () => post('/api/auth/sign-out'),
   me: () => request<Me>('GET', '/api/me'),
   updateProfile: (nickname: string, avatarId: number) =>

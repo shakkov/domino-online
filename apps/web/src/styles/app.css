@@ -67,30 +67,6 @@ body:has(.stage, .game) {
 .mono .pip {
   fill: #0e1747;
 }
-/* Код из письма: одно настоящее поле поверх шести клеток, чтобы работали вставка и подсказка почты */
-.z .code {
-  position: relative;
-}
-.z .code > input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  font-size: 16px;
-  cursor: text;
-}
-.z .code span.in {
-  display: grid;
-  place-items: center;
-}
-.z .code > input:not(:focus) ~ .is-focus {
-  outline: 0;
-  border-color: var(--field);
-}
 /* Партия */
 .z .game {
   height: 100dvh;

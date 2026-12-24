@@ -2,7 +2,11 @@ import type { ErrorCode } from '@domino/contracts'
 
 const statuses: Partial<Record<ErrorCode, number>> = {
   UNAUTHORIZED: 401,
-  EMAIL_NOT_VERIFIED: 403,
+  INVALID_CREDENTIALS: 401,
+  RECOVERY_FAILED: 400,
+  PASSWORD_TOO_SHORT: 422,
+  PASSWORD_TOO_LONG: 422,
+  PASSWORD_TOO_WEAK: 422,
   VALIDATION_FAILED: 422,
   TOPUP_FAILED: 502,
   ROOM_NOT_FOUND: 404,
