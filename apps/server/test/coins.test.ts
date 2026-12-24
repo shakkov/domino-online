@@ -104,10 +104,59 @@ describe('покупка монет', () => {
     const other = await buyer()
     expect(await send(eventFor(await checkout(p), 'paid', { transactionId: `txn_${other.id}` }))).toBe(200)
     expect(await balance(p)).toBe(start)
+    expect((await purchases(other.id))[0]?.status).toBe('paid')
+    expect(await balance(other.p)).toBe(other.start + COINS)
     expect((await buy(p, 'coins_1m')).status).toBe(404)
     expect(
       (await p.http('POST', '/api/billing/checkout', { kind: 'coins', packId: 'coins_8k', coins: 9 })).status,
     ).toBe(422)
+  })
+
+  it('оплату с чужой суммой просим вернуть, монет она не даёт и после отказа', async () => {
+    const p = await w.player()
+    const start = await balance(p)
+    const id = await checkout(p)
+    const wrong = eventFor(id, 'paid', { amount: 1 })
+    const refund = vi.spyOn(TestBilling.prototype, 'refund')
+    try {
+      // Сервис не ответил: уведомление не принято и придёт ещё раз.
+      refund.mockRejectedValue(new Error('нет связи'))
+      expect(await send(wrong)).toBe(502)
+      expect((await info(p)).purchases).toMatchObject([{ coins: 0, amount: 1, status: 'refunding' }])
+      refund.mockResolvedValue(true)
+      expect(await send(wrong)).toBe(200)
+      await send(eventFor(id, 'refund_rejected'))
+      expect((await info(p)).purchases).toMatchObject([{ coins: 0, status: 'paid', refundUntil: null }])
+    } finally {
+      refund.mockRestore()
+    }
+    expect(await balance(p)).toBe(start)
+    expect((await info(p)).monthSpent).toBe(0)
+    const back = await checkout(p)
+    expect(await send(eventFor(back, 'paid', { packId: 'coins_290k' }))).toBe(200)
+    expect((await purchases(back))[0]?.status).toBe('refunded')
+    expect(await balance(p)).toBe(start)
+    expect(await ledger(p)).toBe(start)
+  })
+
+  it('зависший сервис не занимает базу, две оплаты сразу не открываются', async () => {
+    const players = await Promise.all(Array.from({ length: 25 }, () => w.player()))
+    const create = vi.spyOn(TestBilling.prototype, 'createCheckout')
+    try {
+      create.mockImplementation(() => new Promise(() => {}))
+      const asked = players.map((p) => buy(p))
+      await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(25), 3_000)
+      const from = Date.now()
+      expect((await (players[0] as P).http('GET', '/api/me')).status).toBe(200)
+      expect(Date.now() - from).toBeLessThan(700)
+      for (const { body } of await Promise.all(asked)) expect(body.code).toBe('BILLING_UNAVAILABLE')
+    } finally {
+      create.mockRestore()
+    }
+    const p = players[0] as P
+    expect((await Promise.all([buy(p), buy(p), buy(p)])).map((r) => r.status)).toEqual([200, 200, 200])
+    const open = 'select 1 from billing_checkouts where user_id = $1 and closed_at is null'
+    expect(await query(open, [p.me.id])).toHaveLength(1)
   })
 
   it('предел за 30 дней', async () => {
@@ -277,23 +326,34 @@ describe('возврат по просьбе', () => {
   })
 
   it('отказ сервиса возвращает монеты, сбой повторяется сам', async () => {
-    const refund = vi.spyOn(TestBilling.prototype, 'refund')
+    // Ответ привязан к оплате: ту же просьбу может повторить и фоновая проверка.
+    const answers = new Map<string, () => Promise<boolean>>()
+    const real = TestBilling.prototype.refund
+    const refund = vi.spyOn(TestBilling.prototype, 'refund').mockImplementation(function (
+      this: TestBilling,
+      id: string,
+    ) {
+      return answers.get(id)?.() ?? real.call(this, id)
+    })
     try {
       const refused = await buyer()
-      refund.mockResolvedValueOnce(false)
+      answers.set(`txn_${refused.id}`, async () => false)
       expect((await ask(refused.p)).body.purchases[0].status).toBe('paid')
       expect(await balance(refused.p)).toBe(refused.start + COINS)
       // Просьба принята, а отказ пришёл уведомлением позже.
       const later = await buyer()
-      refund.mockResolvedValueOnce(true)
+      answers.set(`txn_${later.id}`, async () => true)
       expect((await ask(later.p)).body.purchases[0].status).toBe('refunding')
       expect(await balance(later.p)).toBe(later.start)
       await send(eventFor(later.id, 'refund_rejected'))
       expect(await balance(later.p)).toBe(later.start + COINS)
       const failed = await buyer()
-      refund.mockRejectedValueOnce(new Error('нет связи'))
-      expect((await ask(failed.p)).status).toBe(200)
+      answers.set(`txn_${failed.id}`, async () => {
+        throw new Error('нет связи')
+      })
+      expect((await ask(failed.p)).body.purchases[0].status).toBe('refunding')
       expect(await balance(failed.p)).toBe(failed.start)
+      answers.delete(`txn_${failed.id}`)
       await vi.waitFor(async () => expect((await purchases(failed.id))[0]?.status).toBe('refunded'), 3_000)
       expect(await balance(failed.p)).toBe(failed.start)
     } finally {

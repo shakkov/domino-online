@@ -1,12 +1,12 @@
 import type { PlusInfo, PlusPlanId, Subscription } from '@domino/contracts'
-import { and, desc, eq, ne } from 'drizzle-orm'
+import { and, between, desc, eq, inArray, ne } from 'drizzle-orm'
 import type { Db, Tx } from '../../db/index.ts'
 import { billingCheckouts, billingEvents, plusAccess, subscriptions } from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
 import type { Plus } from '../plus/plus.ts'
-import { askProvider, closeCheckout, lockPlayer, newCheckout } from './checkouts.ts'
+import { askProvider, type Checkouts, closeCheckout, each, lockPlayer, unfinished } from './checkouts.ts'
 import type { PaymentProvider, PlusEvent } from './provider.ts'
 
 type Row = typeof subscriptions.$inferSelect
@@ -15,6 +15,8 @@ type Row = typeof subscriptions.$inferSelect
 const RENEWAL_LAG = 2 * 60 * 60_000
 /** Столько доступ сохраняется, если продлить не вышло. */
 const PAST_DUE = 3 * 24 * 60 * 60_000
+/** Столько после конца срока спрашиваем сервис, не продлилась ли подписка. */
+const ASK_FOR = 30 * 24 * 60 * 60_000
 
 /** До какого времени подписка открывает доступ. */
 function accessOf({ status, periodEnd, lastEventAt }: Row): number {
@@ -39,12 +41,21 @@ export class Billing {
   private readonly db: Db
   private readonly plus: Plus
   readonly provider: PaymentProvider | null
+  private readonly checkouts: Checkouts
   private readonly rt: Realtime
   private readonly log: Log
-  constructor(db: Db, plus: Plus, provider: PaymentProvider | null, rt: Realtime, log: Log) {
+  constructor(
+    db: Db,
+    plus: Plus,
+    provider: PaymentProvider | null,
+    checkouts: Checkouts,
+    rt: Realtime,
+    log: Log,
+  ) {
     this.db = db
     this.plus = plus
     this.provider = provider
+    this.checkouts = checkouts
     this.rt = rt
     this.log = log
   }
@@ -61,13 +72,20 @@ export class Billing {
 
   async checkout(userId: string, plan: PlusPlanId): Promise<{ url: string }> {
     const provider = this.open()
-    // Замок держим до ответа сервиса: два запроса сразу иначе открыли бы две страницы оплаты.
-    return this.db.transaction(async (tx) => {
-      await lockPlayer(tx, userId)
-      if (await this.live(userId, tx)) throw new AppError('ALREADY_SUBSCRIBED')
-      const id = await newCheckout(tx, this.log, provider, { kind: 'plus', userId, plan })
-      return { url: await this.ask(() => provider.createCheckout(id, plan)) }
+    // Иначе за продлившуюся подписку игрок заплатил бы второй раз.
+    await this.renewLapsed(userId)
+    const { url } = await this.checkouts.open(provider, {
+      userId,
+      kind: 'plus',
+      allow: async (tx) => {
+        await lockPlayer(tx, userId)
+        if (await this.live(userId, tx)) throw new AppError('ALREADY_SUBSCRIBED')
+        return { plan }
+      },
+      page: (id) => provider.createCheckout(id, plan),
+      check: (id) => this.check(id),
     })
+    return { url }
   }
 
   async portal(userId: string): Promise<{ url: string }> {
@@ -145,6 +163,47 @@ export class Billing {
       // сервис пришлёт событие ещё раз, и повтор снова попробует.
       await this.ask(() => provider.cancel(providerId))
     }
+  }
+
+  /** Уведомления могли потеряться: спрашивает о незаконченных оплатах и о подписках, у которых вышел срок. */
+  async reconcile() {
+    if (!this.provider) return
+    const open = await unfinished(this.db, 'plus')
+    await each(
+      this.log,
+      open.map((row) => () => this.check(row.id)),
+    )
+    await this.renewLapsed()
+  }
+
+  /** Срок вышел, а отмены не было: подписка могла продлиться, хотя мы об этом не узнали. */
+  private async renewLapsed(userId?: string) {
+    const { provider } = this
+    if (!provider) return
+    const now = Date.now()
+    const rows = await this.db
+      .select()
+      .from(subscriptions)
+      .where(
+        and(
+          eq(subscriptions.provider, provider.name),
+          inArray(subscriptions.status, ['active', 'past_due']),
+          between(subscriptions.periodEnd, new Date(now - ASK_FOR), new Date(now)),
+          userId ? eq(subscriptions.userId, userId) : undefined,
+        ),
+      )
+    await each(
+      this.log,
+      rows.map((row) => async () => {
+        const event = await provider.findSubscription(row.providerId)
+        if (event) await this.apply(provider, event)
+      }),
+    )
+  }
+
+  private async check(checkoutId: string) {
+    const event = await this.provider?.findPayment(checkoutId)
+    if (this.provider && event?.kind === 'plus') await this.apply(this.provider, event)
   }
 
   private open(): PaymentProvider {

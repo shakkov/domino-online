@@ -57,8 +57,8 @@ export class TestBilling implements PaymentProvider {
   private readonly origin: string
   private readonly secret: string
   private deliver: Deliver = async () => {}
-  /** Оплачено, но уведомление могло ещё не дойти. */
-  private readonly paid = new Set<string>()
+  /** Когда заплатили. Уведомление могло ещё не дойти. */
+  private readonly paid = new Map<string, Date>()
 
   constructor(db: Db, config: Config) {
     this.db = db
@@ -82,10 +82,18 @@ export class TestBilling implements PaymentProvider {
     await this.actCoins(transactionId.replace(/^txn_/, ''), 'refund')
     return true
   }
-  async findPayment(checkoutId: string): Promise<CoinsEvent | null> {
-    if (!this.paid.has(checkoutId)) return null
-    const event = this.coinsEvent(await this.checkout(checkoutId), 'paid')
-    return { ...event, id: `found_${checkoutId}`, at: new Date() }
+  async findPayment(checkoutId: string): Promise<BillingEvent | null> {
+    const at = this.paid.get(checkoutId)
+    if (!at) return null
+    const checkout = await this.checkout(checkoutId)
+    const event = checkout.plan
+      ? { kind: 'plus' as const, ...this.plusEvent(checkoutId, checkout.plan, at) }
+      : this.coinsEvent(checkout, 'paid')
+    return { ...event, id: `found_${checkoutId}`, at }
+  }
+  /** Своего состояния у тестовой оплаты нет: она меняет подписку только уведомлениями. */
+  async findSubscription(_subscriptionId: string): Promise<PlusEvent | null> {
+    return null
   }
 
   parseWebhook(body: Buffer, headers: IncomingHttpHeaders): BillingEvent | null {
@@ -114,12 +122,12 @@ export class TestBilling implements PaymentProvider {
   private async pay(checkout: Checkout) {
     const { id: checkoutId, plan } = checkout
     if (!plan) return this.emit(this.coinsEvent(checkout, 'paid'))
-    await this.emit({
-      type: 'active',
-      checkoutId,
-      subscriptionId: `sub_${checkoutId}`,
-      periodEnd: new Date(Date.now() + LENGTH[plan]),
-    })
+    await this.emit(this.plusEvent(checkoutId, plan, new Date()))
+  }
+
+  private plusEvent(checkoutId: string, plan: PlusPlanId, from: Date) {
+    const periodEnd = new Date(from.getTime() + LENGTH[plan])
+    return { type: 'active' as const, checkoutId, subscriptionId: `sub_${checkoutId}`, periodEnd }
   }
 
   private coinsEvent({ id, packId, amountMinor, currency }: Checkout, type: CoinsEvent['type'], share = 1) {
@@ -212,7 +220,7 @@ export class TestBilling implements PaymentProvider {
       const { id, kind, closedAt } = checkout
       const action = actionOf(req.body)
       const paid = !closedAt && !this.paid.has(id) && (action === 'pay' || action === 'late')
-      if (paid) this.paid.add(id)
+      if (paid) this.paid.set(id, new Date())
       if (paid && action === 'pay') await this.pay(checkout)
       if (paid && action === 'late') setTimeout(() => void this.pay(checkout).catch(() => {}), LATE).unref()
       return reply.redirect(

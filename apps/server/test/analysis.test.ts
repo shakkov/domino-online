@@ -189,7 +189,7 @@ const state = async (p: P, id: string, method = 'GET') =>
     body: AnalysisState & { code?: string }
   }
 async function ready(p: P, id: string) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 400; i++) {
     const { body } = await state(p, id)
     if (body.status !== 'running') return body
     await new Promise((r) => setTimeout(r, 100))
@@ -210,7 +210,8 @@ const giveDays = (p: P, days: number) =>
     [p.me.id, days],
   )
 
-describe('заказ разбора', () => {
+// Разбор нард считается около десяти секунд, а на занятом компьютере дольше.
+describe('заказ разбора', { timeout: 60_000 }, () => {
   it('только с подпиской: без неё закрыты и заказ, и готовый', async () => {
     const [a, b] = [await w.player(), await w.player()]
     const first = await played(a)
@@ -281,7 +282,8 @@ describe('заказ разбора', () => {
     const orders = await Promise.all(ids.map((id) => state(a, id, 'POST')))
     expect(orders.map((o) => o.body.code).filter(Boolean)).toEqual(['ANALYSIS_BUSY'])
     expect((await state(b, await played(b), 'POST')).status).toBe(200)
-    for (const [i, id] of ids.entries()) if (orders[i]?.status === 200) await ready(a, id)
+    // Место освобождает первый же готовый.
+    await Promise.any(ids.filter((_, i) => orders[i]?.status === 200).map((id) => ready(a, id)))
     const left = ids[orders.findIndex((o) => o.status !== 200)] as string
     expect((await state(a, left, 'POST')).status).toBe(200)
   })

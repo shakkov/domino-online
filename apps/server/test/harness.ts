@@ -66,6 +66,7 @@ export async function startWorld(timing: Partial<Timing> = FAST, env: Record<str
       leaseCheckMs: 50,
       rewardCheckMs: 150,
       paymentCheckMs: 150,
+      paymentAnswerMs: 1_500,
     })
     await app.listen({ port: 0, host: '127.0.0.1' })
     base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`

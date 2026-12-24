@@ -687,7 +687,7 @@ export type CoinPurchase = {
   coins: number
   amount: number
   currency: string
-  /** refunding: ждём сервис оплаты. disputed: деньги оспорили в банке. */
+  /** refunding: ждём сервис оплаты. disputed: деньги оспорили в банке. Монет 0: оплата не совпала с заказом, деньги возвращаем. */
   status: 'paid' | 'refunding' | 'partially_refunded' | 'refunded' | 'disputed'
   paidAt: string
   /** До какого времени набор можно вернуть. null: уже нельзя. */

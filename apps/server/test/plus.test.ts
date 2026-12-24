@@ -210,13 +210,50 @@ describe('оплата', () => {
     expect(await press(closed as string, 'pay')).toBe('failed')
     expect(await count()).toBe(0)
     // Заплатили, подтверждение ещё в пути: новую страницу не открываем.
+    const find = vi.spyOn(TestBilling.prototype, 'findPayment').mockResolvedValue(null)
     expect(await press(open as string, 'late')).toBe('done')
     expect(await code(p, 'POST', '/api/billing/checkout', { plan: 'year' })).toBe('PAYMENT_PENDING')
     expect(await press(open as string, 'pay')).toBe('failed')
+    expect(await count()).toBe(0)
+    find.mockRestore()
     await send(eventFor(open as string))
     expect((await plusOf(p)).active).toBe(true)
     expect(await count()).toBe(1)
     expect(await code(p, 'POST', '/api/billing/checkout', { plan: 'year' })).toBe('ALREADY_SUBSCRIBED')
+  })
+
+  it('потерянные уведомления об оплате и продлении находит проверка', async () => {
+    const find = vi.spyOn(TestBilling.prototype, 'findPayment')
+    const state = vi.spyOn(TestBilling.prototype, 'findSubscription')
+    try {
+      const p = await w.player()
+      const id = await checkout(p)
+      const found = eventFor(id, { id: `found_${id}` })
+      find.mockImplementation(async (asked) => (asked === id ? ({ kind: 'plus', ...found } as never) : null))
+      await vi.waitFor(async () => expect((await plusOf(p)).active).toBe(true), 3_000)
+      expect(await code(p, 'POST', '/api/billing/checkout', { plan: 'year' })).toBe('ALREADY_SUBSCRIBED')
+      // Опоздавшее уведомление о той же оплате ничего не портит.
+      expect(await send(eventFor(id))).toBe(200)
+      // Срок вышел, а подписка у сервиса продлилась.
+      await query(
+        `update subscriptions set period_end = now() - interval '3 hours', last_event_at = now() - interval '1 day'
+         where user_id = $1`,
+        [p.me.id],
+      )
+      expect((await info(p)).subscription).toBeNull()
+      const next = new Date(Date.now() + 20 * DAY)
+      state.mockImplementation(async (sub) =>
+        sub.endsWith(id)
+          ? ({ kind: 'plus', ...eventFor(id, { id: `renewed_${id}`, periodEnd: next }) } as never)
+          : null,
+      )
+      // Второй раз заплатить не даём, даже если фоновая проверка ещё не прошла.
+      expect(await code(p, 'POST', '/api/billing/checkout', { plan: 'year' })).toBe('ALREADY_SUBSCRIBED')
+      expect((await info(p)).subscription?.periodEnd).toBe(next.toISOString())
+    } finally {
+      find.mockRestore()
+      state.mockRestore()
+    }
   })
 
   it('страницы тестовой оплаты проходят весь путь', async () => {

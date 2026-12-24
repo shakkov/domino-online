@@ -7,7 +7,15 @@ import { AppError } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
 import type { Wallet } from '../wallet/wallet.ts'
-import { askProvider, type Checkout, closeCheckout, lockPlayer, newCheckout } from './checkouts.ts'
+import {
+  askProvider,
+  type Checkout,
+  type Checkouts,
+  closeCheckout,
+  each,
+  lockPlayer,
+  unfinished,
+} from './checkouts.ts'
 import { PACKS } from './packs.ts'
 import type { CoinsEvent, PaymentProvider } from './provider.ts'
 
@@ -17,8 +25,6 @@ type Totals = { back: number; disputed: number }
 const DAY = 24 * 60 * 60_000
 const MONTH = 30 * DAY
 const SHOWN = 20
-/** Дольше об оплате не спрашиваем: сервисы повторяют уведомления не больше трёх дней. */
-const FORGOTTEN = 3 * DAY
 /** После стольких споров с банком покупка монет закрывается до ручной проверки. */
 const DISPUTES = 2
 
@@ -39,6 +45,7 @@ export class Coins {
   private readonly wallet: Wallet
   readonly provider: PaymentProvider | null
   private readonly onSale: boolean
+  private readonly checkouts: Checkouts
   private readonly rt: Realtime
   private readonly log: Log
   constructor(
@@ -46,6 +53,7 @@ export class Coins {
     wallet: Wallet,
     provider: PaymentProvider | null,
     onSale: boolean,
+    checkouts: Checkouts,
     rt: Realtime,
     log: Log,
   ) {
@@ -53,6 +61,7 @@ export class Coins {
     this.wallet = wallet
     this.provider = provider
     this.onSale = onSale
+    this.checkouts = checkouts
     this.rt = rt
     this.log = log
   }
@@ -97,23 +106,20 @@ export class Coins {
     if (!provider || !this.onSale) throw new AppError('COINS_UNAVAILABLE')
     const pack = PACKS.find((p) => p.id === packId)
     if (!pack) throw new AppError('NOT_FOUND')
-    // Замок держим до ответа сервиса: два запроса сразу иначе открыли бы две страницы оплаты.
-    return this.db.transaction(async (tx) => {
-      if (!(await lockPlayer(tx, userId))) throw new AppError('UNAUTHORIZED')
-      const { debt, blocked } = await this.wallet.coins(tx, userId)
-      if (blocked) throw new AppError('COINS_UNAVAILABLE')
-      if (debt > 0) throw new AppError('COINS_DEBT')
-      if ((await this.month(tx, userId)).monthSpent + pack.amount > COINS_MONTH_LIMIT)
-        throw new AppError('COINS_LIMIT')
-      const id = await newCheckout(tx, this.log, provider, {
-        kind: 'coins',
-        userId,
-        packId,
-        coins: pack.coins,
-        amountMinor: pack.amount,
-        currency: pack.currency,
-      })
-      return { id, url: await askProvider(this.log, () => provider.createCheckout(id, pack)) }
+    return this.checkouts.open(provider, {
+      userId,
+      kind: 'coins',
+      allow: async (tx) => {
+        if (!(await lockPlayer(tx, userId))) throw new AppError('UNAUTHORIZED')
+        const { debt, blocked } = await this.wallet.coins(tx, userId)
+        if (blocked) throw new AppError('COINS_UNAVAILABLE')
+        if (debt > 0) throw new AppError('COINS_DEBT')
+        if ((await this.month(tx, userId)).monthSpent + pack.amount > COINS_MONTH_LIMIT)
+          throw new AppError('COINS_LIMIT')
+        return { packId, coins: pack.coins, amountMinor: pack.amount, currency: pack.currency }
+      },
+      page: (id) => provider.createCheckout(id, pack),
+      check: (id) => this.check(id),
     })
   }
 
@@ -189,8 +195,14 @@ export class Coins {
       if (!fresh.length) return { userId, alive, purchase: known, credited: 0 }
       if (!this.matches(checkout, known, event)) {
         this.log.error({ err: new Error('Оплата не совпала с заказом'), event }, 'coin payment mismatch')
-        if (event.type === 'paid') await closeCheckout(tx, checkout.id)
-        return { userId, alive, purchase: undefined, credited: 0 }
+        if (event.type !== 'paid') return { userId, alive, purchase: undefined, credited: 0 }
+        await closeCheckout(tx, checkout.id)
+        // Оплата, записанная на другой заказ, чужая: её не возвращаем.
+        const wrong =
+          known || event.amount <= 0
+            ? undefined
+            : await this.record(tx, provider.name, checkout, event, alive, true)
+        return { userId, alive, purchase: wrong, credited: 0 }
       }
       const purchase = known ?? (await this.record(tx, provider.name, checkout, event, alive))
       if (event.type === 'paid') {
@@ -206,8 +218,9 @@ export class Coins {
       if (done.credited && purchase)
         this.rt.send(done.userId, 'coins:credited', { packId: purchase.packId, coins: done.credited })
     }
-    // Аккаунт удалили, пока шла оплата. Не вышло вернуть: ответим ошибкой, и сервис пришлёт событие ещё раз.
-    if (!done.alive && purchase?.status === 'refunding' && !purchase.refundAskedAt)
+    // Аккаунт удалили, пока шла оплата, или она не совпала с заказом. Не вышло вернуть: ответим ошибкой,
+    // и сервис пришлёт событие ещё раз.
+    if (purchase?.status === 'refunding' && !purchase.refundAskedAt && (!done.alive || !purchase.coins))
       await askProvider(this.log, () => this.askRefund(purchase))
   }
 
@@ -215,16 +228,6 @@ export class Coins {
   async reconcile() {
     const { provider } = this
     if (!provider) return
-    const open = await this.db
-      .select({ id: billingCheckouts.id })
-      .from(billingCheckouts)
-      .where(
-        and(
-          eq(billingCheckouts.kind, 'coins'),
-          isNull(billingCheckouts.closedAt),
-          gt(billingCheckouts.createdAt, new Date(Date.now() - FORGOTTEN)),
-        ),
-      )
     const unasked = await this.db
       .select()
       .from(coinPurchases)
@@ -235,27 +238,43 @@ export class Coins {
           isNull(coinPurchases.refundAskedAt),
         ),
       )
-    const jobs = [
-      ...open.map(({ id }) => async () => {
-        const event = await provider.findPayment(id)
-        if (event) await this.apply(provider, event)
-      }),
+    await each(this.log, [
+      ...(await unfinished(this.db, 'coins')).map(
+        ({ id }) =>
+          () =>
+            this.check(id),
+      ),
       ...unasked.map((purchase) => () => this.askRefund(purchase)),
-    ]
-    // Сбой на одной оплате не мешает остальным.
-    for (const job of jobs) await job().catch((err) => this.log.error({ err }, 'coin payment check failed'))
+    ])
+  }
+
+  private async check(checkoutId: string) {
+    const event = await this.provider?.findPayment(checkoutId)
+    if (this.provider && event?.kind === 'coins') await this.apply(this.provider, event)
   }
 
   // ---- внутри транзакции
 
   private matches(checkout: Checkout, known: Purchase | undefined, event: CoinsEvent): boolean {
     if (known && known.checkoutId !== checkout.id) return false
+    // Оплату с чужой суммой уже возвращаем: монет в ней нет, сверять нечего.
+    if (known?.coins === 0) return true
     if (event.packId !== checkout.packId || event.currency !== checkout.currency) return false
     return event.type !== 'paid' || event.amount === checkout.amountMinor
   }
 
-  /** Строка появляется с первым событием, даже если возврат пришёл раньше оплаты. */
-  private async record(tx: Tx, provider: string, checkout: Checkout, event: CoinsEvent, alive: boolean) {
+  /**
+   * Строка появляется с первым событием, даже если возврат пришёл раньше оплаты.
+   * wrong: заплатили не за тот набор или не ту сумму. Монет за это нет, деньги просим вернуть.
+   */
+  private async record(
+    tx: Tx,
+    provider: string,
+    checkout: Checkout,
+    event: CoinsEvent,
+    alive: boolean,
+    wrong = false,
+  ) {
     const { packId, coins, amountMinor, currency } = checkout
     if (packId === null || coins === null || amountMinor === null || currency === null)
       throw new Error('В заказе нет набора')
@@ -271,6 +290,13 @@ export class Coins {
         amountMinor,
         currency,
         status: 'paid',
+        ...(wrong && {
+          coins: 0,
+          amountMinor: event.amount,
+          currency: event.currency,
+          status: 'refunding' as const,
+          paidAt: event.at,
+        }),
       })
       .returning()
     if (!row) throw new Error('Покупка не записана')
@@ -314,7 +340,7 @@ export class Coins {
     const refused = type === 'refund_rejected'
     if (refused) {
       if (purchase.status !== 'refunding') return purchase
-      if (!purchase.userId)
+      if (!purchase.userId || !purchase.coins)
         this.log.error(
           { err: new Error('Сервис отказал в возврате'), purchase: purchase.id },
           'refund rejected',
@@ -388,6 +414,7 @@ export class Coins {
         and(
           eq(coinPurchases.userId, userId),
           gt(coinPurchases.paidAt, new Date(Date.now() - MONTH)),
+          gt(coinPurchases.coins, 0),
           ne(coinPurchases.status, 'refunded'),
         ),
       )

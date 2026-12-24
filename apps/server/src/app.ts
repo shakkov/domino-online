@@ -37,7 +37,9 @@ import { Analyses } from './modules/analysis/analyses.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
 import { authRoutes } from './modules/auth/routes.ts'
 import { Billing } from './modules/billing/billing.ts'
+import { Checkouts } from './modules/billing/checkouts.ts'
 import { Coins } from './modules/billing/coins.ts'
+import { limited } from './modules/billing/provider.ts'
 import { TestBilling } from './modules/billing/test.ts'
 import { Chat } from './modules/chat/chat.ts'
 import { Chests } from './modules/chests/chests.ts'
@@ -65,6 +67,8 @@ type Options = {
   leaseCheckMs?: number
   rewardCheckMs?: number
   paymentCheckMs?: number
+  /** Сколько ждём ответа платёжного сервиса. */
+  paymentAnswerMs?: number
   /** Предел времени на разбор партии. */
   analysisMs?: number
 }
@@ -114,12 +118,22 @@ export async function buildApp(config: Config, options: Options = {}) {
   const plus = new Plus(db, progress, wallet, seasons)
   const testing = config.BILLING_PROVIDER === 'test' || config.COINS_PROVIDER === 'test'
   const testBilling = testing ? new TestBilling(db, config) : null
-  const billing = new Billing(db, plus, config.BILLING_PROVIDER === 'test' ? testBilling : null, rt, log)
+  const payments = testBilling && limited(testBilling, options.paymentAnswerMs ?? 10_000)
+  const checkouts = new Checkouts(db, log)
+  const billing = new Billing(
+    db,
+    plus,
+    config.BILLING_PROVIDER === 'test' ? payments : null,
+    checkouts,
+    rt,
+    log,
+  )
   const coins = new Coins(
     db,
     wallet,
-    config.COINS_PROVIDER === 'test' ? testBilling : null,
+    config.COINS_PROVIDER === 'test' ? payments : null,
     config.COINS_SALE_ENABLED,
+    checkouts,
     rt,
     log,
   )
@@ -537,7 +551,11 @@ export async function buildApp(config: Config, options: Options = {}) {
     if (rt.hasSockets()) catchUp().catch(logFailure('reward catch-up failed'))
   }, options.rewardCheckMs ?? 60_000)
 
-  const checkPayments = () => coins.reconcile().catch(logFailure('coin payments check failed'))
+  const checkPayments = () =>
+    Promise.all([
+      billing.reconcile().catch(logFailure('subscriptions check failed')),
+      coins.reconcile().catch(logFailure('coin payments check failed')),
+    ])
   const paymentTimer = setInterval(
     () => {
       if (rt.hasSockets()) void checkPayments()

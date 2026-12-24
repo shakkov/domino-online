@@ -61,5 +61,34 @@ export interface PaymentProvider {
    */
   refund(transactionId: string, key: string): Promise<boolean>
   /** Оплата, о которой уведомление могло не дойти. null: ещё не заплатили. */
-  findPayment(checkoutId: string): Promise<CoinsEvent | null>
+  findPayment(checkoutId: string): Promise<BillingEvent | null>
+  /** Что с подпиской сейчас. Номер события свой у каждого состояния. null: у сервиса ничего нового. */
+  findSubscription(subscriptionId: string): Promise<PlusEvent | null>
+}
+
+/** Ограничивает ожидание ответа: зависший сервис не должен держать запросы игроков. */
+export function limited(provider: PaymentProvider, ms: number): PaymentProvider {
+  const wait = async <T>(answer: Promise<T>): Promise<T> => {
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Платёжный сервис не ответил вовремя')), ms)
+    })
+    try {
+      return await Promise.race([answer, late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return {
+    name: provider.name,
+    plans: provider.plans,
+    parseWebhook: (...args) => provider.parseWebhook(...args),
+    createCheckout: (...args) => wait(provider.createCheckout(...args)),
+    closeCheckout: (...args) => wait(provider.closeCheckout(...args)),
+    portalUrl: (...args) => wait(provider.portalUrl(...args)),
+    cancel: (...args) => wait(provider.cancel(...args)),
+    refund: (...args) => wait(provider.refund(...args)),
+    findPayment: (...args) => wait(provider.findPayment(...args)),
+    findSubscription: (...args) => wait(provider.findSubscription(...args)),
+  }
 }
