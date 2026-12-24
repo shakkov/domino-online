@@ -2,9 +2,10 @@ import { TOPUP_DAY_LIMIT, TOPUP_MAX, TOPUP_MIN, type WalletEntry } from '@domino
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
+import { GAME_NAME } from '../features/match/texts.ts'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
-import { money, signed, when } from '../lib/format.ts'
+import { lowerFirst, money, signed, when } from '../lib/format.ts'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import {
@@ -30,10 +31,15 @@ const KINDS: Record<WalletEntry['kind'], { icon: IconName; tone: string; title: 
   signup_bonus: { icon: 'gift', tone: 'y', title: 'Подарок за регистрацию' },
 }
 
-function about({ kind, opponent, cancelled }: WalletEntry) {
+function about({ kind, game, opponent, cancelled }: WalletEntry) {
   if (kind === 'topup') return 'тестовое'
-  if (kind === 'refund') return `${cancelled ? 'партия отменена' : 'ничья'}${opponent ? `, ${opponent}` : ''}`
-  return opponent && `соперник ${opponent}`
+  const what =
+    kind !== 'refund'
+      ? opponent && `соперник ${opponent}`
+      : cancelled
+        ? `партия отменена${opponent ? `, ${opponent}` : ''}`
+        : `ничья${opponent ? ` с ${opponent}` : ''}`
+  return [game && lowerFirst(GAME_NAME[game]), what].filter(Boolean).join(', ')
 }
 
 function EntryRow({ entry }: { entry: WalletEntry }) {

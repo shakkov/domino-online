@@ -3,11 +3,15 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { live, useLive } from '../features/match/store.ts'
+import { GAME_FULL } from '../features/match/texts.ts'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
+import { useSettings } from '../lib/settings.ts'
 import { toast } from '../lib/toast.ts'
+import { GameSwitch } from '../ui/GameSwitch.tsx'
+import { Icon } from '../ui/icons.tsx'
 import {
   Alert,
   Avatar,
@@ -32,12 +36,13 @@ export function RoomNew() {
   const close = useToLobby()
   const balance = useQuery(queries.me).data?.balance ?? 0
   const [chosen, setChosen] = useState<Stake | null>(null)
+  const game = useSettings((s) => s.game)
   const stake = chosen ?? affordable(100, balance)
   const create = useMutation({
     mutationFn: api.createRoom,
     onSuccess: (room) => {
       live.set({ room: null })
-      patchMe({ openRoom: { code: room.code, stake: room.stake } })
+      patchMe({ openRoom: { code: room.code, game: room.game, stake: room.stake } })
       queryClient.setQueryData(queries.room(room.code).queryKey, room)
       return navigate({ to: '/room/$code', params: { code: room.code } })
     },
@@ -45,7 +50,8 @@ export function RoomNew() {
   const dialog = (
     <Dialog label="Комната для друга" wide onClose={close}>
       <DialogHead title="Комната для друга" onClose={close} />
-      <p className="mute">Выберите ставку. Она спишется, когда друг сядет за стол.</p>
+      <GameSwitch light />
+      <p className="mute">Выберите игру и ставку. Ставка спишется, когда друг сядет за стол.</p>
       {(create.isError || stake === null) && (
         <Alert>{create.isError ? textOf(create.error) : errorText('INSUFFICIENT_FUNDS')}</Alert>
       )}
@@ -57,7 +63,7 @@ export function RoomNew() {
           className="big full"
           busy={create.isPending}
           busyLabel="Открываем"
-          onClick={() => create.mutate(stake)}
+          onClick={() => create.mutate({ game, stake })}
         >
           Открыть комнату
         </Button>
@@ -135,7 +141,7 @@ export function Room() {
 
 function RoomWait({ room }: { room: RoomInfo }) {
   const navigate = useNavigate()
-  const { code, stake, expiresAt } = room
+  const { code, game, stake, expiresAt } = room
   const update = useLive((s) => (s.room?.code === code ? s.room : null))
   const online = useLive((s) => s.online)
   const offset = useLive((s) => s.offset)
@@ -182,7 +188,7 @@ function RoomWait({ room }: { room: RoomInfo }) {
       <div className="col" style={{ gap: 8, maxWidth: 460 }}>
         <h1>Ждём друга</h1>
         <p className="mute">
-          Отправьте код или ссылку. Ставка {money(stake)}, комната открыта ещё{' '}
+          Отправьте код или ссылку. {GAME_FULL[game]}, ставка {money(stake)}, комната открыта ещё{' '}
           <span className="num">{clock(left)}</span>.
         </p>
       </div>
@@ -202,7 +208,7 @@ function RoomWait({ room }: { room: RoomInfo }) {
 function RoomConfirm({ room }: { room: RoomInfo }) {
   const navigate = useNavigate()
   const close = useToLobby()
-  const { code, stake, host } = room
+  const { code, game, stake, host } = room
   const join = useMutation({
     mutationFn: () => api.joinRoom(code),
     onSuccess: ({ matchId }) => navigate({ to: '/match/$id', params: { id: matchId } }),
@@ -213,6 +219,10 @@ function RoomConfirm({ room }: { room: RoomInfo }) {
       <div className="mid col">
         <Avatar id={host.avatarId} size={88} />
         <h2>Стол {host.nickname}</h2>
+        <p className="row" style={{ gap: 8, fontWeight: 600 }}>
+          <Icon name={game === 'nardy' ? 'dice' : 'tile'} />
+          {GAME_FULL[game]}
+        </p>
         <p>
           Ставка <Coin>{money(stake)}</Coin>, банк <Coin>{money(stake * 2)}</Coin>
         </p>

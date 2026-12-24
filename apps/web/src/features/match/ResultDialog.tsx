@@ -1,4 +1,4 @@
-import type { MatchFinished, MatchFound } from '@domino/contracts'
+import type { Game, MatchFinished, MatchFound } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -8,8 +8,9 @@ import { clock, money, signed } from '../../lib/format.ts'
 import { useNow } from '../../lib/hooks.ts'
 import { type Pair, Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
+import { BorneOff, DicePlate } from '../../ui/nardy.tsx'
 import { Alert, Button, CoinIcon, Dialog } from '../../ui/ui.tsx'
-import { Remains } from './Hands.tsx'
+import { Remains } from './domino/Hands.tsx'
 import { send } from './socket.ts'
 import { useLive } from './store.ts'
 import { resultText } from './texts.ts'
@@ -23,24 +24,10 @@ type Props = {
 
 export function ResultDialog({ result, opponent, ends }: Props) {
   const me = useQuery(queries.me).data
-  const { outcome, reason, mode, you, hands, pips, delta, ratingBefore, ratingAfter } = result
+  const { outcome, mode, you, delta, ratingBefore, ratingAfter } = result
   const rival = you === 0 ? 1 : 0
-  const { title, note } = resultText(outcome, reason, mode, opponent)
-  const pictures: [Pair, Pair] =
-    reason === 'blocked' && ends
-      ? [
-          [ends.left, ends.left],
-          [ends.right, ends.right],
-        ]
-      : outcome === 'win'
-        ? [
-            [6, 6],
-            [6, 6],
-          ]
-        : [
-            [0, 0],
-            [1, 0],
-          ]
+  const { title, note } = resultText(result, opponent)
+  const nardy = result.game === 'nardy'
   const rating =
     ratingBefore !== null && ratingAfter !== null
       ? ratingBefore === ratingAfter
@@ -52,10 +39,11 @@ export function ResultDialog({ result, opponent, ends }: Props) {
   return (
     <Dialog label="Итог партии" wide>
       <div className="mid col" style={{ gap: 12 }}>
-        <div className="row" style={{ gap: 6, justifyContent: 'center' }}>
-          <Tile a={pictures[0][0]} b={pictures[0][1]} width={44} />
-          <Tile a={pictures[1][0]} b={pictures[1][1]} width={44} />
-        </div>
+        {nardy ? (
+          <DicePlate values={outcome === 'win' ? [6, 6] : outcome === 'draw' ? [3, 3] : [1, 2]} />
+        ) : (
+          <Bones result={result} ends={ends} />
+        )}
         <h1>{title}</h1>
         <p className="mute">{note}</p>
         <div className="row wrap" style={{ justifyContent: 'center', gap: 10 }}>
@@ -71,11 +59,24 @@ export function ResultDialog({ result, opponent, ends }: Props) {
         </div>
       </div>
       <div>
-        <Remains name={me?.nickname ?? 'Вы'} tiles={hands[you]} pips={pips[you]} />
-        <Remains name={opponent.nickname} tiles={hands[rival]} pips={pips[rival]} />
+        {result.game === 'nardy' ? (
+          <>
+            <BorneOff name={me?.nickname ?? 'Вы'} off={result.off[you]} />
+            <BorneOff name={opponent.nickname} off={result.off[rival]} rival />
+          </>
+        ) : (
+          <>
+            <Remains name={me?.nickname ?? 'Вы'} tiles={result.hands[you]} pips={result.pips[you]} />
+            <Remains name={opponent.nickname} tiles={result.hands[rival]} pips={result.pips[rival]} />
+          </>
+        )}
       </div>
       <div className="col" style={{ gap: 12 }}>
-        {mode === 'bot' ? <AgainBot /> : <Again result={result} opponent={opponent.nickname} />}
+        {mode === 'bot' ? (
+          <AgainBot game={result.game} />
+        ) : (
+          <Again result={result} opponent={opponent.nickname} />
+        )}
         <Link
           to="/profile/history/$id/fair"
           params={{ id: result.matchId }}
@@ -83,10 +84,34 @@ export function ResultDialog({ result, opponent, ends }: Props) {
           style={{ gap: 8, justifyContent: 'center', minHeight: 44 }}
         >
           <Icon name="shield" size={20} />
-          Проверить раздачу
+          {nardy ? 'Проверить броски' : 'Проверить раздачу'}
         </Link>
       </div>
     </Dialog>
+  )
+}
+
+function Bones({ result: { outcome, reason }, ends }: Pick<Props, 'result' | 'ends'>) {
+  const pictures: [Pair, Pair] =
+    reason === 'blocked' && ends
+      ? [
+          [ends.left, ends.left],
+          [ends.right, ends.right],
+        ]
+      : outcome === 'win'
+        ? [
+            [6, 6],
+            [6, 6],
+          ]
+        : [
+            [0, 0],
+            [1, 0],
+          ]
+  return (
+    <div className="row" style={{ gap: 6, justifyContent: 'center' }}>
+      <Tile a={pictures[0][0]} b={pictures[0][1]} width={44} />
+      <Tile a={pictures[1][0]} b={pictures[1][1]} width={44} />
+    </div>
   )
 }
 
@@ -96,8 +121,8 @@ const ToLobby = () => (
   </Link>
 )
 
-function AgainBot() {
-  const play = usePlayBot()
+function AgainBot({ game }: { game: Game }) {
+  const play = usePlayBot(game)
   return (
     <>
       {play.isError && <Alert>{textOf(play.error)}</Alert>}
@@ -116,7 +141,7 @@ function AgainBot() {
 
 /** Нижний блок итога: меняется вместе с состоянием реванша. */
 function Again({ result, opponent }: { result: MatchFinished; opponent: string }) {
-  const { matchId, stake, you, mode } = result
+  const { matchId, game, stake, you, mode } = result
   const navigate = useNavigate()
   const balance = useQuery(queries.me).data?.balance ?? 0
   const rematch = useLive((s) => (s.rematch?.matchId === matchId ? s.rematch : null))
@@ -125,7 +150,7 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
   const left = <span className="num">{clock((rematch?.expiresAt ?? now) - now)}</span>
 
   const search = () =>
-    balance >= stake ? navigate({ to: '/search', search: { stake } }) : navigate({ to: '/lobby' })
+    balance >= stake ? navigate({ to: '/search', search: { game, stake } }) : navigate({ to: '/lobby' })
   const closed = (note: ReactNode) => (
     <>
       {note}

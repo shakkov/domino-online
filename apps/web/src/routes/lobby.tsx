@@ -1,8 +1,9 @@
-import { MIN_STAKE, STAKES, type Stake } from '@domino/contracts'
+import { type Me, MIN_STAKE, STAKES, type Stake } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { live, useLive } from '../features/match/store.ts'
+import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
@@ -10,8 +11,10 @@ import { clock, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
 import { useSettings } from '../lib/settings.ts'
 import { ART_SMALL, Art, Tile } from '../ui/domino.tsx'
+import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
+import { NardyArt } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { Alert, Avatar, BotAvatar, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
 
@@ -51,6 +54,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
   const me = useQuery(queries.me).data
   const matches = useInfiniteQuery(queries.matches())
   const saved = useSettings((s) => s.stake)
+  const game = useSettings((s) => s.game)
   const remember = useSettings((s) => s.set)
   const [chosen, setChosen] = useState<Stake | null>(null)
   const balance = me?.balance ?? 0
@@ -72,6 +76,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
         )}
         <section className="play">
           <div className="col" style={{ gap: 24, position: 'relative', zIndex: 1 }}>
+            <GameSwitch />
             <div className="col" style={{ gap: 8 }}>
               <h1>{low ? 'Монет почти нет' : isNew ? 'Первая партия' : 'Сыграем?'}</h1>
               <p style={{ color: '#DCE1FF' }}>Выберите ставку. Победитель забирает банк целиком.</p>
@@ -89,7 +94,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
                 className="b big full"
                 onClick={() => {
                   remember({ stake })
-                  void navigate({ to: '/search', search: { stake } })
+                  void navigate({ to: '/search', search: { game, stake } })
                 }}
               >
                 Найти соперника
@@ -100,8 +105,8 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
               </Link>
             )}
           </div>
-          <div className="pic" aria-hidden="true">
-            <Art chain={ART_SMALL} cols={9} w={200} h={200} />
+          <div className={`pic ${game === 'nardy' ? 'nd' : ''}`} aria-hidden="true">
+            {game === 'nardy' ? <NardyArt /> : <Art chain={ART_SMALL} cols={9} w={200} h={200} />}
           </div>
         </section>
         <Ways />
@@ -113,7 +118,10 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
             </div>
             <h3>Здесь появятся ваши партии</h3>
             <p className="mute">
-              Не играли раньше? <Link to="/rules">Прочитайте правила за минуту</Link>
+              Не играли раньше? Прочитайте правила: <Link to="/rules">домино</Link>,{' '}
+              <Link to="/rules" search={{ game: 'nardy' }}>
+                нарды
+              </Link>
             </p>
           </section>
         ) : (
@@ -159,7 +167,7 @@ export const ListSkeleton = () => (
 )
 
 function Ways() {
-  const bot = usePlayBot()
+  const bot = usePlayBot(useSettings((s) => s.game))
   const card = (icon: 'door' | 'key' | 'bot', title: string, text: string) => (
     <>
       <i>
@@ -196,7 +204,7 @@ function ReturnBanner() {
   const active = found !== null && live.activeId() === found.matchId && !finished && !cancelled
   const now = useNow(active) + offset
   if (!active) return null
-  const { opponent, matchId, mode } = found
+  const { game, opponent, matchId, mode } = found
   const mine = view?.matchId === matchId && view.turn === view.you
   const left = mine ? view.clock.turnEndsAt + view.clock.reserveMs[view.you] - now : null
   return (
@@ -204,7 +212,10 @@ function ReturnBanner() {
       <span className="row">
         {mode === 'bot' ? <BotAvatar /> : <Avatar id={opponent.avatarId} size={48} />}
         <span>
-          <b>Партия с {mode === 'bot' ? 'ботом' : opponent.nickname} ещё идёт</b>
+          <b>
+            {GAME_NAME[game]} с {mode === 'bot' ? 'ботом' : opponent.nickname} ещё{' '}
+            {game === 'nardy' ? 'идут' : 'идёт'}
+          </b>
           <br />
           {left === null ? 'Сейчас ходит соперник' : `Вернитесь за ${clock(left)}, иначе засчитаем поражение`}
         </span>
@@ -217,7 +228,7 @@ function ReturnBanner() {
 }
 
 /** Игрок ушёл с экрана ожидания, а комната ещё открыта. */
-function RoomBanner({ code, stake }: { code: string; stake: number }) {
+function RoomBanner({ code, game, stake }: NonNullable<Me['openRoom']>) {
   return (
     <div className="bnr" role="status">
       <span className="row">
@@ -225,7 +236,7 @@ function RoomBanner({ code, stake }: { code: string; stake: number }) {
         <span>
           <b>Ваша комната {code} открыта</b>
           <br />
-          Ставка {money(stake)}. Партия начнётся, как только друг сядет за стол
+          {GAME_NAME[game]}, ставка {money(stake)}. Партия начнётся, как только друг сядет за стол
         </span>
       </span>
       <Link className="b lt" to="/room/$code" params={{ code }}>

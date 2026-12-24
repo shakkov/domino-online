@@ -1,9 +1,10 @@
-import type { Stake } from '@domino/contracts'
+import type { Game, Stake } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { send } from '../features/match/socket.ts'
 import { live, useLive } from '../features/match/store.ts'
+import { GAME_FULL } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
 import { queries } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
@@ -15,26 +16,26 @@ import { Alert, Avatar, Button, Stage } from '../ui/ui.tsx'
 const route = getRouteApi('/app/search')
 
 export function Search() {
-  const { stake } = route.useSearch()
+  const { game, stake }: { game: Game; stake: number } = route.useSearch()
   const navigate = useNavigate()
   const me = useQuery(queries.me).data
   const online = useLive((s) => s.online)
-  const queue = useLive((s) => (s.queue?.stake === stake ? s.queue : null))
+  const queue = useLive((s) => (s.queue && s.queue.stake === stake && s.queue.game === game ? s.queue : null))
   const [startedAt] = useState(Date.now)
   const now = useNow()
-  const bot = usePlayBot()
+  const bot = usePlayBot(game)
 
   // После обрыва сервер забывает об очереди, поэтому встаём в неё при каждом подключении.
   useEffect(() => {
     if (!online) return
     let gone = false
     const join = async () => {
-      const queued = await send('queue:join', { stake: stake as Stake })
+      const queued = await send('queue:join', { game, stake: stake as Stake })
       const { found } = live.get()
       if (gone || queued !== 'ALREADY_IN_MATCH' || found?.mode !== 'bot') return queued
       // Тренировка без ставки поиску не мешает: заканчиваем её и ищем дальше.
       await send('match:resign', { matchId: found.matchId })
-      return gone ? null : send('queue:join', { stake: stake as Stake })
+      return gone ? null : send('queue:join', { game, stake: stake as Stake })
     }
     void join().then((code) => {
       if (gone || !code || code === 'INTERNAL') return
@@ -44,7 +45,7 @@ export function Search() {
     return () => {
       gone = true
     }
-  }, [online, stake, navigate])
+  }, [online, game, stake, navigate])
   useEffect(
     () => () => {
       void send('queue:leave', {})
@@ -83,7 +84,8 @@ export function Search() {
         <div className="col" style={{ gap: 8, maxWidth: 520 }}>
           <h1>Пока никого рядом</h1>
           <p className="mute num">
-            {time} · {range ? `расширили рейтинг до ${range}` : 'ищем с любым рейтингом'}. Поиск продолжается.
+            {GAME_FULL[game]} · {time} · {range ? `расширили рейтинг до ${range}` : 'ищем с любым рейтингом'}.
+            Поиск продолжается.
           </p>
         </div>
         {bot.isError && <Alert>{textOf(bot.error)}</Alert>}
@@ -107,8 +109,8 @@ export function Search() {
       <div className="col" style={{ gap: 8 }}>
         <h1>Ищем соперника</h1>
         <p className="mute num">
-          {time} · ставка {money(stake)}
-          {range && ` · рейтинг ${range}`}
+          {GAME_FULL[game]} · ставка {money(stake)}
+          {range && ` · рейтинг ${range}`} · {time}
         </p>
       </div>
       <Link className="b dk" to="/lobby">

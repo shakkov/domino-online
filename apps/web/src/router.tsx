@@ -1,4 +1,4 @@
-import { APP_NAME, STAKES } from '@domino/contracts'
+import { APP_NAME, GAMES, type Game, STAKES } from '@domino/contracts'
 import {
   createRootRoute,
   createRoute,
@@ -16,7 +16,7 @@ import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
 import { Code, Forgot, Login, Onboard, Reset, SignUp } from './routes/auth.tsx'
 import { NotFound, ServerError } from './routes/errors.tsx'
-import { FairCheck, MatchDetail } from './routes/history.tsx'
+import { FairCheck, MatchReview } from './routes/history.tsx'
 import { Landing } from './routes/landing.tsx'
 import { Lobby, LobbyLoading } from './routes/lobby.tsx'
 import { Match } from './routes/match.tsx'
@@ -33,7 +33,7 @@ function Root() {
   const notice = useNotice((s) => s.notice)
   const title = useRouterState({ select: (s) => s.matches.at(-1)?.staticData.title })
   useEffect(() => {
-    document.title = title ? `${title} · ${APP_NAME}` : `${APP_NAME}: домино онлайн`
+    document.title = title ? `${title} · ${APP_NAME}` : `${APP_NAME}: домино и нарды онлайн`
   }, [title])
   return (
     <div className={`z ${colorDots ? '' : 'mono'}`}>
@@ -134,6 +134,8 @@ const routes = [
     path: '/rules',
     component: Rules,
     staticData: { title: 'Правила игры' },
+    validateSearch: (s: Record<string, unknown>): { game?: Game } =>
+      s.game === 'nardy' ? { game: 'nardy' } : {},
     beforeLoad: async () => {
       if (signedIn.get()) await queryClient.ensureQueryData(queries.me).catch(() => null)
     },
@@ -145,7 +147,8 @@ const routes = [
       path: '/search',
       component: Search,
       staticData: { title: 'Поиск соперника' },
-      validateSearch: (s: Record<string, unknown>): { stake: number } => ({
+      validateSearch: (s: Record<string, unknown>): { game: Game; stake: number } => ({
+        game: GAMES.find((x) => x === s.game) ?? GAMES[0],
         stake: STAKES.find((x) => x === Number(s.stake)) ?? STAKES[0],
       }),
     }),
@@ -178,14 +181,14 @@ const routes = [
     createRoute({
       ...inApp,
       path: '/profile/history/$id',
-      component: MatchDetail,
+      component: MatchReview,
       staticData: { title: 'Разбор партии' },
     }),
     createRoute({
       ...inApp,
       path: '/profile/history/$id/fair',
       component: FairCheck,
-      staticData: { title: 'Проверка раздачи' },
+      staticData: { title: 'Проверка партии' },
     }),
     createRoute({
       ...inApp,

@@ -1,4 +1,12 @@
-import type { Ack, ClientEvents, CommandData, CommandName, ErrorCode, ServerEvents } from '@domino/contracts'
+import type {
+  Ack,
+  ClientEvents,
+  CommandData,
+  CommandName,
+  ErrorCode,
+  MatchFinished,
+  ServerEvents,
+} from '@domino/contracts'
 import { createSeed } from '@domino/fair'
 import { io, type Socket } from 'socket.io-client'
 import { patchMe, queries, queryClient, refreshAccount } from '../../lib/api.ts'
@@ -137,10 +145,12 @@ async function catchUp(matchId: string) {
   if (!me || me.activeMatchId === matchId) return
   const detail = await queryClient.fetchQuery(queries.match(matchId)).catch(() => null)
   if (!detail || live.activeId() !== matchId) return
-  const { mode, stake, you, outcome, reason, hands, pips, delta, ratingBefore, ratingAfter } = detail
-  live.set({
-    finished: { matchId, mode, stake, you, outcome, reason, hands, pips, delta, ratingBefore, ratingAfter },
-    finishedAt: Date.now(),
-  })
+  const { mode, stake, you, outcome, reason, delta, ratingBefore, ratingAfter } = detail
+  const common = { matchId, mode, stake, you, outcome, reason, delta, ratingBefore, ratingAfter }
+  const finished: MatchFinished =
+    detail.game === 'nardy'
+      ? { ...common, game: 'nardy', off: detail.off, mars: detail.mars }
+      : { ...common, game: 'domino', hands: detail.hands, pips: detail.pips }
+  live.set({ finished, finishedAt: Date.now() })
   refreshAccount()
 }

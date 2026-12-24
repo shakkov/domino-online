@@ -1,7 +1,8 @@
 import { APP_NAME } from '@domino/contracts'
 import { Link } from '@tanstack/react-router'
-import { ART_BIG, Art, Tile } from '../ui/domino.tsx'
+import { ART_BIG, ART_SMALL, Art, Tile } from '../ui/domino.tsx'
 import { Icon } from '../ui/icons.tsx'
+import { NardyArt } from '../ui/nardy.tsx'
 import { CoinIcon, Logo } from '../ui/ui.tsx'
 
 const STEPS = [
@@ -18,9 +19,21 @@ const STEPS = [
   },
 ]
 const PROMISES = [
-  'После партии рука соперника открывается: видно, с чем он остался.',
+  'Раздачу костей и каждый бросок кубиков можно проверить после партии.',
   'Боты всегда подписаны и играют только без ставки.',
   'Если связь пропала, у вас есть минута, чтобы вернуться за стол.',
+]
+const GAMES = [
+  {
+    title: 'Домино',
+    text: '28 костей, базар и рыба. Партия на несколько минут.',
+    picture: <Art chain={ART_SMALL} cols={9} w={200} h={200} />,
+  },
+  {
+    title: 'Длинные нарды',
+    text: '15 шашек, один круг по доске. Партия подлиннее, где решает расчёт.',
+    picture: <NardyArt />,
+  },
 ]
 const heading = { fontSize: 36 }
 
@@ -37,10 +50,10 @@ export function Landing() {
         </header>
         <div className="in2">
           <div className="col" style={{ gap: 28, paddingBottom: 56, justifyContent: 'center' }}>
-            <h1>Домино, как во дворе. Только онлайн</h1>
+            <h1>Домино и нарды, как во дворе. Только онлайн</h1>
             <p className="lead">
-              Классическая партия один на один с живым соперником. Играем на виртуальные монеты, без реальных
-              денег.
+              Классическое домино и длинные нарды один на один с живым соперником. Играем на виртуальные
+              монеты, без реальных денег.
             </p>
             <div className="row wrap">
               <Link className="b big" to="/signup">
@@ -67,6 +80,24 @@ export function Landing() {
                 <div className="col" style={{ gap: 8 }}>
                   <h3>{title}</h3>
                   <p className="mute">{text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="band" style={{ paddingTop: 0 }}>
+        <div className="col" style={{ gap: 28 }}>
+          <h2 style={heading}>Две игры, один счёт</h2>
+          <div className="duo">
+            {GAMES.map(({ title, text, picture }) => (
+              <div key={title} className="gcard">
+                <div className="gpic" aria-hidden="true">
+                  {picture}
+                </div>
+                <div className="col" style={{ gap: 6 }}>
+                  <h3 style={{ fontSize: 22 }}>{title}</h3>
+                  <p>{text}</p>
                 </div>
               </div>
             ))}

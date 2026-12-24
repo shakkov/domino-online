@@ -117,6 +117,15 @@ class Turn {
     return { mine: next, off: at.off + 1, head }
   }
 
+  /** Правило, которое запрещает перемещение, если его не видно с доски: голова или глухой забор. */
+  refusal(at: Position, step: NardyStep): 'head' | 'fence' | null {
+    if (!at.mine[step.from]) return null
+    if (step.from === 0 && at.head >= this.headLimit) return 'head'
+    const to = step.from + step.die
+    const free = to < POINTS && !this.theirs[acrossPoint(to)]
+    return free && !this.move(at, step) ? 'fence' : null
+  }
+
   private options(at: Position, dice: number[]): { step: NardyStep; next: Position; rest: number[] }[] {
     return [...new Set(dice)].flatMap((die) => {
       const rest = [...dice]
@@ -203,6 +212,13 @@ export function previewMoves(state: NardyState | NardyTable, moves: readonly Nar
   const turn = new Turn({ result: null, ...state }, state.turn).replay(moves)
   if (!turn) throw new IllegalMoveError()
   return { points: turn.at.mine, off: turn.at.off, dice: turn.dice }
+}
+
+/** Для подсказки на доске: каким правилом запрещено перемещение. null: можно или причина видна сама. */
+export function refusalOf(state: NardyState | NardyTable, moves: readonly NardyStep[], step: NardyStep) {
+  const turn = new Turn({ result: null, ...state }, state.turn)
+  const at = turn.replay(moves)?.at
+  return at ? turn.refusal(at, step) : null
 }
 
 /** Все разные исходы текущего хода: последовательность перемещений и доска после неё. */

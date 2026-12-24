@@ -1,4 +1,4 @@
-import { CHAT_MAX, type Seat } from '@domino/contracts'
+import { CHAT_MAX, type Game, type Seat } from '@domino/contracts'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { errorText } from '../../lib/errors.ts'
 import { useSettings } from '../../lib/settings.ts'
@@ -6,15 +6,20 @@ import { Icon } from '../../ui/icons.tsx'
 import { send } from './socket.ts'
 import { useLive } from './store.ts'
 
-const QUICK = ['Удачи!', 'Хороший ход', 'Рыба будет', 'Ещё партию?']
+const QUICK: Record<Game, string[]> = {
+  domino: ['Удачи!', 'Хороший ход', 'Рыба будет', 'Ещё партию?'],
+  nardy: ['Удачи!', 'Хороший бросок', 'Хороший ход', 'Ещё партию?'],
+}
 
 export function Chat({
   matchId,
+  game,
   you,
   light,
   closed,
 }: {
   matchId: string
+  game: Game
   you: Seat
   light?: boolean
   closed: boolean
@@ -57,7 +62,7 @@ export function Chat({
         </p>
       )}
       <div className="quick">
-        {QUICK.map((q) => (
+        {QUICK[game].map((q) => (
           <button
             key={q}
             type="button"

@@ -1,4 +1,4 @@
-import type { Outcome } from '@domino/contracts'
+import type { Game, Outcome } from '@domino/contracts'
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
@@ -11,6 +11,7 @@ import { signedIn } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { toast } from '../lib/toast.ts'
 import { Tile } from '../ui/domino.tsx'
+import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { Alert, Avatar, Button, Dialog, Field, Filter, focusInvalid, LoadError, Skeleton } from '../ui/ui.tsx'
@@ -43,7 +44,8 @@ function Tabs({ at }: { at: (typeof TABS)[number]['to'] }) {
 
 export function Profile() {
   const me = useQuery(queries.me).data
-  const stats = useQuery(queries.stats)
+  const game = useSettings((s) => s.game)
+  const stats = useQuery(queries.stats(game))
   const matches = useInfiniteQuery(queries.matches())
   const empty = matches.data?.pages[0]?.items.length === 0
   const today = me && new Date(me.createdAt).toDateString() === new Date().toDateString()
@@ -52,7 +54,10 @@ export function Profile() {
     ? [
         ['Рейтинг', money(s.rating)],
         ['Партии', money(s.games)],
-        ['Победы', s.games ? `${money(s.wins)} (${Math.round((s.wins / s.games) * 100)}%)` : '0'],
+        [
+          s.mars ? `Победы, из них марсов ${money(s.mars)}` : 'Победы',
+          s.games ? `${money(s.wins)} (${Math.round((s.wins / s.games) * 100)}%)` : '0',
+        ],
         ['Лучшая серия', money(s.bestStreak)],
       ]
     : []
@@ -72,22 +77,25 @@ export function Profile() {
           </Link>
         </section>
         <Tabs at="/profile" />
-        {s ? (
-          <dl className="stats">
-            {rows.map(([title, value], i) => (
-              <div key={title} className={i ? '' : 'hot'}>
-                <dt>{title}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : stats.isError ? (
-          <LoadError text={textOf(stats.error)} onRetry={() => stats.refetch()} />
-        ) : (
-          <div className="stats" aria-hidden="true">
-            {rows.length === 0 && [0, 1, 2, 3].map((i) => <Skeleton key={i} height={103} radius={22} />)}
-          </div>
-        )}
+        <section className="col">
+          <GameSwitch light />
+          {s ? (
+            <dl className="stats">
+              {rows.map(([title, value], i) => (
+                <div key={title} className={i ? '' : 'hot'}>
+                  <dt>{title}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : stats.isError ? (
+            <LoadError text={textOf(stats.error)} onRetry={() => stats.refetch()} />
+          ) : (
+            <div className="stats" aria-hidden="true">
+              {rows.length === 0 && [0, 1, 2, 3].map((i) => <Skeleton key={i} height={103} radius={22} />)}
+            </div>
+          )}
+        </section>
         {empty ? (
           <section className="empty">
             <div className="row" style={{ gap: 6 }}>
@@ -110,7 +118,10 @@ export function Profile() {
 
 export function History() {
   const [result, setResult] = useState<'all' | Outcome>('all')
-  const matches = useInfiniteQuery(queries.matches(result === 'all' ? undefined : result))
+  const [game, setGame] = useState<'all' | Game>('all')
+  const matches = useInfiniteQuery(
+    queries.matches(game === 'all' ? undefined : game, result === 'all' ? undefined : result),
+  )
   const items = matches.data?.pages.flatMap((p) => p.items)
   return (
     <Shell section="profile">
@@ -118,16 +129,29 @@ export function History() {
         <h1>Партии</h1>
         <Tabs at="/profile/history" />
         <section className="col">
-          <Filter
-            value={result}
-            onChange={setResult}
-            options={[
-              ['all', 'Все'],
-              ['win', 'Победы'],
-              ['loss', 'Поражения'],
-              ['draw', 'Ничьи'],
-            ]}
-          />
+          <div className="row wrap" style={{ gap: '12px 28px' }}>
+            <Filter
+              label="Игра"
+              value={game}
+              onChange={setGame}
+              options={[
+                ['all', 'Все игры'],
+                ['domino', 'Домино'],
+                ['nardy', 'Нарды'],
+              ]}
+            />
+            <Filter
+              label="Итог"
+              value={result}
+              onChange={setResult}
+              options={[
+                ['all', 'Любой итог'],
+                ['win', 'Победы'],
+                ['loss', 'Поражения'],
+                ['draw', 'Ничьи'],
+              ]}
+            />
+          </div>
           {items?.length ? (
             <ul>
               {items.map((m) => (
@@ -136,7 +160,7 @@ export function History() {
             </ul>
           ) : items ? (
             <section className="empty">
-              <h2>{result === 'all' ? 'Партий пока не было' : 'Таких партий нет'}</h2>
+              <h2>{result === 'all' && game === 'all' ? 'Партий пока не было' : 'Таких партий нет'}</h2>
               <Link className="b" to="/lobby">
                 Найти соперника
               </Link>
@@ -256,20 +280,20 @@ export function Settings() {
             <section className="col" style={{ gap: 4 }}>
               <h2>Игра</h2>
               <Switch
-                title="Звук костей"
-                note="Стук при каждом ходе"
+                title="Звук игры"
+                note="Стук костей, шашек и кубиков"
                 checked={settings.sound}
                 onChange={(sound) => settings.set({ sound })}
               />
               <Switch
                 title="Подсветка ходов"
-                note="Показывать кости, которые подходят"
+                note="Показывать, чем можно ходить"
                 checked={settings.hints}
                 onChange={(hints) => settings.set({ hints })}
               />
               <Switch
                 title="Цветные точки"
-                note="Свой цвет для каждого числа"
+                note="Свой цвет для каждого числа в домино"
                 checked={settings.colorDots}
                 onChange={(colorDots) => settings.set({ colorDots })}
               />

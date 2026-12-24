@@ -1,31 +1,33 @@
-import type { MatchDetail as Detail, MatchMove } from '@domino/contracts'
-import { type DealCheck, verifyDeal } from '@domino/fair'
+import type { DominoDetail, DominoMove, Game, MatchDetail, NardyDetail } from '@domino/contracts'
+import { type DealCheck, verifyDeal, verifyNardy } from '@domino/fair'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
-import { NamedTile, Remains } from '../features/match/Hands.tsx'
-import { resultLabel } from '../features/match/texts.ts'
+import { type ReactNode, useState } from 'react'
+import { NamedTile, Remains } from '../features/match/domino/Hands.tsx'
+import { nardyLines } from '../features/match/nardy/lines.ts'
+import { GAME_FULL, resultLabel } from '../features/match/texts.ts'
 import { failureOf, queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, plural, signed, when } from '../lib/format.ts'
 import { savedFair } from '../lib/session.ts'
 import { TableChain, tileName, toChain } from '../ui/domino.tsx'
 import { Icon } from '../ui/icons.tsx'
+import { Board, BorneOff, positionOf, RollItem } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { Alert, BackLink, CoinIcon, CopyButton, LoadError, Skeleton } from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
 const detailRoute = getRouteApi('/app/profile/history/$id')
 
-const rivalOf = (m: Detail) => (m.you === 0 ? 1 : 0)
-const lead = (m: Detail) => `Соперник ${m.opponent.nickname} · ${lowerFirst(when(m.finishedAt))}`
+const rivalOf = (m: MatchDetail) => (m.you === 0 ? 1 : 0)
+const lead = (m: MatchDetail) =>
+  `${GAME_FULL[m.game]} · соперник ${m.opponent.nickname} · ${lowerFirst(when(m.finishedAt))}`
 
-export function MatchDetail() {
+export function MatchReview() {
   const { id } = detailRoute.useParams()
   const query = useQuery(queries.match(id))
   const m = query.data
   if (query.isError && failureOf(query.error).code === 'MATCH_NOT_FOUND') return <NotFound />
-  const chain = m && toChain(m.chain, m.opening)
   return (
     <Shell section="profile">
       <main className="main">
@@ -34,7 +36,7 @@ export function MatchDetail() {
           {m && (
             <>
               <div className="row sp wrap">
-                <h1>{resultLabel(m.outcome, m.reason)}</h1>
+                <h1>{resultLabel(m)}</h1>
                 {m.mode !== 'bot' && (
                   <span
                     className={`tag ${m.outcome === 'win' ? 's' : 'n'}`}
@@ -55,47 +57,11 @@ export function MatchDetail() {
           )}
         </div>
         {m ? (
-          <>
-            <div className="tbl" style={{ height: 380, flex: 'none' }}>
-              {chain ? (
-                <div className="ch">
-                  <TableChain chain={chain} />
-                </div>
-              ) : (
-                <p style={{ margin: 'auto', color: '#fff' }}>До первого хода дело не дошло</p>
-              )}
-            </div>
-            <div className="two">
-              <section className="col">
-                <h2>Ходы</h2>
-                <ol className="col" style={{ gap: 10 }}>
-                  {m.moves.map((move, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: порядок ходов не меняется
-                    <li key={i} className="row">
-                      <span className="mute num" style={{ width: 24 }}>
-                        {i + 1}
-                      </span>
-                      <span>{moveText(move, move.seat === m.you ? 'Вы' : m.opponent.nickname)}</span>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-              <section className="panel">
-                <h2>Остались на руках</h2>
-                <Remains name={m.players[m.you].nickname} tiles={m.hands[m.you]} pips={m.pips[m.you]} />
-                <Remains name={m.opponent.nickname} tiles={m.hands[rivalOf(m)]} pips={m.pips[rivalOf(m)]} />
-                <Link
-                  className="b sec full"
-                  style={{ marginTop: 12, background: '#fff' }}
-                  to="/profile/history/$id/fair"
-                  params={{ id }}
-                >
-                  <Icon name="shield" size={20} />
-                  Проверить раздачу
-                </Link>
-              </section>
-            </div>
-          </>
+          m.game === 'nardy' ? (
+            <NardyReview m={m} />
+          ) : (
+            <DominoReview m={m} />
+          )
         ) : query.isError ? (
           <LoadError text={textOf(query.error)} onRetry={() => query.refetch()} />
         ) : (
@@ -106,7 +72,109 @@ export function MatchDetail() {
   )
 }
 
-function moveText(move: MatchMove, who: string) {
+const ToFair = ({ id, children }: { id: string; children: ReactNode }) => (
+  <Link
+    className="b sec full"
+    style={{ marginTop: 12, background: '#fff' }}
+    to="/profile/history/$id/fair"
+    params={{ id }}
+  >
+    <Icon name="shield" size={20} />
+    {children}
+  </Link>
+)
+
+function DominoReview({ m }: { m: DominoDetail }) {
+  const chain = toChain(m.chain, m.opening)
+  return (
+    <>
+      <div className="tbl" style={{ height: 380, flex: 'none' }}>
+        {chain ? (
+          <div className="ch">
+            <TableChain chain={chain} />
+          </div>
+        ) : (
+          <p style={{ margin: 'auto', color: '#fff' }}>До первого хода дело не дошло</p>
+        )}
+      </div>
+      <div className="two">
+        <section className="col">
+          <h2>Ходы</h2>
+          <ol className="col" style={{ gap: 10 }}>
+            {m.moves.map((move, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: порядок ходов не меняется
+              <li key={i} className="row">
+                <span className="mute num" style={{ width: 24 }}>
+                  {i + 1}
+                </span>
+                <span>{moveText(move, move.seat === m.you ? 'Вы' : m.opponent.nickname)}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section className="panel">
+          <h2>Остались на руках</h2>
+          <Remains name={m.players[m.you].nickname} tiles={m.hands[m.you]} pips={m.pips[m.you]} />
+          <Remains name={m.opponent.nickname} tiles={m.hands[rivalOf(m)]} pips={m.pips[rivalOf(m)]} />
+          <ToFair id={m.id}>Проверить раздачу</ToFair>
+        </section>
+      </div>
+    </>
+  )
+}
+
+const FIRST_LINES = 12
+const boardLabel = 'Доска в конце партии'
+
+function NardyReview({ m }: { m: NardyDetail }) {
+  const [all, setAll] = useState(false)
+  const lines = nardyLines(m.moves, m.you, m.opponent.nickname)
+  const rival = rivalOf(m)
+  const pos = positionOf(m.points[m.you], m.points[rival])
+  return (
+    <>
+      <div className="nb big">
+        <div className="ch">
+          <Board pos={pos} off={[m.off[m.you], m.off[rival]]} label={boardLabel} />
+        </div>
+      </div>
+      <div className="two">
+        <section className="col">
+          <h2>Ходы</h2>
+          <ol className="col" style={{ gap: 10 }}>
+            {(all ? lines : lines.slice(0, FIRST_LINES)).map((text, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: порядок ходов не меняется
+              <li key={i} className="row" style={{ alignItems: 'flex-start' }}>
+                <span className="mute num" style={{ width: 28, flex: 'none' }}>
+                  {i + 1}
+                </span>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ol>
+          {!all && lines.length > FIRST_LINES && (
+            <button
+              type="button"
+              className="b sec"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => setAll(true)}
+            >
+              Показать все ходы: {lines.length}
+            </button>
+          )}
+        </section>
+        <section className="panel">
+          <h2 style={{ marginBottom: 12 }}>Снято с доски</h2>
+          <BorneOff name={m.players[m.you].nickname} off={m.off[m.you]} />
+          <BorneOff name={m.opponent.nickname} off={m.off[rival]} rival />
+          <ToFair id={m.id}>Проверить броски</ToFair>
+        </section>
+      </div>
+    </>
+  )
+}
+
+function moveText(move: DominoMove, who: string) {
   if (move.type === 'played') return `${who}: ${tileName(move.tile)}`
   if (move.type === 'passed') return `${who}: нечем ходить, базар пуст`
   return `${who}: из базара ${move.tiles.map(tileName).join(', ')}`
@@ -114,29 +182,44 @@ function moveText(move: MatchMove, who: string) {
 
 const fairRoute = getRouteApi('/app/profile/history/$id/fair')
 const SHORTEST = 400
+const WORDS: Record<Game, Record<'title' | 'busy' | 'good' | 'empty', string>> = {
+  domino: {
+    title: 'Проверка раздачи',
+    busy: 'Проверяем раздачу',
+    good: 'Раздача честная',
+    empty: 'Партия закончилась до раздачи, проверять нечего.',
+  },
+  nardy: {
+    title: 'Проверка бросков',
+    busy: 'Проверяем броски',
+    good: 'Броски честные',
+    empty: 'Партия закончилась до первого броска, проверять нечего.',
+  },
+}
 
-/** Проверка раздачи. Всё считает браузер, сервер только отдаёт открытые данные партии. */
+/** Всё считает браузер: сервер только отдаёт открытые данные законченной партии. */
+function verify(m: MatchDetail): Promise<DealCheck> {
+  const common = { matchId: m.id, you: m.you, saved: savedFair.get(m.id) }
+  if (!m.deal) throw new Error('Нет данных партии')
+  return m.game === 'nardy'
+    ? verifyNardy({ ...common, proof: m.deal, moves: m.moves, final: { points: m.points, off: m.off } })
+    : verifyDeal({ ...common, proof: m.deal, moves: m.moves, finalHands: m.hands })
+}
+
 export function FairCheck() {
   const { id } = fairRoute.useParams()
   const match = useQuery(queries.match(id))
   const m = match.data
   const deal = m?.deal
+  const words = WORDS[m?.game ?? 'domino']
   const check = useQuery({
     queryKey: ['fair', id],
     enabled: !!deal,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
     queryFn: async () => {
-      if (!m || !deal) throw new Error('Нет данных партии')
-      const work = verifyDeal({
-        matchId: id,
-        proof: deal,
-        you: m.you,
-        saved: savedFair.get(id),
-        moves: m.moves,
-        finalHands: m.hands,
-      })
-      const [result] = await Promise.all([work, new Promise((r) => setTimeout(r, SHORTEST))])
+      if (!m) throw new Error('Нет данных партии')
+      const [result] = await Promise.all([verify(m), new Promise((r) => setTimeout(r, SHORTEST))])
       return result
     },
   })
@@ -158,26 +241,22 @@ export function FairCheck() {
     </Shell>
   )
   if (match.isError) {
-    return page('Проверка раздачи', <LoadError text={textOf(match.error)} onRetry={() => match.refetch()} />)
+    return page(words.title, <LoadError text={textOf(match.error)} onRetry={() => match.refetch()} />)
   }
   if (m && !deal) {
-    return page(
-      'Проверка раздачи',
-      <Alert kind="info">Партия закончилась до раздачи, проверять нечего.</Alert>,
-    )
+    return page(words.title, <Alert kind="info">{words.empty}</Alert>)
   }
   // Данные не разобрать, например секрет не в том виде: это тоже несовпадение.
-  if (m && deal && check.isError)
-    return page('Проверка не сошлась', <Report m={m} deal={deal} check={null} />)
+  if (m && deal && check.isError) return page('Проверка не сошлась', <Report m={m} check={null} />)
   if (m && deal && check.data) {
     const { ok, full } = check.data
     return page(
-      !ok ? 'Проверка не сошлась' : full ? 'Раздача честная' : 'Данные сервера сходятся',
-      <Report m={m} deal={deal} check={check.data} />,
+      !ok ? 'Проверка не сошлась' : full ? words.good : 'Данные сервера сходятся',
+      <Report m={m} check={check.data} />,
     )
   }
   return page(
-    'Проверяем раздачу',
+    words.busy,
     <>
       <div className="al info" role="status">
         <span className="spin" />
@@ -211,22 +290,90 @@ function Deck({ title, tiles }: { title: string; tiles: string[] }) {
   )
 }
 
-type ReportProps = { m: Detail; deal: NonNullable<Detail['deal']>; check: DealCheck | null }
+/** Как легли кости: руки и базар. */
+function Dealt({ m, tiles }: { m: DominoDetail; tiles: string[] }) {
+  const rival = rivalOf(m)
+  const own = tiles.slice(m.you * 7, m.you * 7 + 7)
+  const theirs = tiles.slice(rival * 7, rival * 7 + 7)
+  const boneyard = tiles.slice(14)
+  const count = (n: number) => `${n} ${plural(n, 'кость', 'кости', 'костей')}`
+  return (
+    <section className="col" style={{ gap: 24 }}>
+      <h2>Как легли кости</h2>
+      <Deck title={`${m.players[m.you].nickname}, ${count(own.length)}`} tiles={own} />
+      <Deck title={`${m.opponent.nickname}, ${count(theirs.length)}`} tiles={theirs} />
+      <Deck title={`Базар, ${count(boneyard.length)} по порядку`} tiles={boneyard} />
+    </section>
+  )
+}
 
-function Report({ m, deal, check }: ReportProps) {
+const FIRST_ROLLS = 24
+
+function Rolls({ m, rolls }: { m: NardyDetail; rolls: NonNullable<NardyDetail['deal']>['rolls'] }) {
+  const [all, setAll] = useState(false)
+  const rival = rivalOf(m)
+  const name = m.opponent.nickname
+  const draws = rolls.filter((r) => r.seat === null).length
+  return (
+    <section className="col" style={{ gap: 16 }}>
+      <h2>Все броски по порядку</h2>
+      <p className="mute">
+        Белые кубики ваши, красные {name}.{' '}
+        {draws > 1 ? `Броски с 0 по ${draws - 1} решали` : 'Бросок 0 решал'}, кто начинает.
+      </p>
+      <ol className="rolls">
+        {(all ? rolls : rolls.slice(0, FIRST_ROLLS)).map(({ n, seat, dice }) => {
+          if (seat !== null) {
+            const theirs = seat !== m.you
+            const label = `${theirs ? name : 'Вы'}: ${dice[0]} и ${dice[1]}`
+            return <RollItem key={n} n={n} dice={dice} rival={[theirs, theirs]} label={label} />
+          }
+          const [own, other] = [dice[m.you], dice[rival]]
+          const label = `Розыгрыш хода: вы ${own}, ${name} ${other}`
+          return <RollItem key={n} n={n} dice={[own, other]} rival={[false, true]} label={label} />
+        })}
+      </ol>
+      {!all && rolls.length > FIRST_ROLLS && (
+        <button
+          type="button"
+          className="b sec"
+          style={{ alignSelf: 'flex-start' }}
+          onClick={() => setAll(true)}
+        >
+          Показать все броски: {rolls.length}
+        </button>
+      )}
+    </section>
+  )
+}
+
+/** Что именно не сошлось. */
+function failureText(m: MatchDetail, check: DealCheck | null) {
+  const nardy = m.game === 'nardy'
+  if (check && !check.hashOk) return 'Отпечаток до игры и отпечаток секрета отличаются'
+  if (check?.ownSeedOk === false)
+    return `В ${nardy ? 'броски' : 'раздачу'} попало не то число, которое отправил ваш браузер`
+  if (!nardy) return 'Порядок костей не сходится с секретом и числами игроков'
+  if (check?.orderOk && !check.movesOk) return 'Ходы партии не сходятся с бросками'
+  return 'Броски не сходятся с секретом и числами игроков'
+}
+
+type ReportProps = { m: MatchDetail; check: DealCheck | null }
+
+function Report({ m, check }: ReportProps) {
+  const { deal } = m
+  if (!deal) return null
+  const nardy = m.game === 'nardy'
   const ok = check?.ok ?? false
   const full = check?.full ?? true
   const saved = savedFair.get(m.id)
   const before = saved?.hash ?? deal.hash
   const rival = rivalOf(m)
-  const own = deal.tiles.slice(m.you * 7, m.you * 7 + 7)
-  const theirs = deal.tiles.slice(rival * 7, rival * 7 + 7)
-  const boneyard = deal.tiles.slice(14)
-  const count = (n: number) => `${n} ${plural(n, 'кость', 'кости', 'костей')}`
   const hash = (value: string) => <code className="hash">{value}</code>
   const late = (
     <p className="mute sm">
-      Не пришло вовремя, вместо него взято пустое. Менять раздачу по ходу партии всё равно было нельзя.
+      Не пришло вовремя, вместо него взято пустое. Менять {nardy ? 'броски' : 'раздачу'} по ходу партии всё
+      равно было нельзя.
     </p>
   )
   const all = [
@@ -238,23 +385,23 @@ function Report({ m, deal, check }: ReportProps) {
     `Число игрока 2: ${deal.seeds[1] || 'пустое'}`,
     `Ваше место: ${m.you + 1}`,
     `Сохранённое ваше число: ${saved?.seed ?? 'нет'}`,
-    `Порядок костей: ${deal.tiles.join(' ')}`,
+    'rolls' in deal
+      ? `Броски: ${deal.rolls.map((r) => `${r.n}: ${r.dice.join('-')}`).join(', ')}`
+      : `Порядок костей: ${deal.tiles.join(' ')}`,
   ].join('\n')
 
   return (
     <>
       {!ok ? (
         <Alert>
-          {check && !check.hashOk
-            ? 'Отпечаток до игры и отпечаток секрета отличаются'
-            : check?.ownSeedOk === false
-              ? 'В раздачу попало не то число, которое отправил ваш браузер'
-              : 'Порядок костей не сходится с секретом и числами игроков'}
-          : раздачу могли изменить. Скопируйте данные, чтобы сохранить доказательство.
+          {failureText(m, check)}: {nardy ? 'броски' : 'раздачу'} могли изменить. Скопируйте данные, чтобы
+          сохранить доказательство.
         </Alert>
       ) : full ? (
         <Alert kind="info" icon="check">
-          Ваш браузер заново посчитал отпечаток и порядок костей. Всё совпало с тем, что было до первого хода.
+          {'rolls' in deal
+            ? `Ваш браузер заново посчитал отпечаток и все броски, их ${deal.rolls.length}. Всё совпало с тем, что было в партии.`
+            : 'Ваш браузер заново посчитал отпечаток и порядок костей. Всё совпало с тем, что было до первого хода.'}
         </Alert>
       ) : (
         <Alert kind="warn">
@@ -270,17 +417,12 @@ function Report({ m, deal, check }: ReportProps) {
           {check?.hashOk ? 'Совпадают' : 'Не совпадают'}
         </span>
       </section>
-      {ok && (
-        <section className="col" style={{ gap: 24 }}>
-          <h2>Как легли кости</h2>
-          <Deck title={`${m.players[m.you].nickname}, ${count(own.length)}`} tiles={own} />
-          <Deck title={`${m.opponent.nickname}, ${count(theirs.length)}`} tiles={theirs} />
-          <Deck title={`Базар, ${count(boneyard.length)} по порядку`} tiles={boneyard} />
-        </section>
-      )}
+      {ok && m.game === 'domino' && m.deal && <Dealt m={m} tiles={m.deal.tiles} />}
+      {ok && m.game === 'nardy' && m.deal && <Rolls m={m} rolls={m.deal.rolls} />}
       <section className="panel col">
         <h2>Данные для своей проверки</h2>
         <Value title="Секрет сервера">{hash(deal.secret)}</Value>
+        {nardy && <Value title="Номер партии">{hash(m.id)}</Value>}
         <Value title="Ваше число">{deal.seeds[m.you] ? hash(deal.seeds[m.you]) : late}</Value>
         <Value title="Число соперника">
           {deal.seeds[rival] ? (

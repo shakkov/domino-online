@@ -1,13 +1,13 @@
 import type { MatchSummary } from '@domino/contracts'
 import { Link } from '@tanstack/react-router'
-import { resultLabel } from '../features/match/texts.ts'
+import { GAME_NAME, resultLabel } from '../features/match/texts.ts'
 import { money, signed, when } from '../lib/format.ts'
 import { Avatar } from './ui.tsx'
 
 const BOT_AVATAR = 2
 
 export function MatchRow({ match }: { match: MatchSummary }) {
-  const { id, mode, opponent, outcome, reason, delta, stake, finishedAt } = match
+  const { id, game, mode, opponent, outcome, delta, stake, finishedAt } = match
   const tone = outcome === 'draw' || mode === 'bot' ? 'n' : outcome === 'win' ? 'w' : ''
   return (
     <li className="li">
@@ -21,10 +21,11 @@ export function MatchRow({ match }: { match: MatchSummary }) {
           {opponent.nickname}
         </Link>
         <div className="mute sm">
-          {when(finishedAt)} · {stake ? `ставка ${money(stake)}` : 'без ставки'}
+          <b style={{ fontWeight: 600, color: 'var(--ink)' }}>{GAME_NAME[game]}</b> · {when(finishedAt)} ·{' '}
+          {stake ? `ставка ${money(stake)}` : 'без ставки'}
         </div>
       </div>
-      <span className={`tag ${tone} hide`}>{resultLabel(outcome, reason)}</span>
+      <span className={`tag ${tone} hide`}>{resultLabel(match)}</span>
       <span className={`amt ${delta > 0 ? 'plus' : ''}`}>{signed(delta)}</span>
     </li>
   )

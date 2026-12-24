@@ -1,8 +1,8 @@
-import type { PlayerView } from '@domino/contracts'
+import type { DominoView } from '@domino/contracts'
 import { animate } from 'motion'
 import { type RefObject, useLayoutEffect, useRef } from 'react'
-import { reducedMotion } from '../../lib/format.ts'
-import { knock } from './sound.ts'
+import { reducedMotion } from '../../../lib/format.ts'
+import { knock } from '../sound.ts'
 
 type Rect = { x: number; y: number }
 const centre = (el: Element): Rect => {
@@ -16,7 +16,7 @@ const shown = (root: Element, selector: string) =>
  * Полёт костей: с руки на стол, из базара в руку, раздача и плавная перестройка стола.
  * Разметку рисует React, здесь она только приезжает на своё место.
  */
-export function useTableMotion(root: RefObject<HTMLElement | null>, view: PlayerView | null) {
+export function useTableMotion(root: RefObject<HTMLElement | null>, view: DominoView | null) {
   const before = useRef<{ version: number; hand: Map<string, Rect>; boxes: Map<string, string> } | null>(null)
 
   useLayoutEffect(() => {

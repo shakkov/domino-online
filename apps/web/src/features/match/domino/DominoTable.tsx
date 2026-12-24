@@ -1,0 +1,268 @@
+import type { DominoView } from '@domino/contracts'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { useSettings } from '../../../lib/settings.ts'
+import { type End, Pile, TableChain, Tile, tileName, tilePair, toChain } from '../../../ui/domino.tsx'
+import { send } from '../socket.ts'
+import {
+  hurry,
+  outside,
+  RivalBar,
+  SideChat,
+  type Status,
+  StatusLine,
+  type TableProps,
+  TurnClock,
+  waitingFor,
+} from '../table.tsx'
+import { useTableMotion } from './motion.ts'
+
+export function DominoTable(props: TableProps<DominoView>) {
+  const { found, view, now, over } = props
+  const { matchId, opponent, you } = found
+  const hints = useSettings((s) => s.hints)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [aim, setAim] = useState<End | null>(null)
+  const [pending, setPending] = useState(false)
+  const [refused, setRefused] = useState(false)
+  const root = useRef<HTMLElement>(null)
+  useTableMotion(root, view)
+
+  const version = view?.version ?? 0
+  // biome-ignore lint/correctness/useExhaustiveDependencies: выбор сбрасывается с каждым новым снимком
+  useEffect(() => {
+    setSelected(null)
+    setAim(null)
+    setPending(false)
+    setRefused(false)
+  }, [version])
+
+  const myTurn = !over && view !== null && now >= found.startsAt && view.turn === you
+  const legal = myTurn ? view.legal : []
+  const endsFor = (tile: string) =>
+    legal.flatMap((c) => (c.type === 'play' && c.tile === tile ? [c.end] : []))
+  const canDraw = legal[0]?.type === 'draw' && !pending
+
+  const command = async (run: Promise<unknown>) => {
+    setPending(true)
+    await run
+    setPending(false)
+  }
+  const play = (tile: string, end: End) => {
+    if (!view || pending) return
+    setSelected(null)
+    void command(send('match:play', { matchId, version: view.version, tile, end }))
+  }
+  const pick = (tile: string) => {
+    const [first, second] = endsFor(tile)
+    setRefused(!first)
+    if (!first) return setSelected(null)
+    if (!second) return play(tile, first)
+    setAim(null)
+    setSelected(selected === tile ? null : tile)
+  }
+  const onHandKey = (e: KeyboardEvent<HTMLElement>) => {
+    const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+    if (selected && step) {
+      e.preventDefault()
+      return setAim(step < 0 ? 'left' : 'right')
+    }
+    if (selected && aim && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      return play(selected, aim)
+    }
+    if (e.key === 'Escape') return setSelected(null)
+    if (!step) return
+    const bones = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    const at = bones.indexOf(document.activeElement as HTMLButtonElement)
+    bones[(at + step + bones.length) % bones.length]?.focus()
+    e.preventDefault()
+  }
+
+  const chain = view && toChain(view.chain, view.opening)
+  const lastPlayed = view?.log.findLast((e) => e.type === 'played')
+  const drew = view?.turn === you ? undefined : view?.lastEvents.find((e) => e.type === 'drew')
+  const rivalCount = view?.opponentCount ?? 7
+
+  return (
+    <main className="gm" ref={root}>
+      <div className="bcol">
+        <RivalBar
+          table={props}
+          note={drew && drew.seat !== you && !over ? `Берёт из базара: +${drew.count}` : null}
+        >
+          <div className="backs" role="img" aria-label={`Костей у соперника: ${rivalCount}`}>
+            {Array.from({ length: rivalCount }, (_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: рубашки одинаковые
+              <i key={i} />
+            ))}
+          </div>
+          <span className="d num" style={{ fontSize: 20 }} aria-hidden="true">
+            {rivalCount}
+          </span>
+        </RivalBar>
+
+        <section className="tbl" aria-label="Стол">
+          <div className="ch">
+            {chain ? (
+              <TableChain
+                chain={chain}
+                last={lastPlayed?.type === 'played' ? lastPlayed.tile : null}
+                ghosts={selected ? endsFor(selected) : []}
+                aim={aim}
+                onGhost={(end) => selected && play(selected, end)}
+              />
+            ) : (
+              <svg viewBox="0 0 400 240" role="img" aria-label="Место для первой кости">
+                <rect
+                  x="176"
+                  y="72"
+                  width="48"
+                  height="96"
+                  rx="9"
+                  fill="#fff"
+                  fillOpacity=".16"
+                  stroke="#FFB81C"
+                  strokeWidth="2.500"
+                  strokeDasharray="7 5"
+                />
+              </svg>
+            )}
+          </div>
+          <button
+            type="button"
+            className={`baz ${canDraw ? 'on' : ''}`}
+            disabled={!canDraw}
+            aria-label={`${canDraw ? 'Взять из базара' : 'Базар'}, костей: ${view?.boneyardCount ?? 14}`}
+            onClick={() => view && command(send('match:draw', { matchId, version: view.version }))}
+          >
+            {view?.boneyardCount === 0 ? null : <Pile />}
+            <span>{canDraw ? 'Взять из базара' : 'Базар'}</span>
+            <b>{view?.boneyardCount === 0 ? 'пусто' : (view?.boneyardCount ?? 14)}</b>
+          </button>
+        </section>
+
+        <section className="pl" aria-label="Вы">
+          <StatusLine {...describe(props, selected, refused)} />
+          <TurnClock view={view} seat={you} now={now} startsAt={found.startsAt} over={over} instead={null} />
+        </section>
+
+        {/* biome-ignore lint/a11y/useSemanticElements: это набор кнопок, а не поля формы */}
+        <div
+          className={`hand ${(view?.hand.length ?? 0) > 8 ? 'many' : ''}`}
+          role="group"
+          aria-label="Ваши кости"
+          onKeyDown={onHandKey}
+        >
+          {view?.hand.map((tile) => {
+            const [a, b] = tilePair(tile)
+            const fits = endsFor(tile).length > 0
+            const look =
+              !myTurn || (!hints && selected !== tile) ? (myTurn ? 'plain' : '') : fits ? 'can' : 'no'
+            return (
+              <button
+                key={tile}
+                type="button"
+                data-bone={tile}
+                className={`bone ${look} ${selected === tile ? 'sel' : ''}`}
+                disabled={!myTurn || pending || (hints && !fits)}
+                aria-label={`${tileName(tile)}${hints && fits ? ', подходит' : ''}`}
+                aria-pressed={selected === tile ? true : undefined}
+                onClick={() => pick(tile)}
+              >
+                <span className="fly">
+                  <Tile a={a} b={b} />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <aside className="side">
+        <section>
+          <h3>Ход партии</h3>
+          <MoveLog view={view} opponent={opponent.nickname} />
+        </section>
+        <SideChat
+          found={found}
+          over={over}
+          tip="Светлые кости подходят к концам цепочки. Нажмите на кость, чтобы выложить её."
+        />
+      </aside>
+    </main>
+  )
+}
+
+function MoveLog({ view, opponent }: { view: DominoView | null; opponent: string }) {
+  const items = (view?.log ?? []).map((e, i) => {
+    const who = e.seat === view?.you ? 'Вы' : opponent
+    const own = e.seat === view?.you
+    const text =
+      e.type === 'played'
+        ? `${who}: ${tileName(e.tile)}`
+        : e.type === 'passed'
+          ? own
+            ? 'Вам нечем ходить'
+            : `${who}: нечем ходить`
+          : `${who}: из базара +${e.count}`
+    return { key: i, text }
+  })
+  const shown = items.length ? items.slice(-4) : [{ key: -1, text: 'Раздали по 7 костей' }]
+  return (
+    <ol className="col sm" style={{ gap: 8 }}>
+      {shown.map((l) => (
+        <li key={l.key}>{l.text}</li>
+      ))}
+    </ol>
+  )
+}
+
+function describe(table: TableProps<DominoView>, selected: string | null, refused: boolean): Status {
+  const { view, found, now, presence } = table
+  if (table.over && table.blocked) return { title: 'Рыба', note: 'Ходов больше нет' }
+  const common = outside(table, { dealing: 'Раздаём кости' })
+  if (common || !view) return common ?? { title: '' }
+  const ends = view.ends
+  if (view.turn !== view.you) {
+    if (presence?.returnBy) return waitingFor(presence.returnBy, now)
+    const title = `Ходит ${found.opponent.nickname}`
+    const last = view.lastEvents.at(-1)
+    if (!ends) return { title, note: 'Старшая кость у соперника' }
+    if (last?.type === 'drew') return { title, note: 'У соперника нет подходящей кости' }
+    if (last?.type === 'passed') return { title, note: 'Вам нечем было ходить, базар пуст' }
+    return { title, note: `Ваши кости: ${view.hand.length}` }
+  }
+  const [move] = view.legal
+  if (move?.type === 'pass') return { title: 'Ходить нечем, базар пуст', note: 'Ход переходит сопернику' }
+  const left = view.clock.turnEndsAt - now
+  if (left > 0 && selected) {
+    return {
+      title: `Куда поставить ${tileName(selected)}?`,
+      note: 'Нажмите на подсвеченное место на столе',
+    }
+  }
+  const late = hurry(left)
+  if (late) return late
+  if (refused)
+    return { title: 'Эта кость не подходит', note: ends ? `Концы цепочки: ${ends.left} и ${ends.right}` : '' }
+  if (!ends && move?.type === 'play') {
+    const double = move.tile[0] === move.tile[2]
+    return {
+      title: 'Вы ходите первым',
+      note: double
+        ? `У вас старший дубль ${tileName(move.tile)}, начните с него`
+        : `У вас старшая кость ${tileName(move.tile)}, начните с неё`,
+    }
+  }
+  if (move?.type === 'draw' && ends) {
+    const need = ends.left === ends.right ? ends.left : `${ends.left} или ${ends.right}`
+    return {
+      title: 'Подходящей кости нет',
+      note: `Нажмите на базар: возьмём кости, пока не найдётся ${need}`,
+    }
+  }
+  if (view.lastEvents.at(-1)?.type === 'drew' && move?.type === 'play') {
+    return { title: 'Кость подошла', note: `Выложите ${tileName(move.tile)}` }
+  }
+  return { title: 'Ваш ход', note: ends ? `Концы цепочки: ${ends.left} и ${ends.right}` : '' }
+}

@@ -5,7 +5,7 @@ import { starPath } from './star.ts'
 /** Отрисовка из design/reference.js. Числа менять нельзя: по ним сверяется макет. */
 
 const PIP_COLORS = ['', '#CB2E16', '#0B7674', '#B86E00', '#1A2FB0', '#8A2C9B', '#0E1747']
-const PIPS: [number, number][][] = [
+export const PIPS: [number, number][][] = [
   [],
   [[0, 0]],
   [

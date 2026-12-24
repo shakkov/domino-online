@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Tile, tileName, tilePair } from '../../ui/domino.tsx'
+import { Tile, tileName, tilePair } from '../../../ui/domino.tsx'
 
 /** Кости, которые остались у игрока, и сумма очков. */
 export function Remains({ name, tiles, pips }: { name: string; tiles: string[]; pips: number }) {

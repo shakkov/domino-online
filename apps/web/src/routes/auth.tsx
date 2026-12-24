@@ -17,7 +17,7 @@ const RESEND_MS = 60_000
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
 
 function Page({
-  caption = 'Классическое домино один на один',
+  caption = 'Домино и длинные нарды один на один',
   children,
 }: {
   caption?: string

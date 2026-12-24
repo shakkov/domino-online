@@ -1,6 +1,7 @@
 import type {
   ApiError,
   ErrorCode,
+  Game,
   MatchDetail,
   MatchSummary,
   Me,
@@ -81,11 +82,11 @@ export const api = {
     request<{ available: boolean }>('GET', `/api/nicknames/check?${new URLSearchParams({ value })}`),
   topup: (amount: number, clientKey: string, simulate?: 'fail') =>
     post<TopupResult>('/api/topups', { amount, clientKey, simulate }),
-  createRoom: (stake: number) => post<RoomInfo>('/api/rooms', { stake }),
+  createRoom: (room: { game: Game; stake: number }) => post<RoomInfo>('/api/rooms', room),
   room: (code: string) => request<RoomInfo>('GET', `/api/rooms/${encodeURIComponent(code)}`),
   joinRoom: (code: string) => post<{ matchId: string }>(`/api/rooms/${encodeURIComponent(code)}/join`),
   closeRoom: (code: string) => request('DELETE', `/api/rooms/${encodeURIComponent(code)}`),
-  playBot: () => post<{ matchId: string }>('/api/matches/bot'),
+  playBot: (game: Game) => post<{ matchId: string }>('/api/matches/bot', { game }),
 }
 
 const page = (path: string, params: Record<string, string | undefined>) => {
@@ -95,12 +96,16 @@ const page = (path: string, params: Record<string, string | undefined>) => {
 
 export const queries = {
   me: queryOptions({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 }),
-  stats: queryOptions({ queryKey: ['stats'], queryFn: () => request<Stats>('GET', '/api/me/stats') }),
-  matches: (result?: Outcome) =>
+  stats: (game: Game) =>
+    queryOptions({
+      queryKey: ['stats', game],
+      queryFn: () => request<Stats>('GET', page('/api/me/stats', { game })),
+    }),
+  matches: (game?: Game, result?: Outcome) =>
     infiniteQueryOptions({
-      queryKey: ['matches', result ?? 'all'],
+      queryKey: ['matches', game ?? 'all', result ?? 'all'],
       queryFn: ({ pageParam }) =>
-        request<Page<MatchSummary>>('GET', page('/api/me/matches', { result, cursor: pageParam })),
+        request<Page<MatchSummary>>('GET', page('/api/me/matches', { game, result, cursor: pageParam })),
       initialPageParam: undefined as string | undefined,
       getNextPageParam: (last) => last.nextCursor ?? undefined,
     }),

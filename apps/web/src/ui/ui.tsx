@@ -406,11 +406,16 @@ export function Skeleton({ height, radius, width }: { height: number; radius?: n
   return <div className="sk" style={{ height, borderRadius: radius, width }} />
 }
 
-type FilterProps<T extends string> = { options: [T, string][]; value: T; onChange: (value: T) => void }
-export function Filter<T extends string>({ options, value, onChange }: FilterProps<T>) {
+type FilterProps<T extends string> = {
+  label?: string
+  options: [T, string][]
+  value: T
+  onChange: (value: T) => void
+}
+export function Filter<T extends string>({ label = 'Фильтр', options, value, onChange }: FilterProps<T>) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: это набор кнопок, а не поля формы
-    <div className="fil" role="group" aria-label="Фильтр">
+    <div className="fil" role="group" aria-label={label}>
       {options.map(([key, label]) => (
         <button
           key={key}
