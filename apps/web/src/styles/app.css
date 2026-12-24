@@ -754,3 +754,18 @@ body:has(.game[data-felt="carpet"]) {
     height: 28px;
   }
 }
+/* Ряды, которые листаются вбок, по вертикали не двигаются. Черту под вкладками рисует тень:
+   рамка с отрицательным отступом давала лишнюю точку высоты, и ряд прокручивался вниз. */
+.z .sub {
+  overflow-y: hidden;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--line);
+}
+.z .sub a {
+  margin-bottom: 0;
+}
+@container z (max-width: 720px) {
+  .z .ov.fo .fgr {
+    overflow-y: hidden;
+  }
+}

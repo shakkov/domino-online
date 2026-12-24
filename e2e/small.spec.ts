@@ -89,3 +89,20 @@ test('мелкое место для кости ловит палец рядом
   }
   expect(played).toEqual(SIZES.flatMap(() => ['left', 'right']))
 })
+
+test('вкладки листаются вбок и не сдвигаются по вертикали', async ({ browser }) => {
+  const { page } = await newPlayer(browser, { width: 320, height: 568 })
+  for (const path of ['/profile/history', '/profile/backgrounds', '/rules']) {
+    await page.goto(path)
+    const tabs = page.locator('.sub').first()
+    await expect(tabs).toBeVisible()
+    expect(await tabs.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
+  }
+  await page.goto('/profile/history')
+  const tabs = page.locator('.sub').first()
+  const box = await tabs.boundingBox()
+  if (!box) throw new Error('нет вкладок')
+  await page.mouse.move(box.x + 100, box.y + 20)
+  await page.mouse.wheel(60, 0)
+  await expect.poll(() => tabs.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0)
+})
