@@ -11,7 +11,7 @@ import { longDate, money } from '../lib/format.ts'
 import { signedIn } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { toast } from '../lib/toast.ts'
-import { Tile } from '../ui/domino.tsx'
+import { NoMatchesArt } from '../ui/brand.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
@@ -110,10 +110,7 @@ export function Profile() {
         </section>
         {empty ? (
           <section className="empty">
-            <div className="row" style={{ gap: 6 }}>
-              <Tile a={0} b={0} width={44} />
-              <Tile a={0} b={0} width={44} />
-            </div>
+            <NoMatchesArt tile={44} checker={70} />
             <h2>Партий пока не было</h2>
             <p className="mute">Сыграйте первую, и статистика начнёт считаться.</p>
             <Link className="b" to="/lobby">

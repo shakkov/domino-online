@@ -59,7 +59,7 @@ export function Die(props: {
   )
 }
 
-function Checker(props: { x: number; y: number; r: number; rival: boolean; selected?: boolean }) {
+export function Checker(props: { x: number; y: number; r: number; rival: boolean; selected?: boolean }) {
   const { x, y, r, rival, selected } = props
   const ring = { cx: r1(x), cy: r1(y), fill: 'none' }
   return (
@@ -341,6 +341,7 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
     // biome-ignore lint/a11y/noSvgWithoutTitle: подпись приходит в aria-label
     <svg
       className={className}
+      {...(!className && { width: W, height: H })}
       viewBox={`0 0 ${W} ${H}`}
       {...(decorative ? { 'aria-hidden': true } : { role: points ? 'group' : 'img', 'aria-label': label })}
     >
@@ -387,7 +388,20 @@ export function Board(props: BoardProps) {
   )
 }
 
-/** Картинка доски в лежачем виде: лобби, правила, лендинг. */
+/** Доска внутри другой картинки, в своих размерах 1000 на 632. */
+export const BoardPicture = ({ pos, dice }: { pos: number[]; dice: [number, number] }) => (
+  <BoardShape
+    pos={pos}
+    off={[0, 0]}
+    dice={{ values: dice, used: [], rival: false }}
+    label=""
+    className=""
+    tall={false}
+    decorative
+  />
+)
+
+/** Картинка доски в лежачем виде: лобби и правила. */
 export const BoardArt = ({ label, ...props }: Omit<BoardProps, 'label'> & { label?: string }) => (
   <BoardShape {...props} label={label ?? ''} className="bd" tall={false} decorative={!label} />
 )

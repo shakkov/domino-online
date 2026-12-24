@@ -11,7 +11,8 @@ import { textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
 import { useSettings } from '../lib/settings.ts'
-import { ART_SMALL, Art, Tile } from '../ui/domino.tsx'
+import { NoMatchesArt } from '../ui/brand.tsx'
+import { ART_SMALL, Art } from '../ui/domino.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
@@ -125,10 +126,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
         <Ways />
         {isNew ? (
           <section className="empty panel" style={{ padding: '32px 24px' }}>
-            <div className="row" style={{ gap: 6 }}>
-              <Tile a={0} b={0} width={40} />
-              <Tile a={0} b={0} width={40} />
-            </div>
+            <NoMatchesArt tile={40} checker={64} />
             <h3>Здесь появятся ваши партии</h3>
             <p className="mute">
               Не играли раньше? Прочитайте правила: <Link to="/rules">домино</Link>,{' '}

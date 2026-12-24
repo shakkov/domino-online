@@ -13,4 +13,4 @@ const PG=[['flow','Путь игрока'],['sys0','Дизайн-система'
 const boards={},order=[],live=/href="\w/;for(const [pid] of PG){let x=0,y=0,rh=0,n=0;for(const s of S.filter(s=>s.page==pid)){const it=live.test(s.body)&&!s.single;if(n&&n%3==0){x=0;y+=rh+200;rh=0}
 const put=(f,t,w,h,fill)=>{boards[f]={x,y,w,h,title:t,page:pid,...(fill?{expand:'fill'}:{}),...(it?{is_interactive:true}:{})};order.push(f);x+=w+80;rh=Math.max(rh,h)};
 put(s.id+'.dc.html',s.title,s.w||1440,s.h,s.id!='Flow');if(!s.single)put(s.id+'-m.dc.html',s.title+', телефон',390,s.mh);x+=80;n++}}
-fs.writeFileSync('project/canvas.json',JSON.stringify({v:3,createdOnFiles:{v:1,at:new Date().toISOString().slice(0,19)+'Z'},title:'Дизайн: домино и нарды онлайн',launch:{view:'canvas',page:'nardy'},pages:PG.map(([id,name])=>({id,name})),boards,order,notes:{},designSystems:[]}));
+fs.writeFileSync('project/canvas.json',JSON.stringify({v:3,createdOnFiles:{v:1,at:new Date().toISOString().slice(0,19)+'Z'},title:'Дизайн: домино и нарды онлайн',launch:{view:'canvas',page:'auth'},pages:PG.map(([id,name])=>({id,name})),boards,order,notes:{},designSystems:[]}));

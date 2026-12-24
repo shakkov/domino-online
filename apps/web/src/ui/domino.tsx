@@ -392,29 +392,6 @@ export const ART_SMALL: ChainData = {
     [5, 1],
   ],
 }
-export const ART_BIG: ChainData = {
-  first: [6, 6],
-  left: [
-    [6, 4],
-    [4, 4],
-    [4, 2],
-    [2, 2],
-    [2, 5],
-    [5, 0],
-    [0, 3],
-  ],
-  right: [
-    [6, 3],
-    [3, 3],
-    [3, 5],
-    [5, 5],
-    [5, 1],
-    [1, 4],
-    [4, 0],
-    [0, 0],
-    [0, 6],
-  ],
-}
 export const ART_RULES: ChainData = {
   first: [6, 6],
   left: [[6, 4]],

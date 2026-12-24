@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { animate } from 'motion'
 import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { money, reducedMotion } from '../lib/format.ts'
+import { Mark } from './brand.tsx'
 import { Icon } from './icons.tsx'
 import { starPath } from './star.ts'
 
@@ -141,16 +142,7 @@ export function BotAvatar({ size = 48 }: { size?: number }) {
 export function Logo({ to = '/' }: { to?: '/' | '/lobby' }) {
   return (
     <Link className="logo" to={to}>
-      <svg width="22" height="38" viewBox="0 0 22 38" aria-hidden="true">
-        <rect width="22" height="38" rx="6" fill="#CB2E16" />
-        <path d="M4 19H18" stroke="#fff" strokeWidth="1.500" />
-        <g fill="#fff">
-          <circle cx="7" cy="6" r="2.300" />
-          <circle cx="15" cy="13" r="2.300" />
-          <circle cx="7" cy="25" r="2.300" />
-          <circle cx="15" cy="32" r="2.300" />
-        </g>
-      </svg>
+      <Mark />
       {APP_NAME}
     </Link>
   )

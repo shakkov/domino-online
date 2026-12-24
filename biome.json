@@ -5,7 +5,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!design", "!apps/server/src/db/migrations", "!apps/web/src/styles/ui.css"]
+    "includes": [
+      "**",
+      "!design",
+      "!apps/server/src/db/migrations",
+      "!apps/web/src/styles/ui.css",
+      "!apps/web/public"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

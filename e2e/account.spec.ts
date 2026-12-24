@@ -71,3 +71,13 @@ test('«Назад» не показывает код и не возвращае
     await expect(page.locator('.rc')).toBeHidden()
   }
 })
+
+test('дверь на главной ведёт к регистрации и запоминает игру', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Нарды' }).first().click()
+  await expect(page.getByRole('heading', { name: 'Регистрация' })).toBeVisible()
+  const saved = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('domino-settings') ?? '{}').state.game,
+  )
+  expect(saved).toBe('nardy')
+})

@@ -14,7 +14,7 @@ import { api, type FailureCode, failureOf, queries, queryClient } from '../lib/a
 import { errorText } from '../lib/errors.ts'
 import { lastNickname, returnTo, signedIn } from '../lib/session.ts'
 import { toast } from '../lib/toast.ts'
-import { ART_BIG, Art } from '../ui/domino.tsx'
+import { Scene } from '../ui/brand.tsx'
 import { Alert, BackLink, Button, Field, focusInvalid, Logo } from '../ui/ui.tsx'
 
 function Page({
@@ -28,7 +28,7 @@ function Page({
     <div className="auth">
       <div className="art">
         <Logo />
-        <Art chain={ART_BIG} cols={12} w={300} h={300} />
+        <Scene />
         <p className="cap">{caption}</p>
       </div>
       <main className="form">

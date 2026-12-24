@@ -34,7 +34,12 @@ const w=Math.max(x1-x0+20,mw),h=Math.max(y1-y0+20,mh),cx=(x0+x1)/2,cy=(y0+y1)/2;
 return `<svg class="${cls}" viewBox="${f1(cx-w/2)} ${f1(cy-h/2)} ${f1(w)} ${f1(h)}" role="img" aria-label="Цепочка на столе, костей: ${T.filter(t=>!t.g).length}">${T.map((t,i)=>t.g?`<rect x="${t.x+3}" y="${t.y+3}" width="${(t.v?u:2*u)-6}" height="${(t.v?2*u:u)-6}" rx="8" fill="#fff" fill-opacity=".16" stroke="#FFB81C" stroke-width="3" stroke-dasharray="7 5"/>`:tile(t.x+.75,t.y+.75,u-1.5,t.a,t.b,t.v,{sh:'#13237F'})+(last===i?`<rect x="${t.x-2}" y="${t.y-2}" width="${(t.v?u:2*u)+4}" height="${(t.v?2*u:u)+4}" rx="10" fill="none" stroke="#8BE3DB" stroke-width="3.500"/>`:'')).join('')}${extra}</svg>`}
 const table=o=>chain(o,'h',19,760,400)+chain(o,'v',9,330,400);
 const art=(o,c,w,h)=>chain(o,'bd',c,w,h);
-const logo=(h='Main')=>`<a class="logo" href="${h}.dc.html"><svg width="22" height="38" viewBox="0 0 22 38" aria-hidden="true"><rect width="22" height="38" rx="6" fill="#CB2E16"/><path d="M4 19H18" stroke="#fff" stroke-width="1.500"/><g fill="#fff"><circle cx="7" cy="6" r="2.300"/><circle cx="15" cy="13" r="2.300"/><circle cx="7" cy="25" r="2.300"/><circle cx="15" cy="32" r="2.300"/></g></svg>Дубль</a>`;
+const pip=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+// знак «Пара». Цвета задней грани берутся из переменных .logo в ui.css: свои для светлого фона и для стола
+const mark=(b='var(--lb)',p='var(--lp)',o='var(--lo)')=>`<g transform="rotate(-9 20 21)"><rect x="3" y="4" width="34" height="34" rx="9" fill="${b}"/>${pip(12.5,13.5,3.8,p)}${pip(23.5,24.5,3.8,p)}</g><g transform="rotate(8 45 45)"><rect x="25.500" y="25.500" width="38" height="38" rx="10.500" fill="${o}"/><rect x="28" y="28" width="33" height="33" rx="8.500" fill="#CB2E16"/>${pip(38,38,3.8,'#fff')}${pip(51,51,3.8,'#fff')}</g>`;
+const logo=(h='Main')=>`<a class="logo" href="${h}.dc.html"><svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true">${mark()}</svg>Дубль</a>`;
+// иконка приложения: pad — отступ знака, r — скругление (0 для maskable и apple-touch)
+const appIcon=(r=15,pad=8)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="${r}" fill="#1A2FB0"/><g transform="translate(${pad} ${pad}) scale(${(64-2*pad)/64})">${mark('#fff','#0E1747','#1A2FB0')}</g></svg>`;
 
 /* Нарды. Доска 1000×632, на телефоне 374×500. pos: {пункт 1..24: +n мои белые, -n красные соперника}.
    Пункт 24 справа сверху, 13 слева сверху, 12 слева снизу, 1 справа снизу. Мой дом 1..6.
@@ -59,4 +64,10 @@ else dice.forEach((n,i)=>{const k=dice.length,st=ds*(k>2?1.14:1.22),c=(o.opp?F:x
 return `<svg class="${v?'v':'h'}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.label||'Доска для нард'}">${s}</svg>`}
 const board=o=>boardSVG(o)+boardSVG(o,1);
 const boardArt=o=>boardSVG(o).replace('class="h"','class="bd"');
-module.exports={ic,star,coinI,coin,av,logo,tile,tl,back,pile,table,place,chain,die,checker,boardSVG,board,PC,NM};
+const at=(x,y,r,s)=>`<g transform="translate(${x} ${y}) rotate(${r})">${s}</g>`;const bare=o=>boardSVG(o).replace(/^<svg[^>]*>|<\/svg>$/g,'');
+const DEMO={24:5,21:2,19:1,17:2,14:1,10:2,8:1,5:1,12:-4,11:-1,9:-1,7:-2,4:-1,3:-1,2:-1,23:-2,20:-1,16:-1};
+// общая картинка: доска и цепочка домино. Экраны входа и og.png
+const scene=(c='bd')=>`<svg class="${c}" viewBox="0 0 900 760" aria-hidden="true"><g transform="translate(120 70) rotate(7) scale(.86)">${bare({pos:DEMO,dice:[4,4]})}</g>${[[66,250,-6,2,5,1],[74,404,-2,5,5,1],[96,558,4,5,3,1],[232,622,7,3,3,0],[384,642,7,3,6,0],[536,661,7,6,1,0]].map(([x,y,r,a,b,v])=>at(x,y,r,tile(v?-37:-74,v?-74:-37,74,a,b,v))).join('')}</svg>`;
+const doorDomino=`<svg viewBox="0 0 640 420" aria-hidden="true"><g transform="translate(186 112) rotate(-6) scale(.78)">${tile(-104,-52,104,4,6,0)}${tile(110,-104,104,6,6,1)}${tile(220,-52,104,6,3,0)}${tile(324,58,104,3,5,1)}${tile(214,272,104,1,5,0)}${tile(-104,58,104,4,2,1)}</g></svg>`;
+const doorNardy=`<svg viewBox="0 0 640 420" aria-hidden="true"><g transform="translate(62 6) rotate(3) scale(.56)">${bare({pos:DEMO,dice:[6,6]})}</g></svg>`;
+module.exports={ic,star,coinI,coin,av,mark,appIcon,logo,scene,doorDomino,doorNardy,tile,tl,back,pile,table,place,chain,die,checker,boardSVG,board,PC,NM};
