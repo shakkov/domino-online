@@ -71,9 +71,15 @@ body:has(.stage, .game) {
 .z .game {
   height: 100dvh;
 }
-/* 100vh в Safari больше видимой части: без этого под столом видна белая полоса обёртки. */
-.z:has(.game) {
+/* 100vh на телефоне больше видимой части, пока видна строка адреса: страница прокручивалась в пустоту. */
+.z,
+.z .app,
+.z .auth,
+.z .stage {
   min-height: 100dvh;
+}
+.z:has(.game),
+.z:has(.stage) {
   background: var(--table);
 }
 .z .tm.spend small {

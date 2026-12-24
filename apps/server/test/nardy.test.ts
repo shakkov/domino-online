@@ -137,6 +137,13 @@ it('одна партия на обе игры, в разных играх не 
   await b.emit('queue:join', { game: 'nardy', stake: 100 })
   await new Promise((r) => setTimeout(r, 1_300))
   expect(a.last('match:found')).toBeUndefined()
+  // Каждый видит, где ждёт другой, но не кто это.
+  expect((await a.wait('queue:status', (s) => s.others.length > 0)).others).toEqual([
+    { game: 'nardy', stake: 100 },
+  ])
+  expect((await b.wait('queue:status', (s) => s.others.length > 0)).others).toEqual([
+    { game: 'domino', stake: 100 },
+  ])
   await a.emit('queue:join', { game: 'nardy', stake: 100 })
   const { matchId } = await a.wait('match:found')
   expect(await a.emit('queue:join', { game: 'domino', stake: 100 })).toMatchObject({

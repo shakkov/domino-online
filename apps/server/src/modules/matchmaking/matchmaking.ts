@@ -10,9 +10,9 @@ import type { Wallet } from '../wallet/wallet.ts'
 
 type Entry = { userId: string; game: Game; stake: Stake; rating: number; since: number; sent: string }
 
-/** Ширина диапазона рейтинга: ±100, +50 каждые 5 секунд, после минуты без границ. */
+/** Ширина диапазона рейтинга: ±100, +100 каждые 5 секунд, после 15 секунд без границ: игроков пока мало. */
 export function spread(waitedMs: number): number {
-  return waitedMs >= 60_000 ? Number.POSITIVE_INFINITY : 100 + 50 * Math.floor(waitedMs / 5_000)
+  return waitedMs >= 15_000 ? Number.POSITIVE_INFINITY : 100 + 100 * Math.floor(waitedMs / 5_000)
 }
 
 /** Пары игроков с одинаковыми игрой и ставкой. Первым обслуживается тот, кто ждёт дольше. */
@@ -49,6 +49,8 @@ export class Matchmaking {
   private readonly rt: Realtime
   private readonly log: Log
   private readonly entries = new Map<string, Entry>()
+  /** Последний начатый вход в очередь. Отмена во время входа не должна оставить игрока в поиске. */
+  private readonly joining = new Map<string, symbol>()
   private timer: ReturnType<typeof setInterval> | null = null
   private busy = false
 
@@ -71,12 +73,24 @@ export class Matchmaking {
   }
 
   async join(userId: string, game: Game, stake: Stake) {
+    const attempt = Symbol()
+    this.joining.set(userId, attempt)
+    try {
+      await this.enter(userId, game, stake, () => this.joining.get(userId) === attempt)
+    } finally {
+      if (this.joining.get(userId) === attempt) this.joining.delete(userId)
+    }
+  }
+
+  private async enter(userId: string, game: Game, stake: Stake, current: () => boolean) {
     await this.profiles.ready(userId)
     // Сначала монеты: по ALREADY_IN_MATCH клиент заканчивает тренировку и ищет снова, зря её отнимать нельзя.
     if ((await this.wallet.balance(userId)) < stake) throw new AppError('INSUFFICIENT_FUNDS')
     if (this.matches.isPlaying(userId)) throw new AppError('ALREADY_IN_MATCH')
     const rating = await ratingOf(this.db, userId, game)
-    if (!this.rt.isOnline(userId)) return
+    if (!current() || !this.rt.isOnline(userId)) return
+    // Пока читали базу, партия могла начаться: например, соперник принял приглашение в комнату.
+    if (this.matches.isPlaying(userId)) throw new AppError('ALREADY_IN_MATCH')
     const known = this.entries.get(userId)
     // Вторая вкладка с той же игрой и ставкой не сбрасывает время ожидания.
     const entry: Entry =
@@ -88,6 +102,7 @@ export class Matchmaking {
   }
 
   leave(userId: string) {
+    this.joining.delete(userId)
     const entry = this.entries.get(userId)
     if (!entry) return
     this.entries.delete(userId)
@@ -96,6 +111,7 @@ export class Matchmaking {
 
   /** Партия уже создана: об этом игрок узнаёт из match:found. */
   drop(userId: string) {
+    this.joining.delete(userId)
     this.entries.delete(userId)
   }
 
@@ -136,7 +152,8 @@ export class Matchmaking {
       ? [Math.max(0, entry.rating - width), entry.rating + width]
       : null
     const state = waitedMs >= QUEUE_SLOW_MS ? 'slow' : 'waiting'
-    const key = `${state}:${range}`
+    const others = this.others(entry)
+    const key = JSON.stringify([state, range, others])
     if (entry.sent === key) return
     entry.sent = key
     this.rt.send(entry.userId, 'queue:status', {
@@ -145,7 +162,16 @@ export class Matchmaking {
       stake: entry.stake,
       waitedMs,
       range,
+      others,
     })
+  }
+
+  private others(entry: Entry): QueueStatus['others'] {
+    const found = new Map<string, QueueStatus['others'][number]>()
+    for (const { game, stake } of this.entries.values()) {
+      if (game !== entry.game || stake !== entry.stake) found.set(`${game}:${stake}`, { game, stake })
+    }
+    return [...found.values()].sort((a, b) => a.game.localeCompare(b.game) || a.stake - b.stake)
   }
 
   private sendLeft(entry: Entry, code?: QueueStatus['code']) {
@@ -155,6 +181,7 @@ export class Matchmaking {
       stake: entry.stake,
       waitedMs: Date.now() - entry.since,
       range: null,
+      others: [],
     }
     this.rt.send(entry.userId, 'queue:status', code ? { ...status, code } : status)
   }

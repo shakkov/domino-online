@@ -107,6 +107,13 @@ describe('партия из подбора', () => {
     expect(b.last('queue:status')?.state).toBe('waiting')
     expect(await w.balance(b)).toBe(1000)
     await b.emit('queue:leave', {})
+    // Отмена приходит, пока сервер ещё читает базу для входа: в очереди никто не остаётся.
+    await Promise.all([b.emit('queue:join', { game: 'domino', stake: 1000 }), b.emit('queue:leave', {})])
+    const c = await w.player()
+    await c.emit('queue:join', { game: 'domino', stake: 1000 })
+    await new Promise((r) => setTimeout(r, 1_300))
+    expect(c.last('match:found')).toBeUndefined()
+    await c.emit('queue:leave', {})
   })
 
   it('чат доходит обоим и ограничен по частоте', async () => {

@@ -13,8 +13,8 @@ const entry = (id: string, rating: number, since: number, stake = 100, game: Gam
 const ids = (pairs: { id: string }[][]) => pairs.map((p) => p.map((e) => e.id).join(''))
 
 describe('подбор', () => {
-  it('диапазон растёт на 50 каждые 5 секунд и снимается через минуту', () => {
-    expect([0, 4999, 5000, 30_000, 59_999, 60_000].map(spread)).toEqual([100, 100, 150, 400, 650, Infinity])
+  it('диапазон растёт на 100 каждые 5 секунд и снимается через 15 секунд', () => {
+    expect([0, 4999, 5000, 14_999, 15_000].map(spread)).toEqual([100, 100, 200, 300, Infinity])
   })
   it('разница рейтингов должна подходить обоим', () => {
     expect(pairUp([entry('a', 1500, 0), entry('b', 1700, 19_000)], 20_000)).toEqual([])

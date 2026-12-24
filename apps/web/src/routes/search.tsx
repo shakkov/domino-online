@@ -1,10 +1,10 @@
-import type { Game, Stake } from '@domino/contracts'
+import type { ErrorCode, Game, Stake } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { send } from '../features/match/socket.ts'
 import { live, useLive } from '../features/match/store.ts'
-import { GAME_FULL } from '../features/match/texts.ts'
+import { GAME_FULL, GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
 import { queries } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
@@ -20,6 +20,7 @@ export function Search() {
   const navigate = useNavigate()
   const me = useQuery(queries.me).data
   const online = useLive((s) => s.online)
+  const offlineSince = useLive((s) => s.offlineSince)
   const queue = useLive((s) => (s.queue && s.queue.stake === stake && s.queue.game === game ? s.queue : null))
   const [startedAt] = useState(Date.now)
   const now = useNow()
@@ -29,7 +30,7 @@ export function Search() {
   useEffect(() => {
     if (!online) return
     let gone = false
-    const join = async () => {
+    const join = async (): Promise<ErrorCode | null> => {
       const queued = await send('queue:join', { game, stake: stake as Stake })
       const { found } = live.get()
       if (gone || queued !== 'ALREADY_IN_MATCH' || found?.mode !== 'bot') return queued
@@ -37,11 +38,18 @@ export function Search() {
       await send('match:resign', { matchId: found.matchId })
       return gone ? null : send('queue:join', { game, stake: stake as Stake })
     }
-    void join().then((code) => {
-      if (gone || !code || code === 'INTERNAL') return
+    const start = async (): Promise<void> => {
+      const code = await join()
+      if (gone || !code) return
+      // Сервер не ответил или занят: без повтора поиск на экране шёл бы, а игрока в очереди не было.
+      if (code === 'INTERNAL' || code === 'RATE_LIMITED') {
+        await new Promise((r) => setTimeout(r, 2000))
+        return gone ? undefined : start()
+      }
       toast('alert', errorText(code))
       void navigate({ to: '/lobby' })
-    })
+    }
+    void start()
     return () => {
       gone = true
     }
@@ -77,6 +85,31 @@ export function Search() {
       <Avatar id={me?.avatarId ?? 0} size={120} />
     </div>
   )
+  const others = (queue?.others ?? []).filter((o) => o.stake <= (me?.balance ?? 0)).slice(0, 3)
+  const elsewhere = others.length > 0 && (
+    <section className="col" style={{ gap: 10, width: '100%', maxWidth: 360 }} aria-live="polite">
+      <p>Сейчас ждут соперника здесь:</p>
+      {others.map((o) => (
+        <Link key={`${o.game}:${o.stake}`} className="b lt full" to="/search" search={o} replace>
+          {GAME_NAME[o.game]}, ставка {money(o.stake)}
+        </Link>
+      ))}
+    </section>
+  )
+  if (!online && now - (offlineSince ?? startedAt) > 1000) {
+    return (
+      <Stage onClose={cancel}>
+        {orb}
+        <div className="col" style={{ gap: 8, maxWidth: 520 }} role="status">
+          <h1>Подключаемся к серверу</h1>
+          <p className="mute">Поиск продолжится сам, как только появится связь.</p>
+        </div>
+        <Link className="b dk" to="/lobby">
+          Отменить поиск
+        </Link>
+      </Stage>
+    )
+  }
   if (queue?.state === 'slow') {
     return (
       <Stage onClose={cancel}>
@@ -88,6 +121,7 @@ export function Search() {
             Поиск продолжается.
           </p>
         </div>
+        {elsewhere}
         {bot.isError && <Alert>{textOf(bot.error)}</Alert>}
         <div className="col" style={{ gap: 10, width: '100%', maxWidth: 360 }}>
           <Link className="b lt full" to="/lobby">
@@ -119,6 +153,7 @@ export function Search() {
           · {time}
         </p>
       </div>
+      {elsewhere}
       <Link className="b dk" to="/lobby">
         Отменить поиск
       </Link>

@@ -381,6 +381,8 @@ export type QueueStatus = {
   waitedMs: number
   /** null: ограничения по рейтингу уже нет. */
   range: [number, number] | null
+  /** Где сейчас ждут другие игроки: другая игра или ставка. */
+  others: { game: Game; stake: Stake }[]
   code?: ErrorCode
 }
 export type ChatMessage = { id: string; matchId: string; seat: Seat; text: string; at: number }
