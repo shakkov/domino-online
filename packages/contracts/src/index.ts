@@ -4,8 +4,10 @@ export const APP_NAME = 'Дубль'
 export const GAMES = ['domino', 'nardy'] as const
 export type Game = (typeof GAMES)[number]
 export const START_RATING = 1500
+/** Готовые кнопки. Поставить можно любую целую сумму от MIN_STAKE до MAX_STAKE. */
 export const STAKES = [50, 100, 250, 500, 1000] as const
-export const MIN_STAKE = STAKES[0]
+export const MIN_STAKE = 50
+export const MAX_STAKE = 10_000
 export const AVATAR_COUNT = 6
 export const TOPUP_MIN = 100
 export const TOPUP_MAX = 10_000
@@ -64,8 +66,10 @@ export type ApiError = {
 // ---- входные данные
 
 export const gameSchema = z.enum(GAMES)
-export const stakeSchema = z.union(STAKES.map((s) => z.literal(s)))
+export const stakeSchema = z.number().int().min(MIN_STAKE).max(MAX_STAKE)
 export type Stake = z.infer<typeof stakeSchema>
+/** Во что и на сколько играть. */
+export type Table = { game: Game; stake: Stake }
 export const nicknameSchema = z
   .string()
   .regex(/^[\p{L}\p{N}_]{3,16}$/u, 'От 3 до 16 символов: буквы, цифры, _')
@@ -151,6 +155,8 @@ const tileSchema = z.string().regex(/^[0-6]-[0-6]$/)
 const matchRef = z.strictObject({ matchId: z.uuid() })
 export const socketCommands = {
   'queue:join': z.strictObject({ game: gameSchema, stake: stakeSchema }),
+  /** Согласие сыграть и на другом столе. Свой поиск продолжается. */
+  'queue:accept': z.strictObject({ game: gameSchema, stake: stakeSchema }),
   'queue:leave': z.strictObject({}),
   'match:seed': matchRef.extend({ seed: z.string().regex(/^[0-9a-f]{32}$/) }),
   'match:play': matchRef.extend({
@@ -400,7 +406,9 @@ export type QueueStatus = {
   /** null: ограничения по рейтингу уже нет. */
   range: [number, number] | null
   /** Где сейчас ждут другие игроки: другая игра или ставка. */
-  others: { game: Game; stake: Stake }[]
+  others: Table[]
+  /** На какие ещё столы игрок согласился. */
+  also: Table[]
   code?: ErrorCode
 }
 export type ChatMessage = { id: string; matchId: string; seat: Seat; text: string; at: number }

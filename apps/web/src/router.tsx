@@ -1,4 +1,4 @@
-import { APP_NAME, GAMES, type Game, STAKES } from '@domino/contracts'
+import { APP_NAME, GAMES, type Game, stakeSchema } from '@domino/contracts'
 import {
   createRootRoute,
   createRoute,
@@ -141,7 +141,16 @@ const routes = [
     },
   }),
   app.addChildren([
-    createRoute({ ...inApp, path: '/lobby', component: Lobby, staticData: { title: 'Лобби' } }),
+    createRoute({
+      ...inApp,
+      path: '/lobby',
+      component: Lobby,
+      staticData: { title: 'Лобби' },
+      // Сумма из ссылки только подставляется в поле.
+      validateSearch: (s: Record<string, unknown>): { stake?: number | undefined } => ({
+        stake: stakeSchema.safeParse(Number(s.stake)).data,
+      }),
+    }),
     createRoute({
       ...inApp,
       path: '/search',
@@ -149,8 +158,14 @@ const routes = [
       staticData: { title: 'Поиск соперника' },
       validateSearch: (s: Record<string, unknown>): { game: Game; stake: number } => ({
         game: GAMES.find((x) => x === s.game) ?? GAMES[0],
-        stake: STAKES.find((x) => x === Number(s.stake)) ?? STAKES[0],
+        stake: stakeSchema.safeParse(Number(s.stake)).data ?? 0,
       }),
+      // Поиск начинает только кнопка: чужая ссылка не должна посадить за стол с крупной ставкой.
+      beforeLoad: ({ search: { game, stake }, location }) => {
+        if (stake && location.state.seek) return
+        if (stake) useSettings.getState().set({ game })
+        throw redirect({ to: '/lobby', search: stake ? { stake } : {} })
+      },
     }),
     createRoute({
       ...inApp,
@@ -213,6 +228,10 @@ export const router = createRouter({
 })
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** Поиск запущен кнопкой. Переживает обновление страницы. */
+    seek?: true
+  }
   interface Register {
     router: typeof router
   }

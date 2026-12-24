@@ -1,11 +1,13 @@
-import type { ErrorCode, Game, Stake } from '@domino/contracts'
+import type { ErrorCode, Game } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { Near } from '../features/match/Near.tsx'
 import { send } from '../features/match/socket.ts'
 import { live, useLive } from '../features/match/store.ts'
-import { GAME_FULL, GAME_NAME } from '../features/match/texts.ts'
+import { GAME_FULL } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
+import { isReady } from '../features/stake/stake.ts'
 import { queries } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
@@ -31,12 +33,12 @@ export function Search() {
     if (!online) return
     let gone = false
     const join = async (): Promise<ErrorCode | null> => {
-      const queued = await send('queue:join', { game, stake: stake as Stake })
+      const queued = await send('queue:join', { game, stake })
       const { found } = live.get()
       if (gone || queued !== 'ALREADY_IN_MATCH' || found?.mode !== 'bot') return queued
       // Тренировка без ставки поиску не мешает: заканчиваем её и ищем дальше.
       await send('match:resign', { matchId: found.matchId })
-      return gone ? null : send('queue:join', { game, stake: stake as Stake })
+      return gone ? null : send('queue:join', { game, stake })
     }
     const start = async (): Promise<void> => {
       const code = await join()
@@ -77,24 +79,24 @@ export function Search() {
   const time = clock(Math.floor(Math.max(0, waited) / 1000) * 1000)
   const range = queue?.range && `${queue.range[0]}–${queue.range[1]}`
   const cancel = () => navigate({ to: '/lobby' })
-  const orb = (
-    <div className="orb">
-      <b />
-      <b />
-      <u />
-      <Avatar id={me?.avatarId ?? 0} size={120} />
-    </div>
+  const near = queue && (
+    <Near
+      mine={{ game, stake }}
+      others={queue.others.filter((o) => o.stake <= (me?.balance ?? 0))}
+      also={queue.also}
+    />
   )
-  const others = (queue?.others ?? []).filter((o) => o.stake <= (me?.balance ?? 0)).slice(0, 3)
-  const elsewhere = others.length > 0 && (
-    <section className="col" style={{ gap: 10, width: '100%', maxWidth: 360 }} aria-live="polite">
-      <p>Сейчас ждут соперника здесь:</p>
-      {others.map((o) => (
-        <Link key={`${o.game}:${o.stake}`} className="b lt full" to="/search" search={o} replace>
-          {GAME_NAME[o.game]}, ставка {money(o.stake)}
-        </Link>
-      ))}
-    </section>
+  const crowded = queue !== null && queue.others.length + queue.also.length > 0
+  const sum = `${isReady(stake) ? '' : 'своя '}ставка ${money(stake)}`
+  const orb = (
+    <div className={crowded ? 'sm-orb' : undefined}>
+      <div className="orb">
+        <b />
+        <b />
+        <u />
+        <Avatar id={me?.avatarId ?? 0} size={120} />
+      </div>
+    </div>
   )
   if (!online && now - (offlineSince ?? startedAt) > 1000) {
     return (
@@ -121,7 +123,7 @@ export function Search() {
             Поиск продолжается.
           </p>
         </div>
-        {elsewhere}
+        {near}
         {bot.isError && <Alert>{textOf(bot.error)}</Alert>}
         <div className="col" style={{ gap: 10, width: '100%', maxWidth: 360 }}>
           <Link className="b lt full" to="/lobby">
@@ -143,7 +145,7 @@ export function Search() {
       <div className="col" style={{ gap: 8 }}>
         <h1>Ищем соперника</h1>
         <p className="mute num">
-          {GAME_FULL[game]} · ставка {money(stake)}
+          {GAME_FULL[game]} · {sum}
           {range && (
             <>
               {' · '}
@@ -153,7 +155,7 @@ export function Search() {
           · {time}
         </p>
       </div>
-      {elsewhere}
+      {near}
       <Link className="b dk" to="/lobby">
         Отменить поиск
       </Link>

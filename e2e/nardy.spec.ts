@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { balanceOf, nardyStep, newPlayer, playWith } from './player.ts'
 
-const pickNardy = (page: Page) => page.locator('.seg label', { hasText: 'Нарды' }).click()
+const pickNardy = (page: Page) => page.getByRole('radio', { name: 'Нарды' }).check()
 const spot = (page: Page, kind: string) => page.locator(`.nb svg:visible [data-kind="${kind}"]`)
 const button = (page: Page, name: string) => page.getByRole('button', { name })
 
@@ -44,7 +44,7 @@ test('двое играют в нарды до конца, банк сходит
   // Рейтинг домино эта партия не тронула.
   await a.page.goto('/profile')
   await expect(a.page.getByText('1 500')).toBeHidden()
-  await a.page.locator('.seg label', { hasText: 'Домино' }).click()
+  await a.page.getByRole('radio', { name: 'Домино' }).check()
   await expect(a.page.getByText('1 500')).toBeVisible()
 })
 

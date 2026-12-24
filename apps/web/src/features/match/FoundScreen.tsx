@@ -26,7 +26,10 @@ export function FoundScreen({
   return (
     <Stage onClose={onClose}>
       <h1>{mode === 'bot' ? 'Партия с ботом' : 'Соперник найден'}</h1>
-      <p className="mute">{GAME_FULL[game]}</p>
+      <p className="mute">
+        {GAME_FULL[game]}
+        {stake > 0 && ` · ставка ${money(stake)}`}
+      </p>
       <div className="vs">
         <div>
           <Avatar id={me?.avatarId ?? 0} size={112} />

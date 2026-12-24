@@ -1,4 +1,4 @@
-import { type Game, QUEUE_SLOW_MS, type QueueStatus, type Stake } from '@domino/contracts'
+import { type Game, QUEUE_SLOW_MS, type QueueStatus, type Stake, type Table } from '@domino/contracts'
 import type { Db } from '../../db/index.ts'
 import { AppError } from '../../errors.ts'
 import type { Log } from '../../log.ts'
@@ -8,36 +8,59 @@ import type { Profiles } from '../profile/profile.ts'
 import { ratingOf } from '../profile/stats.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 
-type Entry = { userId: string; game: Game; stake: Stake; rating: number; since: number; sent: string }
+type Seeker = Table & { rating: number; since: number; also: Table[] }
+type Entry = Seeker & { userId: string; sent: string }
+type Pair<T> = Table & { users: [T, T] }
+
+/** Больше согласий, чем столов в подсказках, честному игроку не нужно. */
+const ALSO_MAX = 10
+/** Сколько чужих столов показать. Лишние и слишком дорогие отсеет клиент: баланс знает он. */
+const OTHERS_MAX = 20
+
+const same = (a: Table, b: Table) => a.game === b.game && a.stake === b.stake
 
 /** Ширина диапазона рейтинга: ±100, +100 каждые 5 секунд, после 15 секунд без границ: игроков пока мало. */
 export function spread(waitedMs: number): number {
   return waitedMs >= 15_000 ? Number.POSITIVE_INFINITY : 100 + 100 * Math.floor(waitedMs / 5_000)
 }
 
-/** Пары игроков с одинаковыми игрой и ставкой. Первым обслуживается тот, кто ждёт дольше. */
-export function pairUp<T extends { game: Game; stake: number; rating: number; since: number }>(
-  entries: T[],
-  now: number,
-): [T, T][] {
-  const waiting = [...entries].sort((a, b) => a.since - b.since)
-  const pairs: [T, T][] = []
-  while (waiting.length) {
-    const first = waiting.shift() as T
-    let best = -1
-    let bestGap = Number.POSITIVE_INFINITY
-    waiting.forEach((other, i) => {
-      const gap = Math.abs(first.rating - other.rating)
-      const allowed = Math.min(spread(now - first.since), spread(now - other.since))
-      const same = other.game === first.game && other.stake === first.stake
-      if (same && gap <= allowed && gap < bestGap) {
-        best = i
-        bestGap = gap
+/**
+ * Пары на этот миг. Первым обслуживается тот, кто ждёт дольше. Сначала одинаковый поиск с близким рейтингом,
+ * потом столы, на которые кто-то согласился сам: там рейтинг не важен, а из общих столов берём самый дешёвый.
+ */
+export function pairUp<T extends Seeker>(entries: T[], now: number): Pair<T>[] {
+  let waiting = [...entries].sort((a, b) => a.since - b.since)
+  const pairs: Pair<T>[] = []
+  const pass = (tableFor: (a: T, b: T) => Table | null) => {
+    const left: T[] = []
+    while (waiting.length) {
+      const first = waiting.shift() as T
+      const [best] = waiting
+        .flatMap((other) => {
+          const table = tableFor(first, other)
+          return table ? [{ other, table, gap: Math.abs(first.rating - other.rating) }] : []
+        })
+        .sort((x, y) => x.table.stake - y.table.stake || x.gap - y.gap)
+      if (!best) {
+        left.push(first)
+        continue
       }
-    })
-    const [second] = best === -1 ? [] : waiting.splice(best, 1)
-    if (second) pairs.push([first, second])
+      waiting.splice(waiting.indexOf(best.other), 1)
+      pairs.push({ game: best.table.game, stake: best.table.stake, users: [first, best.other] })
+    }
+    waiting = left
   }
+  pass((a, b) => {
+    const allowed = Math.min(spread(now - a.since), spread(now - b.since))
+    return same(a, b) && Math.abs(a.rating - b.rating) <= allowed ? a : null
+  })
+  pass((a, b) => {
+    // Стол, который каждый ищет сам, требует близкого рейтинга: его уже проверил первый проход.
+    const common = [a, ...a.also].filter(
+      (t) => [b, ...b.also].some((u) => same(t, u)) && !(same(t, a) && same(t, b)),
+    )
+    return common.sort((x, y) => x.stake - y.stake)[0] ?? null
+  })
   return pairs
 }
 
@@ -96,8 +119,21 @@ export class Matchmaking {
     const entry: Entry =
       known?.game === game && known.stake === stake
         ? { ...known, sent: '' }
-        : { userId, game, stake, rating, since: Date.now(), sent: '' }
+        : { userId, game, stake, rating, since: Date.now(), also: [], sent: '' }
     this.entries.set(userId, entry)
+    this.report(entry, Date.now())
+  }
+
+  /** Игрок остаётся в своём поиске и соглашается ещё на один стол. */
+  async accept(userId: string, table: Table) {
+    if (!this.entries.has(userId)) throw new AppError('VALIDATION_FAILED')
+    if ((await this.wallet.balance(userId)) < table.stake) throw new AppError('INSUFFICIENT_FUNDS')
+    // Пока читали баланс, поиск мог закончиться или смениться.
+    const entry = this.entries.get(userId)
+    if (!entry) throw new AppError('VALIDATION_FAILED')
+    if (same(entry, table) || entry.also.some((t) => same(t, table))) return
+    if (entry.also.length >= ALSO_MAX) throw new AppError('VALIDATION_FAILED')
+    entry.also.push(table)
     this.report(entry, Date.now())
   }
 
@@ -128,9 +164,9 @@ export class Matchmaking {
     }
   }
 
-  private async seat([a, b]: [Entry, Entry]) {
+  private async seat({ game, stake, users: [a, b] }: Pair<Entry>) {
     try {
-      await this.matches.create({ game: a.game, mode: 'ranked', stake: a.stake, users: [a.userId, b.userId] })
+      await this.matches.create({ game, mode: 'ranked', stake, users: [a.userId, b.userId] })
     } catch (e) {
       if (e instanceof AppError && e.code === 'INSUFFICIENT_FUNDS' && e.userId) {
         const poor = e.userId === a.userId ? a : b
@@ -153,7 +189,7 @@ export class Matchmaking {
       : null
     const state = waitedMs >= QUEUE_SLOW_MS ? 'slow' : 'waiting'
     const others = this.others(entry)
-    const key = JSON.stringify([state, range, others])
+    const key = JSON.stringify([state, range, others, entry.also])
     if (entry.sent === key) return
     entry.sent = key
     this.rt.send(entry.userId, 'queue:status', {
@@ -163,15 +199,26 @@ export class Matchmaking {
       waitedMs,
       range,
       others,
+      also: entry.also,
     })
   }
 
-  private others(entry: Entry): QueueStatus['others'] {
-    const found = new Map<string, QueueStatus['others'][number]>()
+  /** Столы, где ждут другие: сначала та же игра, в ней ближайшие ставки. */
+  private others(entry: Entry): Table[] {
+    const found = new Map<string, Table>()
     for (const { game, stake } of this.entries.values()) {
-      if (game !== entry.game || stake !== entry.stake) found.set(`${game}:${stake}`, { game, stake })
+      const table = { game, stake }
+      if (![entry, ...entry.also].some((t) => same(t, table))) found.set(`${game}:${stake}`, table)
     }
-    return [...found.values()].sort((a, b) => a.game.localeCompare(b.game) || a.stake - b.stake)
+    const far = (t: Table) => Math.abs(t.stake - entry.stake)
+    return [...found.values()]
+      .sort(
+        (a, b) =>
+          Number(b.game === entry.game) - Number(a.game === entry.game) ||
+          far(a) - far(b) ||
+          a.stake - b.stake,
+      )
+      .slice(0, OTHERS_MAX)
   }
 
   private sendLeft(entry: Entry, code?: QueueStatus['code']) {
@@ -182,6 +229,7 @@ export class Matchmaking {
       waitedMs: Date.now() - entry.since,
       range: null,
       others: [],
+      also: [],
     }
     this.rt.send(entry.userId, 'queue:status', code ? { ...status, code } : status)
   }

@@ -68,16 +68,22 @@ test('мелкое место для кости ловит палец рядом
     expect((a?.x ?? 0) + (a?.width ?? 0)).toBeLessThanOrEqual(b?.x ?? 0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
     for (const end of ['left', 'right']) {
-      if (!(await page.locator('.bone.sel').count())) await bone.click()
-      const spot = await page.locator(`svg:visible [data-end="${end}"]`).boundingBox()
-      if (!spot) throw new Error('Место не видно')
-      // На 20 px в сторону от середины: сам прямоугольник бывает уже.
-      const wide = spot.width > spot.height
-      await page.mouse.click(
-        spot.x + spot.width / 2 + (wide ? 0 : 20) * (end === 'left' ? -1 : 1),
-        spot.y + spot.height / 2 + (wide ? 20 : 0),
-      )
-      await expect.poll(() => played.at(-1)).toBe(end)
+      // Новый снимок с сервера снимает выбор в любой миг, поэтому выбираем и нажимаем заново, пока ход не уйдёт.
+      const before = played.length
+      await expect(async () => {
+        if (played.length > before) return
+        if (!(await page.locator('.bone.sel').count())) await bone.click({ timeout: 1_000 })
+        const spot = await page.locator(`svg:visible [data-end="${end}"]`).boundingBox({ timeout: 1_000 })
+        if (!spot) throw new Error('Место не видно')
+        // На 20 px в сторону от середины: сам прямоугольник бывает уже.
+        const wide = spot.width > spot.height
+        await page.mouse.click(
+          spot.x + spot.width / 2 + (wide ? 0 : 20) * (end === 'left' ? -1 : 1),
+          spot.y + spot.height / 2 + (wide ? 20 : 0),
+        )
+        await expect.poll(() => played.length, { timeout: 1_000 }).toBeGreaterThan(before)
+      }).toPass({ timeout: 15_000 })
+      expect(played.at(-1)).toBe(end)
       await expect(bone).toBeEnabled()
     }
   }

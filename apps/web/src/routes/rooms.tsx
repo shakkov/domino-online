@@ -1,9 +1,11 @@
-import { type RoomInfo, roomCodeSchema, type Stake } from '@domino/contracts'
+import { type RoomInfo, roomCodeSchema } from '@domino/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_FULL } from '../features/match/texts.ts'
+import { OwnStake, StakePicker } from '../features/stake/StakePicker.tsx'
+import { useStake } from '../features/stake/stake.ts'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
@@ -24,7 +26,7 @@ import {
   focusInvalid,
   Stage,
 } from '../ui/ui.tsx'
-import { affordable, Lobby, StakePicker } from './lobby.tsx'
+import { Lobby } from './lobby.tsx'
 
 const useToLobby = () => {
   const navigate = useNavigate()
@@ -35,9 +37,9 @@ export function RoomNew() {
   const navigate = useNavigate()
   const close = useToLobby()
   const balance = useQuery(queries.me).data?.balance ?? 0
-  const [chosen, setChosen] = useState<Stake | null>(null)
   const game = useSettings((s) => s.game)
-  const stake = chosen ?? affordable(100, balance)
+  const choice = useStake(balance, { stake: 100, own: false })
+  const { value: stake, own, low } = choice
   const create = useMutation({
     mutationFn: api.createRoom,
     onSuccess: (room) => {
@@ -52,18 +54,24 @@ export function RoomNew() {
       <DialogHead title="Комната для друга" onClose={close} />
       <GameSwitch light />
       <p className="mute">Выберите игру и ставку. Ставка спишется, когда друг сядет за стол.</p>
-      {(create.isError || stake === null) && (
+      {(create.isError || low) && (
         <Alert>{create.isError ? textOf(create.error) : errorText('INSUFFICIENT_FUNDS')}</Alert>
       )}
-      <div className="lt">
-        <StakePicker value={stake} balance={balance} onChange={setChosen} />
+      <div className="lt col" style={{ gap: 16 }} data-stake>
+        <StakePicker choice={choice} />
+        {own && <OwnStake choice={choice} />}
       </div>
-      {stake ? (
+      {!low ? (
         <Button
           className="big full"
           busy={create.isPending}
           busyLabel="Открываем"
-          onClick={() => create.mutate({ game, stake })}
+          disabled={stake === null}
+          onClick={() => {
+            if (!stake) return
+            if (own) useSettings.getState().set({ ownStake: stake })
+            create.mutate({ game, stake })
+          }}
         >
           Открыть комнату
         </Button>

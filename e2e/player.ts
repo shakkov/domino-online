@@ -29,7 +29,7 @@ export async function newPlayer(browser: Browser, viewport = { width: 1440, heig
   await page.getByRole('button', { name: 'Продолжить' }).click()
   await page.getByLabel('Аватар 2').check({ force: true })
   await page.getByRole('button', { name: 'Сесть за стол' }).click()
-  await expect(page.getByRole('heading', { name: 'Первая партия' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Здесь появятся ваши партии' })).toBeVisible()
   return { page, nickname, code }
 }
 

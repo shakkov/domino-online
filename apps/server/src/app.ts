@@ -349,7 +349,9 @@ export async function buildApp(config: Config, options: Options = {}) {
     })
   }
   app.setNotFoundHandler((req, reply) => {
-    if (hasWeb && req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html')
+    // Адреса с расширением это файлы: вместо пропавшего файла страницу отдавать нельзя.
+    const page = !req.url.startsWith('/api/') && !/\.\w+$/.test(req.url.split('?')[0] ?? '')
+    if (hasWeb && req.method === 'GET' && page) return reply.sendFile('index.html')
     return reply.status(404).send({ code: 'NOT_FOUND', message: 'Не найдено' })
   })
 
@@ -385,6 +387,7 @@ export async function buildApp(config: Config, options: Options = {}) {
         rematches.leave(userId)
         await rooms.closeOwn(userId)
       },
+      'queue:accept': (userId, table) => queue.accept(userId, table),
       'queue:leave': (userId) => queue.leave(userId),
       'match:seed': (userId, d) => matches.seed(userId, d.matchId, d.seed),
       'match:play': (userId, { matchId, version, tile, end }) =>

@@ -1,146 +1,134 @@
-import { type Me, MIN_STAKE, STAKES, type Stake } from '@domino/contracts'
+import { type Me, MIN_STAKE, type Stake } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { type ReactNode, useId, useState } from 'react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { type ReactNode, useState } from 'react'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
 import { CodeDialog } from '../features/profile/recovery.tsx'
+import { Doors } from '../features/stake/Doors.tsx'
+import { OwnStake, StakePicker } from '../features/stake/StakePicker.tsx'
+import { isReady, type StakeStart, useStake } from '../features/stake/stake.ts'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
-import { clock, money } from '../lib/format.ts'
+import { clock, coins, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
 import { useSettings } from '../lib/settings.ts'
 import { NoMatchesArt } from '../ui/brand.tsx'
-import { ART_SMALL, Art } from '../ui/domino.tsx'
-import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
-import { NardyArt } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { Alert, Avatar, BotAvatar, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
 
-export function StakePicker(props: {
-  value: Stake | null
-  balance: number
-  onChange: (stake: Stake) => void
-}) {
-  const { value, balance, onChange } = props
-  // Под окном комнаты остаётся такой же выбор в лобби: общее имя смешало бы их в одну группу.
-  const name = useId()
-  return (
-    <div className="stakes" role="radiogroup" aria-label="Ставка">
-      {STAKES.map((stake) => (
-        <label key={stake} className="st">
-          <input
-            type="radio"
-            name={name}
-            aria-label={`${money(stake)} монет`}
-            checked={stake === value}
-            disabled={stake > balance}
-            onChange={() => onChange(stake)}
-          />
-          <span>{money(stake)}</span>
-        </label>
-      ))}
-    </div>
-  )
+/** С чего открыть выбор ставки: сумма из ссылки, прошлый выбор или обычная ставка. */
+function startStake(linked: number | undefined, balance: number, usual: number): StakeStart {
+  if (linked !== undefined) return { stake: linked, own: !isReady(linked) }
+  const { own, ownStake, stake } = useSettings.getState()
+  if (own && ownStake) return { stake: ownStake, own: ownStake <= balance }
+  return { stake: stake ?? usual, own: false }
 }
 
-/** Ставка, которую можно поставить: желаемая или самая большая из доступных. */
-export const affordable = (wanted: number, balance: number): Stake | null =>
-  STAKES.findLast((s) => s <= wanted && s <= balance) ?? null
-
 export function Lobby({ overlay }: { overlay?: ReactNode }) {
-  const navigate = useNavigate()
   const me = useQuery(queries.me).data
   const matches = useInfiniteQuery(queries.matches())
-  const saved = useSettings((s) => s.stake)
-  const game = useSettings((s) => s.game)
-  const remember = useSettings((s) => s.set)
-  const [chosen, setChosen] = useState<Stake | null>(null)
+  const linked = useSearch({ strict: false }).stake
   const [renewing, setRenewing] = useState(false)
   const balance = me?.balance ?? 0
-  const recent = matches.data?.pages[0]?.items.slice(0, 4)
-  const isNew = recent?.length === 0
-  const low = balance < MIN_STAKE
-  const stake = affordable(chosen ?? saved ?? (isNew ? MIN_STAKE : 250), balance)
-
+  const isNew = matches.data?.pages[0]?.items.length === 0
   return (
     <Shell section="lobby" overlay={overlay}>
-      <main className="main">
-        <ReturnBanner />
-        {me?.openRoom && !overlay && <RoomBanner {...me.openRoom} />}
-        {me && me.recovery !== 'saved' && (
-          <div className="al warn" role="status" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Icon name="alert" />
-            <span style={{ flex: '1 1 220px' }}>
-              <b>Создайте код восстановления.</b> Без него забытый пароль не сбросить.
-            </span>
-            <button type="button" className="b" onClick={() => setRenewing(true)}>
-              Создать код
-            </button>
-          </div>
-        )}
-        {low && (
-          <Alert kind="warn">
-            На балансе {money(balance)} монет, а минимальная ставка {MIN_STAKE}. Пополните баланс или сыграйте
-            с ботом без ставки.
-          </Alert>
-        )}
-        <section className="play">
-          <div className="col" style={{ gap: 24, position: 'relative', zIndex: 1 }}>
-            <GameSwitch />
-            <div className="col" style={{ gap: 8 }}>
-              <h1>{low ? 'Монет почти нет' : isNew ? 'Первая партия' : 'Сыграем?'}</h1>
-              <p style={{ color: '#DCE1FF' }}>Выберите ставку. Победитель забирает банк целиком.</p>
-            </div>
-            <StakePicker value={stake} balance={balance} onChange={setChosen} />
-            <div className="row sp wrap">
-              <span>Банк партии</span>
-              <span style={{ color: 'var(--saf)', fontSize: 22 }}>
-                <Coin size={26}>{money((stake ?? 0) * 2)}</Coin>
-              </span>
-            </div>
-            {stake ? (
-              <button
-                type="button"
-                className="b big full"
-                onClick={() => {
-                  remember({ stake })
-                  void navigate({ to: '/search', search: { game, stake } })
-                }}
-              >
-                Найти соперника
-              </button>
-            ) : (
-              <Link className="b big full" to="/wallet/topup">
-                Пополнить баланс
-              </Link>
+      <main className="lm">
+        <section className="lb">
+          <div>
+            <ReturnBanner />
+            {me?.openRoom && !overlay && <RoomBanner {...me.openRoom} />}
+            {me && me.recovery !== 'saved' && (
+              <div className="al warn" role="status" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Icon name="alert" />
+                <span style={{ flex: '1 1 220px' }}>
+                  <b>Создайте код восстановления.</b> Без него забытый пароль не сбросить.
+                </span>
+                <button type="button" className="b" onClick={() => setRenewing(true)}>
+                  Создать код
+                </button>
+              </div>
             )}
-          </div>
-          <div className={`pic ${game === 'nardy' ? 'nd' : ''}`} aria-hidden="true">
-            {game === 'nardy' ? <NardyArt /> : <Art chain={ART_SMALL} cols={9} w={200} h={200} />}
+            {balance < MIN_STAKE && (
+              <Alert kind="warn">
+                На балансе {coins(balance)}, а минимальная ставка {MIN_STAKE}. Пополните баланс или сыграйте с
+                ботом без ставки.
+              </Alert>
+            )}
+            <h1>Во что сыграем?</h1>
+            <Doors />
+            <Seek
+              key={`${linked}:${isNew}`}
+              balance={balance}
+              start={startStake(linked, balance, isNew ? MIN_STAKE : 250)}
+            />
           </div>
         </section>
-        <Ways />
-        {isNew ? (
-          <section className="empty panel" style={{ padding: '32px 24px' }}>
-            <NoMatchesArt tile={40} checker={64} />
-            <h3>Здесь появятся ваши партии</h3>
-            <p className="mute">
-              Не играли раньше? Прочитайте правила: <Link to="/rules">домино</Link>,{' '}
-              <Link to="/rules" search={{ game: 'nardy' }}>
-                нарды
-              </Link>
-            </p>
-          </section>
-        ) : (
-          <RecentMatches />
-        )}
+        <div className="main">
+          <Ways />
+          {isNew ? (
+            <section className="empty panel" style={{ padding: '32px 24px' }}>
+              <NoMatchesArt tile={40} checker={64} />
+              <h3>Здесь появятся ваши партии</h3>
+              <p className="mute">
+                Не играли раньше? Прочитайте правила: <Link to="/rules">домино</Link>,{' '}
+                <Link to="/rules" search={{ game: 'nardy' }}>
+                  нарды
+                </Link>
+              </p>
+            </section>
+          ) : (
+            <RecentMatches />
+          )}
+        </div>
       </main>
       {renewing && <CodeDialog onClose={() => setRenewing(false)} />}
     </Shell>
+  )
+}
+
+/** Ставка, банк и поиск. */
+function Seek({ balance, start }: { balance: number; start: StakeStart }) {
+  const navigate = useNavigate()
+  const choice = useStake(balance, start)
+  const { value, own, low } = choice
+  const search = (stake: Stake) => {
+    const { game, set } = useSettings.getState()
+    set(own ? { own, ownStake: stake } : { own, stake })
+    void navigate({ to: '/search', search: { game, stake }, state: { seek: true } })
+  }
+  return (
+    <div className="lk" data-stake>
+      <div className="col" style={{ gap: 10 }}>
+        <b>Ставка</b>
+        <StakePicker choice={choice} />
+      </div>
+      {own && <OwnStake choice={choice} hint=". С готовой ставкой соперник обычно находится быстрее." />}
+      <div className="bk">
+        <span className="sm">Банк партии</span>
+        <span style={{ color: 'var(--saf)', fontSize: 24 }}>
+          <Coin size={26}>{value ? money(value * 2) : low ? 0 : '—'}</Coin>
+        </span>
+      </div>
+      {low ? (
+        <Link className="b big full" to="/wallet/topup">
+          Пополнить баланс
+        </Link>
+      ) : (
+        <button
+          type="button"
+          className="b big full"
+          disabled={value === null}
+          onClick={() => value && search(value)}
+        >
+          Найти соперника
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -262,16 +250,27 @@ function RoomBanner({ code, game, stake }: NonNullable<Me['openRoom']>) {
 export function LobbyLoading() {
   return (
     <Shell section="lobby" loading>
-      <main className="main" aria-busy="true" aria-label="Загружаем">
-        <Skeleton height={380} radius={36} />
-        <div className="ways">
-          <Skeleton height={104} radius={22} />
-          <Skeleton height={104} radius={22} />
-          <Skeleton height={104} radius={22} />
-        </div>
-        <div className="col">
-          <Skeleton height={30} width={240} />
-          <ListSkeleton />
+      <main className="lm" aria-busy="true" aria-label="Загружаем">
+        <section className="lb">
+          <div>
+            <h1>Во что сыграем?</h1>
+            <div className="ld">
+              <div className="sk door" />
+              <div className="sk door" />
+            </div>
+            <Skeleton height={140} radius={28} />
+          </div>
+        </section>
+        <div className="main">
+          <div className="ways">
+            <Skeleton height={104} radius={22} />
+            <Skeleton height={104} radius={22} />
+            <Skeleton height={104} radius={22} />
+          </div>
+          <div className="col">
+            <Skeleton height={30} width={240} />
+            <ListSkeleton />
+          </div>
         </div>
       </main>
     </Shell>

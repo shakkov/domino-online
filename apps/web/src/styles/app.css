@@ -666,3 +666,91 @@ body:has(.game[data-felt="carpet"]) {
 .z .fac .same > .size {
   visibility: hidden;
 }
+/* Двери в лобби: настоящий radio лежит поверх, рамку рисует сама дверь */
+.z .ld .door input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.z .ld .door:has(input:focus-visible) {
+  outline: 5px solid var(--turq-l);
+  outline-offset: 4px;
+}
+.z .lb {
+  padding-right: max(32px, env(safe-area-inset-right));
+  padding-left: max(32px, env(safe-area-inset-left));
+}
+.z .near .yes:focus {
+  outline: none;
+}
+/* Кто-то ждёт рядом: кольцо меньше, списку нужно место */
+.z .sm-orb {
+  zoom: 0.6;
+}
+@media (max-height: 620px) {
+  .z .sm-orb {
+    zoom: 0.8;
+  }
+}
+@container z (max-width: 720px) {
+  .z .lb {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
+/* Телефон на боку: двери ниже, чтобы ставка была видна */
+@media (max-height: 500px) and (orientation: landscape) {
+  .z .lb {
+    padding-top: 14px;
+    padding-bottom: 20px;
+  }
+  .z .lb > div {
+    gap: 14px;
+  }
+  .z .lb h1 {
+    font-size: 28px;
+  }
+  .z .ld .door {
+    min-height: 116px;
+    padding: 14px 20px;
+  }
+  .z .ld .door .dp {
+    inset: 6px 72px 6px 38%;
+  }
+  .z .ld .dt .d {
+    font-size: 28px;
+  }
+  .z .ld .dt span:not(.d) {
+    display: none;
+  }
+  .z .sm-orb {
+    display: none;
+  }
+}
+/* Планшет: шесть ставок занимают всю строку, банк и кнопка под ними */
+@container z (min-width: 721px) and (max-width: 1000px) {
+  .z .lk {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .z .lk > .col {
+    grid-column: 1 / -1;
+  }
+}
+/* Самый узкий телефон: название игры и галочка помещаются в одну строку */
+@container z (max-width: 350px) {
+  .z .ld .door {
+    padding: 10px 12px;
+  }
+  .z .ld .dt .d {
+    font-size: 19px;
+  }
+  .z .ld .door i {
+    width: 28px;
+    height: 28px;
+  }
+}

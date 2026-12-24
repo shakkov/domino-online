@@ -19,6 +19,11 @@ export function plural(n: number, one: string, few: string, many: string) {
   return last === 1 ? one : last > 1 && last < 5 ? few : many
 }
 
+/** «1 монета», «2 монеты», «5 монет»: столько есть. */
+export const coins = (n: number) => `${money(n)} ${plural(n, 'монета', 'монеты', 'монет')}`
+/** «1 монеты», «2 монет»: столько не хватает. */
+export const coinsLack = (n: number) => `${money(n)} ${plural(n, 'монеты', 'монет', 'монет')}`
+
 const time = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' })
 const day = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' })
 const fullDay = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric' })

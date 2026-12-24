@@ -1,16 +1,12 @@
-import { APP_NAME, type Game } from '@domino/contracts'
+import { APP_NAME } from '@domino/contracts'
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
 import { GAME_NAME } from '../features/match/texts.ts'
+import { DOORS } from '../features/stake/Doors.tsx'
 import { useSettings } from '../lib/settings.ts'
-import { BothGames, DoorDomino, DoorNardy, StepFace } from '../ui/brand.tsx'
+import { BothGames, StepFace } from '../ui/brand.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { CoinIcon, Logo } from '../ui/ui.tsx'
 
-const DOORS: { game: Game; className: string; text: string; picture: () => ReactNode }[] = [
-  { game: 'domino', className: 'd1', text: 'Классическое, с базаром и рыбой', picture: DoorDomino },
-  { game: 'nardy', className: 'd2', text: 'Длинные, 15 шашек и расчёт', picture: DoorNardy },
-]
 const STEPS = [
   { title: 'Создайте аккаунт', text: 'Нужны только ник и пароль, почту не спрашиваем.' },
   {

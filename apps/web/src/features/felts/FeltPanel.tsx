@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { queries } from '../../lib/api.ts'
 import { textOf } from '../../lib/errors.ts'
-import { money } from '../../lib/format.ts'
+import { coinsLack, money } from '../../lib/format.ts'
 import { feltName } from '../../ui/felts.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { LoadError, Skeleton } from '../../ui/ui.tsx'
@@ -72,7 +72,7 @@ export function FeltPanel({ trying, onTry, onClose }: Props) {
         {item &&
           (balance < item.price ? (
             <p role="status" style={{ fontWeight: 600 }}>
-              Не хватает {money(item.price - balance)} монет
+              Не хватает {coinsLack(item.price - balance)}
             </p>
           ) : (
             <button type="button" className="b full" onClick={() => setBuying(true)}>

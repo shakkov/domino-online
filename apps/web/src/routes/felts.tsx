@@ -7,7 +7,7 @@ import { FeltCards } from '../features/felts/FeltCards.tsx'
 import { useFeltChoice } from '../features/felts/purchase.ts'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
-import { money } from '../lib/format.ts'
+import { coins, coinsLack, money } from '../lib/format.ts'
 import { useSettings } from '../lib/settings.ts'
 import { type ChainData, TableChain, Tile } from '../ui/domino.tsx'
 import { feltName, feltOf } from '../ui/felts.tsx'
@@ -74,8 +74,8 @@ function Shop({ shop }: { shop: Backgrounds }) {
   const notes = (lack: number, rest: number) => ({
     table: 'Этот фон вы видите в партиях. У соперника свой.',
     owned: 'Фон ваш, для домино и нард. Соперник его не увидит.',
-    short: `Не хватает ${money(lack)} монет. На счёте ${money(balance)}.`,
-    buy: `Останется ${money(rest)} монет. Фон ваш навсегда, для домино и нард.`,
+    short: `Не хватает ${coinsLack(lack)}. На счёте ${money(balance)}.`,
+    buy: `Останется ${coins(rest)}. Фон ваш навсегда, для домино и нард.`,
   })
   // Самые длинные варианты пояснений: по ним карточка держит высоту.
   const longest = Object.values(notes(Math.max(...shop.items.map((i) => i.price)), balance))

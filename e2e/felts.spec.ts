@@ -15,6 +15,17 @@ test('магазин: предпросмотр бесплатный, покуп�
   await expect(preview).toHaveAttribute('data-felt', 'sea')
   await expect(page.getByText('Не хватает 200 монет. На счёте 1 000.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Пополнить', exact: true })).toBeVisible()
+  // Карточка с кнопкой не прыгает, что бы ни выбрали: на столе, бесплатный, по карману, дорогой.
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const heights = new Set<number>()
+    for (const name of ['Сумерки', 'Кобальт', 'Орех', 'Море']) {
+      await card(page, name).click()
+      await expect(page.locator('.fac h2')).toHaveText(name)
+      heights.add((await page.locator('.fac').boundingBox())?.height ?? 0)
+    }
+    expect(heights.size).toBe(1)
+  }
   await card(page, 'Орех').click()
   await page.getByRole('button', { name: 'Купить за 600' }).click()
   const dialog = page.getByRole('dialog', { name: 'Подтвердить покупку' })
@@ -50,18 +61,24 @@ test('обрыв и новая цена: пишем только то, что п
   await page.getByRole('button', { name: 'Отмена' }).click()
   await page.unroute(PURCHASE)
 
-  // Запрос не дошёл, и сервер это подтверждает.
+  // Запрос не дошёл: про монеты молчим, потому что наверняка не знаем.
   await page.getByRole('button', { name: 'Купить за 300' }).click()
   await page.route(PURCHASE, (r) => r.abort())
   await page.getByRole('button', { name: 'Купить', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Проверяем покупку' })).toBeVisible()
-  await expect(page.getByText('Монеты не списаны. Попробуйте ещё раз.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Покупка пока не подтверждена' })).toBeVisible()
+  await expect(page.getByText('не списаны')).toBeHidden()
   await page.unroute(PURCHASE)
 
-  // Покупка прошла, потерялся только ответ.
+  // Сервер ответил ошибкой, а покупка завершилась через несколько секунд.
   await page.route(PURCHASE, async (r) => {
-    await r.fetch()
-    await r.abort()
+    const { headers, url, data } = {
+      headers: await r.request().allHeaders(),
+      url: r.request().url(),
+      data: r.request().postDataJSON(),
+    }
+    setTimeout(() => void page.request.post(url, { headers, data }), 4_000)
+    await r.fulfill({ status: 500, json: { code: 'INTERNAL', message: '' } })
   })
   await page.getByRole('button', { name: 'Повторить' }).click()
   await expect(page.getByRole('heading', { name: 'Проверяем покупку' })).toBeVisible()

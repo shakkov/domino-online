@@ -150,7 +150,9 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
   const left = <span className="num">{clock((rematch?.expiresAt ?? now) - now)}</span>
 
   const search = () =>
-    balance >= stake ? navigate({ to: '/search', search: { game, stake } }) : navigate({ to: '/lobby' })
+    balance >= stake
+      ? navigate({ to: '/search', search: { game, stake }, state: { seek: true } })
+      : navigate({ to: '/lobby' })
   const closed = (note: ReactNode) => (
     <>
       {note}

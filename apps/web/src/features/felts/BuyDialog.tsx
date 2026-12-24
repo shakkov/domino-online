@@ -9,10 +9,10 @@ import { Alert, Button, Dialog } from '../../ui/ui.tsx'
 import { buyFelt, rereadShop } from './purchase.ts'
 
 const CHECK_EVERY = 2_000
-/** Сколько ждать связи, прежде чем дать закрыть окно. */
-const CHECK_CLOSABLE = 10_000
+/** Сколько узнавать, прошла ли покупка, прежде чем признаться, что не знаем. */
+const CHECK_FOR = 10_000
 
-type Step = 'ask' | 'price' | 'check' | 'fail'
+type Step = 'ask' | 'price' | 'check' | 'unsure'
 type Props = { id: string; price: number; balance: number; onClose: () => void }
 
 /** Покупка фона: согласие, ожидание и всё, что может пойти не так. */
@@ -47,10 +47,11 @@ export function BuyDialog({ id, price: shown, balance, onClose }: Props) {
         setStep('price')
         rereadShop()
       } else if (failure.code === 'RATE_LIMITED') setLimited(true)
-      else if (failure.code === 'OFFLINE') setStep('check')
-      else if (failure.code === 'INTERNAL') setStep('fail')
+      // Ошибка сервера тоже могла случиться уже после списания.
+      else if (failure.code === 'OFFLINE' || failure.code === 'INTERNAL') setStep('check')
       else {
-        // Не хватило монет, фона больше нет или вход закончился: новые данные скажут это сами.
+        if (failure.code === 'INSUFFICIENT_FUNDS') toast('alert', `На фон ${name} не хватает монет.`)
+        // Фона больше нет или вход закончился: новые данные скажут это сами.
         rereadShop()
         onClose()
       }
@@ -72,17 +73,18 @@ export function BuyDialog({ id, price: shown, balance, onClose }: Props) {
       {limited && <Alert>{errorText('RATE_LIMITED')}</Alert>}
     </>
   )
-  if (step === 'check')
-    return <Check id={id} onBought={bought} onFail={() => setStep('fail')} onClose={onClose} />
-  if (step === 'fail') {
+  if (step === 'check') return <Check id={id} onBought={bought} onTimeout={() => setStep('unsure')} />
+  if (step === 'unsure') {
     return (
-      <Dialog key="fail" label="Покупка не прошла" onClose={busy ? undefined : onClose}>
+      <Dialog key="unsure" label="Покупка пока не подтверждена" onClose={busy ? undefined : onClose}>
         <div className="mid col">
           <span style={{ color: 'var(--err)' }}>
             <Icon name="alert" size={64} />
           </span>
-          <h2>Покупка не прошла</h2>
-          <p className="mute">Монеты не списаны. Попробуйте ещё раз.</p>
+          <h2>Покупка пока не подтверждена</h2>
+          <p className="mute">
+            Не удалось узнать, прошла ли она. Можно повторить: дважды за один фон монеты не спишутся.
+          </p>
         </div>
         <Button className="big full" busy={busy} busyLabel="Покупаем" onClick={buy}>
           Повторить
@@ -126,50 +128,40 @@ export function BuyDialog({ id, price: shown, balance, onClose }: Props) {
   )
 }
 
-/** Ответ на покупку потерялся. Списаны ли монеты, знает только сервер: спрашиваем, пока не ответит. */
-function Check(props: { id: string; onBought: () => void; onFail: () => void; onClose: () => void }) {
+/** Ответ на покупку потерялся. Списаны ли монеты, знает только сервер: спрашиваем, пока фон не появится. */
+function Check(props: { id: string; onBought: () => void; onTimeout: () => void }) {
   const latest = useRef(props)
   latest.current = props
-  const [closable, setClosable] = useState(false)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
     let stopped = false
     const ask = async () => {
       const shop = await api.backgrounds().catch(() => null)
       if (stopped) return
-      if (!shop) {
-        timer = setTimeout(ask, CHECK_EVERY)
-        return
+      if (shop?.items.some((i) => i.id === latest.current.id && i.owned)) {
+        queryClient.setQueryData(queries.backgrounds.queryKey, shop)
+        return latest.current.onBought()
       }
-      queryClient.setQueryData(queries.backgrounds.queryKey, shop)
-      rereadShop()
-      void queryClient.invalidateQueries({ queryKey: ['entries'] })
-      if (shop.items.some((i) => i.id === latest.current.id && i.owned)) latest.current.onBought()
-      else latest.current.onFail()
+      // «Не куплен» ещё не значит «не будет»: сервер мог не успеть закончить.
+      timer = setTimeout(ask, CHECK_EVERY)
     }
-    // Запрос мог дойти, а ответ нет: даём серверу закончить покупку, прежде чем спрашивать.
     timer = setTimeout(ask, 1_000)
-    const allow = setTimeout(() => setClosable(true), CHECK_CLOSABLE)
+    const giveUp = setTimeout(() => latest.current.onTimeout(), CHECK_FOR)
     return () => {
       stopped = true
       clearTimeout(timer)
-      clearTimeout(allow)
-      // Закрыли раньше ответа: узнаем правду, когда вернётся связь.
+      clearTimeout(giveUp)
       rereadShop()
+      void queryClient.invalidateQueries({ queryKey: ['entries'] })
     }
   }, [])
   return (
-    <Dialog key="check" label="Проверяем покупку" onClose={closable ? props.onClose : undefined}>
+    <Dialog key="check" label="Проверяем покупку">
       <div className="mid col" role="status">
         <span className="spin" style={{ width: 48, height: 48, color: 'var(--act)' }} />
         <h2>Проверяем покупку</h2>
         <p className="mute">Не удалось получить ответ. Узнаём, прошла ли покупка.</p>
       </div>
-      {closable && (
-        <button type="button" className="b out full" onClick={props.onClose}>
-          Закрыть
-        </button>
-      )}
     </Dialog>
   )
 }

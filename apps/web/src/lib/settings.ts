@@ -9,7 +9,11 @@ type Settings = {
   hints: boolean
   colorDots: boolean
   chat: boolean
+  /** Последняя выбранная ставка. */
   stake: number | null
+  /** Последняя своя сумма и была ли она последним выбором. */
+  ownStake: number | null
+  own: boolean
   set: (patch: Partial<Omit<Settings, 'set'>>) => void
 }
 
@@ -23,6 +27,8 @@ export const useSettings = create<Settings>()(
       colorDots: true,
       chat: true,
       stake: null,
+      ownStake: null,
+      own: false,
       set: (patch) => set(patch),
     }),
     { name: 'domino-settings' },
