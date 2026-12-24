@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { balanceOf, nardyStep, newPlayer, playWith } from './player.ts'
+import { matchCoins, nardyStep, newPlayer, playWith } from './player.ts'
 
 const pickNardy = (page: Page) => page.getByRole('radio', { name: 'Нарды' }).check()
 const spot = (page: Page, kind: string) => page.locator(`.nb svg:visible [data-kind="${kind}"]`)
@@ -29,13 +29,13 @@ test('двое играют в нарды до конца, банк сходит
   for (const { page } of [a, b]) await expect(page.locator('.nb')).toBeVisible()
 
   await playWith(nardyStep, 6000, [a.page, b.page])
-  const balances = []
+  const won = []
   for (const { page } of [a, b]) {
     await page.getByRole('dialog').getByRole('link', { name: 'В лобби' }).click()
     await expect(page.getByRole('heading', { name: 'Последние партии' })).toBeVisible()
-    balances.push(await balanceOf(page))
+    won.push(await matchCoins(page))
   }
-  expect(balances.toSorted()).toEqual([1100, 900].toSorted())
+  expect(won.toSorted((x, y) => x - y)).toEqual([-100, 100])
 
   await a.page.locator('.li a').first().click()
   await a.page.getByRole('link', { name: 'Проверить броски' }).click()

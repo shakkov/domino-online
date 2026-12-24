@@ -1,5 +1,4 @@
 import { MAX_STAKE, MIN_STAKE, STAKES } from '@domino/contracts'
-import { Link } from '@tanstack/react-router'
 import { useId, useLayoutEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { coins, money, NOT_WHOLE, shownSum, typedSum } from '../../lib/format.ts'
@@ -96,19 +95,15 @@ export function OwnStake({ choice, hint = '' }: { choice: StakeChoice; hint?: st
       <div className={`hint ${problem ? 'bad' : ''}`} id={`${id}-h`} role={problem ? 'alert' : undefined}>
         {problem && <Icon name="alert" size={18} />}
         <span>
-          {problem === 'whole' ? (
-            NOT_WHOLE
-          ) : problem === 'small' ? (
-            `Самая маленькая ставка ${MIN_STAKE} монет.`
-          ) : problem === 'big' ? (
-            `Самая большая ставка ${money(MAX_STAKE)} монет.`
-          ) : problem === 'poor' ? (
-            <>
-              На счёте {coins(balance)}. Введите меньше или <Link to="/wallet/topup">пополните баланс</Link>.
-            </>
-          ) : (
-            `От ${MIN_STAKE} до ${money(Math.min(MAX_STAKE, balance))}${hint}`
-          )}
+          {problem === 'whole'
+            ? NOT_WHOLE
+            : problem === 'small'
+              ? `Самая маленькая ставка ${MIN_STAKE} монет.`
+              : problem === 'big'
+                ? `Самая большая ставка ${money(MAX_STAKE)} монет.`
+                : problem === 'poor'
+                  ? `На счёте ${coins(balance)}. Введите сумму не больше этой.`
+                  : `От ${MIN_STAKE} до ${money(Math.min(MAX_STAKE, balance))}${hint}`}
         </span>
       </div>
     </div>

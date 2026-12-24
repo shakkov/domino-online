@@ -1,0 +1,548 @@
+{
+  "brackets": { "byLevel": [1, 10, 40, 100], "byGames": [0, 3, 5, 8], "xp": [1, 1.2, 1.4, 1.6] },
+  "daily": {
+    "coins": [20, 30, 50],
+    "xp": [20, 30, 50],
+    "allCoins": 20,
+    "allXp": 20,
+    "quests": [
+      { "id": "any", "slot": 1, "condition": "Сыграть партий", "metric": "a_any", "targets": [2, 3, 3, 4] },
+      {
+        "id": "d_any",
+        "slot": 1,
+        "condition": "Сыграть в домино",
+        "game": "domino",
+        "metric": "a_d",
+        "targets": [1, 2, 2, 3]
+      },
+      {
+        "id": "n_any",
+        "slot": 1,
+        "condition": "Сыграть в нарды",
+        "game": "nardy",
+        "metric": "a_n",
+        "targets": [1, 1, 2, 2]
+      },
+      {
+        "id": "d_doubles",
+        "slot": 1,
+        "condition": "Выложить дублей",
+        "game": "domino",
+        "metric": "a_dd",
+        "targets": [2, 3, 4, 6]
+      },
+      {
+        "id": "n_dice",
+        "slot": 1,
+        "condition": "Бросить дублей в нардах",
+        "game": "nardy",
+        "metric": "a_nd",
+        "targets": [5, 9, 12, 16]
+      },
+      {
+        "id": "n_off",
+        "slot": 1,
+        "condition": "Выбросить шашек",
+        "game": "nardy",
+        "metric": "a_off",
+        "targets": [8, 15, 20, 30]
+      },
+      { "id": "win", "slot": 2, "condition": "Выиграть партий", "metric": "a_w", "targets": [1, 2, 2, 3] },
+      {
+        "id": "d_win",
+        "slot": 2,
+        "condition": "Выиграть в домино",
+        "game": "domino",
+        "metric": "a_dw",
+        "targets": [1, 1, 2, 2]
+      },
+      {
+        "id": "n_win",
+        "slot": 2,
+        "condition": "Выиграть в нарды",
+        "game": "nardy",
+        "metric": "a_nw",
+        "targets": [1, 1, 1, 2]
+      },
+      {
+        "id": "d_pips",
+        "slot": 2,
+        "condition": "Оставить соперникам очков",
+        "game": "domino",
+        "metric": "a_pips",
+        "targets": [5, 12, 18, 30]
+      },
+      {
+        "id": "d_dry",
+        "slot": 2,
+        "condition": "Выиграть без добора",
+        "game": "domino",
+        "metric": "a_dry",
+        "targets": [1, 1, 1, 1]
+      },
+      {
+        "id": "n_four",
+        "slot": 2,
+        "condition": "Выбросить 4 шашки за ход",
+        "game": "nardy",
+        "metric": "a_four",
+        "targets": [1, 1, 1, 2]
+      },
+      {
+        "id": "both",
+        "slot": 2,
+        "condition": "Сыграть в обе игры",
+        "metric": "a_both",
+        "targets": [1, 1, 1, 1]
+      },
+      {
+        "id": "row",
+        "slot": 2,
+        "condition": "Сыграть партий подряд без сдачи",
+        "metric": "a_row",
+        "targets": [2, 4, 4, 6],
+        "like": "a_any"
+      },
+      {
+        "id": "h_any",
+        "slot": 3,
+        "condition": "Сыграть с людьми",
+        "metric": "h_any",
+        "targets": [1, 3, 4, 5]
+      },
+      { "id": "h_win", "slot": 3, "condition": "Выиграть у людей", "metric": "h_w", "targets": [1, 2, 2, 3] },
+      {
+        "id": "h_opp",
+        "slot": 3,
+        "condition": "Сыграть с разными соперниками",
+        "metric": "h_opp",
+        "targets": [1, 3, 3, 4]
+      },
+      {
+        "id": "h_streak",
+        "slot": 3,
+        "condition": "Выиграть подряд у людей",
+        "metric": "h_run",
+        "targets": [1, 2, 2, 2]
+      },
+      {
+        "id": "h_dwin",
+        "slot": 3,
+        "condition": "Выиграть в домино у человека",
+        "game": "domino",
+        "metric": "h_dw",
+        "targets": [1, 1, 1, 2]
+      },
+      {
+        "id": "h_nwin",
+        "slot": 3,
+        "condition": "Выиграть в нарды у человека",
+        "game": "nardy",
+        "metric": "h_nw",
+        "targets": [1, 1, 1, 2]
+      },
+      {
+        "id": "h_dany",
+        "slot": 3,
+        "condition": "Сыграть в домино с людьми",
+        "game": "domino",
+        "metric": "h_d",
+        "targets": [1, 2, 2, 3]
+      },
+      {
+        "id": "h_nany",
+        "slot": 3,
+        "condition": "Сыграть в нарды с людьми",
+        "game": "nardy",
+        "metric": "h_n",
+        "targets": [1, 1, 2, 2]
+      }
+    ]
+  },
+  "weekly": {
+    "coins": [40, 40, 40, 40, 40],
+    "xp": [60, 60, 60, 60, 60],
+    "allCoins": 100,
+    "allXp": 150,
+    "quests": [
+      { "id": "w_any", "condition": "Сыграть партий", "metric": "a_any", "targets": [5, 14, 18, 30] },
+      { "id": "w_win", "condition": "Выиграть партий", "metric": "a_w", "targets": [3, 7, 9, 15] },
+      { "id": "w_human", "condition": "Сыграть с людьми", "metric": "h_any", "targets": [4, 10, 14, 22] },
+      { "id": "w_hwin", "condition": "Выиграть у людей", "metric": "h_w", "targets": [2, 5, 7, 12] },
+      { "id": "w_days", "condition": "Играть в разные дни", "metric": "day", "targets": [3, 4, 5, 6] },
+      { "id": "w_daily", "condition": "Выполнить дневных заданий", "metric": "dq", "targets": [4, 7, 9, 14] },
+      {
+        "id": "w_opp",
+        "condition": "Сыграть с разными соперниками",
+        "metric": "h_opp",
+        "targets": [3, 7, 10, 14]
+      },
+      {
+        "id": "w_both",
+        "condition": "Дни, когда сыграны обе игры",
+        "metric": "bothd",
+        "targets": [1, 2, 3, 3]
+      },
+      {
+        "id": "w_dwin",
+        "condition": "Выиграть в домино",
+        "game": "domino",
+        "metric": "a_dw",
+        "targets": [1, 3, 4, 8]
+      },
+      {
+        "id": "w_nwin",
+        "condition": "Выиграть в нарды",
+        "game": "nardy",
+        "metric": "a_nw",
+        "targets": [1, 3, 4, 7]
+      },
+      {
+        "id": "w_doubles",
+        "condition": "Выложить дублей",
+        "game": "domino",
+        "metric": "a_dd",
+        "targets": [5, 15, 22, 45]
+      },
+      {
+        "id": "w_pips",
+        "condition": "Оставить соперникам очков",
+        "game": "domino",
+        "metric": "a_pips",
+        "targets": [15, 45, 65, 140]
+      },
+      {
+        "id": "w_dry",
+        "condition": "Выиграть без добора",
+        "game": "domino",
+        "metric": "a_dry",
+        "targets": [1, 2, 2, 4]
+      },
+      {
+        "id": "w_off",
+        "condition": "Выбросить шашек",
+        "game": "nardy",
+        "metric": "a_off",
+        "targets": [20, 65, 95, 200]
+      },
+      {
+        "id": "w_four",
+        "condition": "Выбросить 4 шашки за ход",
+        "game": "nardy",
+        "metric": "a_four",
+        "targets": [1, 2, 3, 6]
+      },
+      {
+        "id": "w_edge",
+        "condition": "Победить, когда у соперника одна кость",
+        "game": "domino",
+        "metric": "a_one",
+        "targets": [1, 1, 2, 4]
+      },
+      {
+        "id": "w_close",
+        "condition": "Победить, когда у соперника не больше 3 шашек",
+        "game": "nardy",
+        "metric": "a_cl",
+        "targets": [1, 1, 1, 2]
+      }
+    ]
+  },
+  "achievements": {
+    "coins": [20, 30, 50, 80, 120, 200, 300, 500],
+    "xp": [30, 50, 80, 120, 200, 350, 600, 1000],
+    "series": [
+      {
+        "id": "games",
+        "group": "Партии",
+        "condition": "Сыграть партий с людьми",
+        "metric": "hg",
+        "tiers": [1, 10, 50, 150, 400, 1000, 2500, 5000]
+      },
+      {
+        "id": "wins",
+        "group": "Партии",
+        "condition": "Выиграть у людей",
+        "metric": "hw",
+        "tiers": [1, 5, 25, 75, 200, 500, 1200, 2500]
+      },
+      {
+        "id": "days",
+        "group": "Партии",
+        "condition": "Играть в разные дни",
+        "metric": "day",
+        "tiers": [2, 7, 20, 50, 120, 250, 500, 1000]
+      },
+      {
+        "id": "opponents",
+        "group": "Партии",
+        "condition": "Сыграть с разными соперниками",
+        "metric": "opp",
+        "tiers": [1, 5, 15, 40, 100, 250, 600]
+      },
+      {
+        "id": "rivals_won",
+        "group": "Партии",
+        "condition": "Обыграть разных соперников",
+        "metric": "oppw",
+        "tiers": [1, 3, 10, 30, 80, 200, 500]
+      },
+      {
+        "id": "rooms",
+        "group": "Партии",
+        "condition": "Сыграть с друзьями в комнате",
+        "metric": "room",
+        "tiers": [1, 5, 20, 60, 150, 400]
+      },
+      {
+        "id": "rematch",
+        "group": "Партии",
+        "condition": "Выиграть реванш после поражения",
+        "metric": "rem",
+        "tiers": [1, 5, 15, 50, 150, 400]
+      },
+      {
+        "id": "bots",
+        "group": "Партии",
+        "condition": "Выиграть у бота",
+        "metric": "bw",
+        "tiers": [1, 5, 20, 60, 150, 400]
+      },
+      {
+        "id": "both",
+        "group": "Партии",
+        "condition": "Сыграть в обе игры за один день",
+        "metric": "both",
+        "tiers": [1, 5, 20, 60, 150, 365]
+      },
+      {
+        "id": "fair",
+        "group": "Партии",
+        "condition": "Доиграть партии до конца без сдачи",
+        "metric": "nat",
+        "tiers": [5, 25, 100, 300, 800, 2000, 5000]
+      },
+      {
+        "id": "d_games",
+        "group": "Домино",
+        "condition": "Сыграть партий в домино",
+        "metric": "dg",
+        "tiers": [1, 10, 40, 120, 300, 800, 2000, 4000]
+      },
+      {
+        "id": "d_wins",
+        "group": "Домино",
+        "condition": "Выиграть в домино",
+        "metric": "dw",
+        "tiers": [1, 5, 20, 60, 150, 400, 1000, 2000]
+      },
+      {
+        "id": "d_dry",
+        "group": "Домино",
+        "condition": "Выиграть без добора",
+        "metric": "dry",
+        "tiers": [1, 5, 15, 50, 150, 400, 900]
+      },
+      {
+        "id": "d_double",
+        "group": "Домино",
+        "condition": "Закончить партию дублем",
+        "metric": "ld",
+        "tiers": [1, 3, 10, 30, 80, 200, 500]
+      },
+      {
+        "id": "d_fish",
+        "group": "Домино",
+        "condition": "Выиграть рыбой",
+        "metric": "fish",
+        "tiers": [1, 3, 8, 20, 50, 120]
+      },
+      {
+        "id": "d_doubles",
+        "group": "Домино",
+        "condition": "Выложить дублей",
+        "metric": "dd",
+        "tiers": [5, 30, 100, 400, 1200, 3000, 8000]
+      },
+      {
+        "id": "d_pips",
+        "group": "Домино",
+        "condition": "Оставить соперникам очков на руках",
+        "metric": "pips",
+        "tiers": [20, 150, 600, 2000, 6000, 15000, 40000]
+      },
+      {
+        "id": "d_come",
+        "group": "Домино",
+        "condition": "Выиграть, добрав 5 костей и больше",
+        "metric": "c5",
+        "tiers": [1, 4, 12, 35, 90, 220, 500]
+      },
+      {
+        "id": "d_edge",
+        "group": "Домино",
+        "condition": "Выиграть, когда у соперника осталась одна кость",
+        "metric": "one",
+        "tiers": [1, 5, 15, 50, 130, 350, 800]
+      },
+      {
+        "id": "d_heavy",
+        "group": "Домино",
+        "condition": "Оставить сопернику 40 очков и больше",
+        "metric": "hv",
+        "tiers": [1, 3, 8, 20, 50, 120]
+      },
+      {
+        "id": "n_games",
+        "group": "Нарды",
+        "condition": "Сыграть партий в нарды",
+        "metric": "ng",
+        "tiers": [1, 10, 40, 120, 300, 800, 2000, 4000]
+      },
+      {
+        "id": "n_wins",
+        "group": "Нарды",
+        "condition": "Выиграть в нарды",
+        "metric": "nw",
+        "tiers": [1, 5, 20, 60, 150, 400, 1000, 2000]
+      },
+      {
+        "id": "n_mars",
+        "group": "Нарды",
+        "condition": "Выиграть с марсом",
+        "metric": "mars",
+        "tiers": [1, 3, 8, 20, 50, 120, 250]
+      },
+      {
+        "id": "n_off",
+        "group": "Нарды",
+        "condition": "Выбросить шашек",
+        "metric": "off",
+        "tiers": [15, 100, 400, 1500, 4000, 10000, 30000]
+      },
+      {
+        "id": "n_dice",
+        "group": "Нарды",
+        "condition": "Бросить дублей",
+        "metric": "nd",
+        "tiers": [5, 50, 200, 800, 2500, 6000, 15000]
+      },
+      {
+        "id": "n_wall",
+        "group": "Нарды",
+        "condition": "Построить шесть пунктов подряд",
+        "metric": "wall",
+        "tiers": [1, 5, 20, 80, 250, 700, 1800]
+      },
+      {
+        "id": "n_four",
+        "group": "Нарды",
+        "condition": "Выбросить 4 шашки за ход",
+        "metric": "four",
+        "tiers": [1, 4, 12, 40, 120, 300, 700]
+      },
+      {
+        "id": "n_close",
+        "group": "Нарды",
+        "condition": "Выиграть, когда у соперника осталось не больше 3 шашек",
+        "metric": "cl",
+        "tiers": [1, 3, 10, 30, 80, 200]
+      },
+      {
+        "id": "n_luckless",
+        "group": "Нарды",
+        "condition": "Выиграть, бросив меньше дублей, чем соперник",
+        "metric": "few",
+        "tiers": [1, 5, 15, 50, 130, 350, 800]
+      },
+      {
+        "id": "streak",
+        "group": "Серии",
+        "condition": "Победы подряд над людьми",
+        "metric": "st",
+        "tiers": [2, 3, 4, 5, 6, 7, 8, 10]
+      },
+      {
+        "id": "day_wins",
+        "group": "Серии",
+        "condition": "Победы над людьми за день",
+        "metric": "mxw",
+        "tiers": [1, 3, 5, 7, 9, 12, 15]
+      },
+      {
+        "id": "week_days",
+        "group": "Серии",
+        "condition": "Недели, где сыграно 5 дней",
+        "metric": "wk5",
+        "tiers": [1, 3, 8, 20, 40, 80, 150]
+      },
+      {
+        "id": "daily",
+        "group": "Мастерство",
+        "condition": "Выполнить дневных заданий",
+        "metric": "dq",
+        "tiers": [1, 10, 40, 120, 300, 800, 2000]
+      },
+      {
+        "id": "daily_all",
+        "group": "Мастерство",
+        "condition": "Закрыть все задания дня",
+        "metric": "da",
+        "tiers": [1, 5, 20, 60, 150, 365, 700]
+      },
+      {
+        "id": "weekly",
+        "group": "Мастерство",
+        "condition": "Выполнить недельных заданий",
+        "metric": "wq",
+        "tiers": [1, 10, 40, 100, 200, 400, 800]
+      },
+      {
+        "id": "weekly_all",
+        "group": "Мастерство",
+        "condition": "Закрыть все задания недели",
+        "metric": "wa",
+        "tiers": [1, 4, 10, 25, 52, 104]
+      },
+      {
+        "id": "bonus",
+        "group": "Мастерство",
+        "condition": "Забрать ежедневный бонус",
+        "metric": "bon",
+        "tiers": [1, 7, 30, 90, 180, 365, 730]
+      },
+      {
+        "id": "items",
+        "group": "Коллекция",
+        "condition": "Собрать предметов",
+        "metric": "it",
+        "tiers": [1, 5, 10, 20, 35, 50, 75]
+      },
+      {
+        "id": "sets",
+        "group": "Коллекция",
+        "condition": "Сыграть партий со своим скином",
+        "metric": "skin",
+        "tiers": [1, 20, 100, 400, 1200, 3000]
+      }
+    ],
+    "hidden": {
+      "coins": 100,
+      "xp": 100,
+      "ids": [
+        { "id": "zero", "condition": "Закончить партию костью 0-0" },
+        { "id": "deep", "condition": "Выиграть в домино, добрав 8 костей и больше" },
+        { "id": "heap", "condition": "Выиграть, когда у соперника 7 костей и больше" },
+        { "id": "seventy", "condition": "Оставить сопернику 70 очков и больше" },
+        { "id": "triple", "condition": "Бросить три дубля подряд" },
+        { "id": "last_checker", "condition": "Выиграть в нарды, когда у соперника осталась одна шашка" },
+        { "id": "double_mars", "condition": "Два марса подряд" },
+        { "id": "draw", "condition": "Сыграть вничью" },
+        { "id": "phoenix", "condition": "Выиграть после трёх поражений подряд" },
+        { "id": "ten_rivals", "condition": "Сыграть с 10 разными соперниками за день" },
+        { "id": "new_year", "condition": "Сыграть 1 января (UTC)" },
+        { "id": "return", "condition": "Вернуться после 30 дней без игры" }
+      ]
+    }
+  }
+}

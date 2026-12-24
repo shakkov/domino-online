@@ -3,12 +3,15 @@
 const F=[
 ['dusk','Сумерки',0,['#222D3F','#182131','#3A4A63','#C6D0E0','#33435B','#29374C','#0F1622','#93A4BF','#1E2939','#7C8DA8']],
 ['cobalt','Кобальт',0,['#1A2FB0','#14248C','#3D55DB','#CFD6FF','#2440CE','#1F38BE','#0E1747','#A9B6F5','#14248C','#8292F0']],
-['felt','Сукно',300,['#173A2F','#102A22','#2B5A4A','#C5DCD1','#245241','#1C4436','#0A1B16','#8FB5A2','#143529','#71A08B']],
-['asphalt','Асфальт',300,['#2B2D31','#1F2124','#484B52','#D0D3D9','#3E4147','#33363B','#121315','#A4A8B0','#25272B','#8D919A']],
-['walnut','Орех',600,['#37281F','#291D16','#5D4637','#E3D3C6','#503B2E','#432F24','#170F0B','#BBA08C','#33241B','#A28A78']],
-['plum','Слива',600,['#35223E','#281930','#593C67','#E0D1E7','#4A3057','#3E2849','#170E1C','#B69CC2','#2E1D37','#9C80A9']],
-['sea','Море',1200,['#0F3741','#0A2931','#215662','#C1DCE1','#1B4E5B','#15424D','#06191E','#87B3BC','#0F343E','#6B9DA7']],
-['carpet','Ковёр',1200,['#27253D','#1C1B2D','#48456A','#D8D4E6','#393656','#2F2C48','#100F1B','#B3A7B8','#211F35','#8B86A8']]];
+['felt','Сукно',4000,['#173A2F','#102A22','#2B5A4A','#C5DCD1','#245241','#1C4436','#0A1B16','#8FB5A2','#143529','#71A08B']],
+['asphalt','Асфальт',4000,['#2B2D31','#1F2124','#484B52','#D0D3D9','#3E4147','#33363B','#121315','#A4A8B0','#25272B','#8D919A']],
+['walnut','Орех',7000,['#37281F','#291D16','#5D4637','#E3D3C6','#503B2E','#432F24','#170F0B','#BBA08C','#33241B','#A28A78']],
+['plum','Слива',7000,['#35223E','#281930','#593C67','#E0D1E7','#4A3057','#3E2849','#170E1C','#B69CC2','#2E1D37','#9C80A9']],
+['sea','Море',20000,['#0F3741','#0A2931','#215662','#C1DCE1','#1B4E5B','#15424D','#06191E','#87B3BC','#0F343E','#6B9DA7']],
+['carpet','Ковёр',20000,['#27253D','#1C1B2D','#48456A','#D8D4E6','#393656','#2F2C48','#100F1B','#B3A7B8','#211F35','#8B86A8']]];
+// фоны этапа с каталогом: тот же контраст, что у «Сливы», другой тон. [id, имя, цена, тон, насыщенность, уровень или сезон]
+{const lin=x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4,rgb=(h,s,l)=>{const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return l-a*Math.max(-1,Math.min(k-3,9-k,1))};return[f(0),f(8),f(4)]},lum=c=>.2126*lin(c[0])+.7152*lin(c[1])+.0722*lin(c[2]),un=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255),hex=c=>'#'+c.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('').toUpperCase(),tone=(c,h,s)=>{const g=lum(un(c));let a=0,b=1;for(let i=0;i<30;i++){const m=(a+b)/2;lum(rgb(h,s,m))<g?a=m:b=m}return hex(rgb(h,s,a))},T=F[5][3];
+for(const[id,n,p,h,s,o]of[['dawn','Рассвет',0,345,.3,{lv:35}],['forest','Лес',0,130,.26,{lv:75}],['harbor','Гавань',0,205,.42,{lv:115}],['observatory','Обсерватория',0,228,.4,{lv:155}],['legend','Легенда',0,275,.42,{lv:195}],['jade','Нефрит',30000,160,.42,{}],['amber','Янтарь',50000,28,.5,{}],['living','Живая ночь',80000,245,.44,{live:1}],['royal','Царское золото',150000,40,.3,{live:1}],['fire','Жар-птица',250000,352,.55,{live:1}],['blizzard','Метель',30000,212,.24,{sh:1}]])F.push([id,n,p,T.map((c,i)=>tone(c,h,i==3||i==7?s*.7:s)),o])}
 let q=7;const rn=()=>(q=q*16807%2147483647)/2147483647;const w=(o,d,s=1.5)=>`<path d="${d}" fill="none" stroke="#fff" stroke-opacity="${o}" stroke-width="${s}"/>`,k=(o,d,s=2)=>w(o,d,s).replace('#fff','#000');
 // рисунок: [ширина, высота, содержимое]. Без рисунка у «Сумерек», у «Кобальта» доски
 const TX={
@@ -19,6 +22,20 @@ walnut:[320,96,k(.32,'M0 1H320',2.5)+k(.16,'M0 20C60 14 100 28 160 22S260 14 320
 plum:[56,56,w(.07,'M0 28L28 0L56 28L28 56Z')+`<g fill="#fff" fill-opacity=".13"><circle cx="28" cy="0" r="2"/><circle cx="28" cy="56" r="2"/><circle cx="0" cy="28" r="2"/><circle cx="56" cy="28" r="2"/></g>`],
 sea:[64,32,w(.09,'M0 32A32 32 0 0 1 64 32M12 32A20 20 0 0 1 52 32M24 32A8 8 0 0 1 40 32M-32 16A32 32 0 0 1 32 16M32 16A32 32 0 0 1 96 16M-20 16A20 20 0 0 1 20 16M44 16A20 20 0 0 1 84 16',1.5)],
 carpet:[80,80,w(.1,'M40 6L74 40L40 74L6 40Z',2)+w(.08,'M40 20L60 40L40 60L20 40Z',2)+`<g fill="#E8A08C" fill-opacity=".2"><path d="M40 31L49 40L40 49L31 40Z"/><path d="M0 -9L9 0L0 9L-9 0ZM80 -9L89 0L80 9L71 0ZM0 71L9 80L0 89L-9 80ZM80 71L89 80L80 89L71 80Z"/></g>`]};
+{const e=(id,o)=>Object.entries(o).forEach(([i,c])=>F.find(f=>f[0]==id)[3][i]=c);e('living',{5:'#4A3B94'});e('royal',{0:'#17151D',1:'#0F0E14',4:'#262230',5:'#8A6420'});e('fire',{5:'#7A3410'})}
+const st8=(x,y,r)=>'M'+[...Array(16)].map((_,i)=>{const a=(i*22.5-90)*Math.PI/180,R=i%2?r*.76:r;return (x+R*Math.cos(a)).toFixed(1)+' '+(y+R*Math.sin(a)).toFixed(1)}).join('L')+'Z';
+Object.assign(TX,{
+dawn:[120,60,w(.07,'M0 60A60 60 0 0 1 120 60M18 60A42 42 0 0 1 102 60M36 60A24 24 0 0 1 84 60',2)+w(.05,'M60 0V8M20 12L25 18M100 12L95 18',2)],
+forest:[72,64,w(.09,'M18 8L32 30H4ZM18 22L36 48H0Z')+w(.06,'M54 -4L68 18H40ZM54 10L72 36H36ZM54 60L68 82H40Z')],
+harbor:[80,80,w(.1,'M40 20V58M28 30H52M22 46C24 60 56 60 58 46',2.5)+'<circle cx="40" cy="15" r="5" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="2.500"/>'+w(.05,'M-10 0Q0 8 10 0T30 0T50 0T70 0T90 0M-10 80Q0 88 10 80T30 80T50 80T70 80T90 80',2)],
+observatory:[140,140,w(.08,'M70 10A60 60 0 1 1 69.900 10M70 34A36 36 0 1 1 69.900 34')+w(.05,'M0 70H140M70 0V140')+[...Array(22)].map(()=>`<circle cx="${(rn()*138).toFixed(0)}" cy="${(rn()*138).toFixed(0)}" r="${(.8+rn()).toFixed(1)}" fill="#FFE9A8" fill-opacity=".4"/>`).join('')],
+legend:[84,84,`<path d="${st8(42,42,24)}${st8(0,0,14)}${st8(84,0,14)}${st8(0,84,14)}${st8(84,84,14)}" fill="none" stroke="#FFD45E" stroke-opacity=".2" stroke-width="1.500"/><path d="${st8(42,42,9)}" fill="#FFD45E" fill-opacity=".16"/>`],
+jade:[96,64,w(.1,'M0 40C10 18 34 18 40 34C48 22 68 24 68 42C82 34 96 44 96 40M10 40C16 28 30 28 34 40M50 44C52 34 62 34 62 44',2)],
+amber:[110,110,`<g fill="#FFC861" fill-opacity=".09"><ellipse cx="28" cy="30" rx="20" ry="13" transform="rotate(30 28 30)"/><ellipse cx="82" cy="70" rx="24" ry="15" transform="rotate(-24 82 70)"/><circle cx="30" cy="86" r="8"/><circle cx="84" cy="18" r="6"/></g>`+w(.06,'M0 60C30 44 60 74 110 56',2)],
+living:[160,120,[...Array(20)].map((_,i)=>`<circle cx="${(4+rn()*152).toFixed(0)}" cy="${(4+rn()*112).toFixed(0)}" r="${(1+rn()*1.4).toFixed(1)}" fill="${i%3?'#fff':'#FFD45E'}" fill-opacity="${i%2?.5:.25}">${i%2?`<animate attributeName="fill-opacity" values=".55;.1;.55" dur="${3+i%5}s" repeatCount="indefinite"/>`:''}</circle>`).join('')],
+royal:[90,90,'<g fill="none" stroke="#FFD879" stroke-opacity=".3" stroke-width="1.500"><path d="M45 3L87 45L45 87L3 45Z"/><path d="M45 14L76 45L45 76L14 45Z" stroke-opacity=".16"/></g><path d="M45 30L49.500 40.500L60 45L49.500 49.500L45 60L40.500 49.500L30 45L40.500 40.500Z" fill="#FFD879" fill-opacity=".4"/><g fill="#FFD879" fill-opacity=".35"><circle r="4"/><circle cx="90" r="4"/><circle cy="90" r="4"/><circle cx="90" cy="90" r="4"/></g>'],
+fire:[100,120,[[25,58,-12],[75,118,12]].map(([x,y,q])=>`<g transform="translate(${x} ${y}) rotate(${q})"><path d="M0 0C-18 -20 -14 -40 2 -54C18 -38 18 -18 0 0Z" fill="#FF7A2F" fill-opacity=".18"/><path d="M0 0C-1 -18 0 -32 2 -48M0 -12L-9 -24M0 -12L10 -24M1 -24L-7 -36M1 -24L10 -36" fill="none" stroke="#FFC861" stroke-opacity=".3" stroke-width="1.500"/><circle cx="2" cy="-36" r="4" fill="#FFC861" fill-opacity=".4"/></g>`).join('')+[[60,20,4],[12,96,5],[88,56,3.5]].map(([x,y,d])=>`<circle cx="${x}" cy="${y}" r="1.800" fill="#FFC861"><animate attributeName="opacity" values=".8;.1;.8" dur="${d}s" repeatCount="indefinite"/></circle>`).join('')],
+blizzard:[70,70,w(.13,'M20 6V34M8 13L32 27M8 27L32 13M54 44V62M46 48.500L62 57.500M46 57.500L62 48.500',2)+'<g fill="#fff" fill-opacity=".14"><circle cx="52" cy="14" r="2"/><circle cx="18" cy="54" r="2.500"/><circle cx="36" cy="42" r="1.500"/></g>']});
 const defs=`<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>${Object.entries(TX).filter(([i])=>i!='cobalt').map(([i,[a,b,s]])=>`<pattern id="fx-${i}" width="${a}" height="${b}" patternUnits="userSpaceOnUse">${s}</pattern>`).join('')}</defs></svg>`;
 const uri=([a,b,s])=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${a}" height="${b}">${s}</svg>`).replace(/%20/g,' ').replace(/%3D/g,'=').replace(/%2F/g,'/').replace(/%22/g,"'").replace(/%3A/g,':')}")`;
 const N=['--table','--table-2','--table-3','--gs','--gf','--gr','--ge','--gl','--gd','--gi'];

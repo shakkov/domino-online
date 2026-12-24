@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { useSettings } from '../../../lib/settings.ts'
 import { type End, Pile, TableChain, Tile, tileName, tilePair, toChain } from '../../../ui/domino.tsx'
+import { tileSkins, useLooks } from '../looks.ts'
 import { send } from '../socket.ts'
 import {
   hurry,
@@ -137,6 +138,7 @@ export function DominoTable(props: TableProps<DominoView>) {
     e.preventDefault()
   }
 
+  const looks = useLooks(found.looks, you)
   const chain = view && toChain(view.chain, view.opening)
   const lastPlayed = view?.log.findLast((e) => e.type === 'played')
   const drew = view?.turn === you ? undefined : view?.lastEvents.find((e) => e.type === 'drew')
@@ -166,6 +168,7 @@ export function DominoTable(props: TableProps<DominoView>) {
             {chain ? (
               <TableChain
                 chain={chain}
+                skinOf={tileSkins(view.log, you, looks)}
                 area={area}
                 last={lastPlayed?.type === 'played' ? lastPlayed.tile : null}
                 ghosts={selected ? endsFor(selected) : []}
@@ -234,7 +237,7 @@ export function DominoTable(props: TableProps<DominoView>) {
                 onClick={() => pick(tile)}
               >
                 <span className="fly">
-                  <Tile a={a} b={b} />
+                  <Tile a={a} b={b} skin={looks.mine.tile} />
                 </span>
               </button>
             )

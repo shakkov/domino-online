@@ -202,14 +202,16 @@ it('согласие: своя очередь остаётся, повтор н�
 
 it('монеты ушли на фон после согласия: партии нет, у соперника поиск идёт и ставка цела', async () => {
   const [a, b] = [await w.player(), await w.player()]
+  await w.pool.query(`update wallets set balance = 7500 where user_id = $1`, [a.me.id])
   await a.emit('queue:join', { game: 'domino', stake: 63 })
   expect(await a.emit('queue:accept', { game: 'nardy', stake: 900 })).toEqual({ ok: true })
-  expect((await a.http('POST', '/api/backgrounds/walnut/purchase', { price: 600 })).status).toBe(200)
+  expect((await a.http('POST', '/api/shop/background/walnut/purchase', { price: 7000 })).status).toBe(200)
   await b.emit('queue:join', { game: 'nardy', stake: 900 })
   await a.wait('queue:status', (s) => s.state === 'left' && s.code === 'INSUFFICIENT_FUNDS', 3_000)
   expect(b.last('match:found')).toBeUndefined()
   expect(b.last('queue:status')).toMatchObject({ state: 'waiting', stake: 900 })
-  expect([await w.balance(a), await w.balance(b)]).toEqual([400, 1000])
+  // 500 осталось от покупки, 20 дали за первый предмет.
+  expect([await w.balance(a), await w.balance(b)]).toEqual([520, 1000])
   await b.emit('queue:leave', {})
 })
 

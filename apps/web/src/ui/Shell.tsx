@@ -2,11 +2,12 @@ import type { Me } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { LevelUp } from '../features/progress/LevelUp.tsx'
 import { queries } from '../lib/api.ts'
 import { money } from '../lib/format.ts'
 import { useTyping } from '../lib/hooks.ts'
 import { Icon } from './icons.tsx'
-import { Avatar, Coin, Count, Logo } from './ui.tsx'
+import { Coin, Count, FramedAvatar, Level, Logo } from './ui.tsx'
 
 const SECTIONS = [
   { to: '/lobby', icon: 'play', label: 'Играть', id: 'lobby' },
@@ -52,16 +53,14 @@ export function Shell({ section, children, overlay, loading }: Props) {
             <>
               <Link
                 className="bal"
-                to="/wallet/topup"
-                aria-label={me ? `Баланс ${money(me.balance)} монет, пополнить` : 'Пополнить'}
+                to="/wallet"
+                aria-label={me ? `Баланс ${money(me.balance)} монет, в кошелёк` : 'Кошелёк'}
               >
                 <Coin>{me ? <Count value={me.balance} /> : '—'}</Coin>
-                <i>
-                  <Icon name="plus" size={18} />
-                </i>
               </Link>
-              <Link className="pf" to="/profile" aria-label="Кабинет">
-                <Avatar id={me?.avatarId ?? 0} size={44} />
+              <Link className="pf" to="/profile" aria-label={me ? `Кабинет, уровень ${me.level}` : 'Кабинет'}>
+                <FramedAvatar id={me?.avatarId ?? 0} frame={me?.equipped.frame} />
+                {me && <Level n={me.level} size={24} />}
               </Link>
             </>
           )}
@@ -74,6 +73,7 @@ export function Shell({ section, children, overlay, loading }: Props) {
         )}
       </div>
       {overlay}
+      {me && <LevelUp />}
     </>
   )
 }

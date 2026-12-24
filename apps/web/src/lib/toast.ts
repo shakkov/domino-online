@@ -1,9 +1,42 @@
 import { create } from 'zustand'
+import type { IconName } from '../ui/icons.tsx'
 
-type Notice = { id: number; icon: 'coin' | 'check' | 'alert'; text: string }
-export const useNotice = create<{ notice: Notice | null }>()(() => ({ notice: null }))
+export type Notice = {
+  icon: IconName | 'coin'
+  text: string
+  /** Взятая ступень достижения: значок вместо иконки, а нажатие ведёт в достижения. */
+  award?: { tier: number; title: string }
+}
+type State = {
+  notice: (Notice & { id: number }) | null
+  /** Награды показываем по одной и не поверх партии или окна нового уровня. */
+  queue: Notice[]
+  holds: number
+}
+export const useNotice = create<State>()(() => ({ notice: null, queue: [], holds: 0 }))
 
 let id = 0
+const next = () =>
+  useNotice.setState(({ notice, queue: [first, ...queue], holds }) =>
+    notice || holds || !first ? {} : { notice: { ...first, id: ++id }, queue },
+  )
+/** Чуть позже: окно нового уровня открывается той же отрисовкой и успевает придержать уведомления. */
+const soon = () => setTimeout(next)
 export const toast = (icon: Notice['icon'], text: string) =>
   useNotice.setState({ notice: { id: ++id, icon, text } })
-export const clearToast = () => useNotice.setState({ notice: null })
+export function clearToast() {
+  useNotice.setState({ notice: null })
+  next()
+}
+export function toastLater(notices: Notice[]) {
+  useNotice.setState(({ queue }) => ({ queue: [...queue, ...notices] }))
+  soon()
+}
+/** Придерживает награды, пока им не место на экране. Возвращает отмену. */
+export function holdToasts() {
+  useNotice.setState(({ holds }) => ({ holds: holds + 1 }))
+  return () => {
+    useNotice.setState(({ holds }) => ({ holds: holds - 1 }))
+    soon()
+  }
+}

@@ -1,7 +1,7 @@
 import type { ErrorCode, MatchFound, PlayerView, Presence } from '@domino/contracts'
 import type { ReactNode } from 'react'
 import { clock, money } from '../../lib/format.ts'
-import { Avatar, BotAvatar } from '../../ui/ui.tsx'
+import { BotAvatar, FramedAvatar, Level } from '../../ui/ui.tsx'
 import { Chat } from './Chat.tsx'
 
 export const LOW_MS = 10_000
@@ -53,13 +53,15 @@ export function RivalBar({ table, note, children }: RivalProps) {
   const { found, view, now, over, presence } = table
   const { opponent, mode, you } = found
   const bot = mode === 'bot'
+  const { frame, level } = found.looks[you === 0 ? 1 : 0]
   const waiting = !over && presence?.returnBy && !presence.online ? presence.returnBy - now : null
   return (
     <section className="pl" aria-label="Соперник">
-      {bot ? <BotAvatar /> : <Avatar id={opponent.avatarId} size={48} />}
+      {bot ? <BotAvatar /> : <FramedAvatar id={opponent.avatarId} frame={frame} size={48} />}
       <div className="rv">
         <div className="nm" title={opponent.nickname}>
-          {opponent.nickname}
+          <span>{opponent.nickname}</span>
+          {level && <Level n={level} size={24} />}
         </div>
         <div className="sm num">
           {waiting !== null ? 'Нет связи' : (note ?? (bot ? 'Тренировка' : money(opponent.rating ?? 0)))}

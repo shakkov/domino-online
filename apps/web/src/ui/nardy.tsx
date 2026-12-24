@@ -1,6 +1,7 @@
 import { acrossPoint } from '@domino/engine'
-import type { ReactNode } from 'react'
+import { type ReactNode, useId } from 'react'
 import { PIPS } from './domino.tsx'
+import { checkerSkin, dieSkin, drawn } from './skins.ts'
 
 /**
  * Отрисовка из design/reference.js. Числа менять нельзя: по ним сверяется макет.
@@ -37,21 +38,45 @@ export function Die(props: {
   used?: boolean
   rival?: boolean
   rolling?: boolean
+  skin?: string | undefined
+  live?: boolean
 }) {
-  const { x, y, size: s, n, used, rival, rolling } = props
+  const { x, y, size: s, n, used, rival, rolling, skin, live } = props
+  const { rim, lux, ...pips } = dieSkin(skin)
+  const side = rival ? 'rival' : 'mine'
+  const id = `d${useId().replace(/\W/g, '')}`
+  const pip = drawn(pips[side], id, live)
   const rx = r1(s * 0.24)
   return (
     <g transform={`translate(${r1(x)} ${r1(y)})`} opacity={used ? 0.35 : undefined}>
       <g className={rolling ? 'roll' : undefined}>
         <rect y={r1(s * 0.08)} width={s} height={s} rx={rx} fill={INK} />
         <rect width={s} height={s} rx={rx} fill={rival ? RED : '#fff'} />
+        {rim && (
+          <rect
+            x={r1(s * 0.05)}
+            y={r1(s * 0.05)}
+            width={r1(s * 0.9)}
+            height={r1(s * 0.9)}
+            rx={r1(s * 0.2)}
+            fill="none"
+            stroke={rim}
+            strokeWidth={r1(s * 0.045)}
+          />
+        )}
+        {lux && (
+          <g
+            transform={`scale(${+(s / 60).toFixed(4)})`}
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: постоянная строка из skins.json
+            dangerouslySetInnerHTML={{ __html: drawn(lux[side], id, live) }}
+          />
+        )}
         {PIPS[n]?.map(([p, q]) => (
-          <circle
+          <g
             key={`${p}:${q}`}
-            cx={r1(s / 2 + p * s * 0.26)}
-            cy={r1(s / 2 + q * s * 0.26)}
-            r={r1(s * 0.095)}
-            fill={rival ? '#fff' : INK}
+            transform={`translate(${r1(s / 2 + p * s * 0.26)} ${r1(s / 2 + q * s * 0.26)}) scale(${+(s * 0.095).toFixed(2)})`}
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: постоянная строка из skins.json
+            dangerouslySetInnerHTML={{ __html: pip }}
           />
         ))}
       </g>
@@ -59,14 +84,27 @@ export function Die(props: {
   )
 }
 
-export function Checker(props: { x: number; y: number; r: number; rival: boolean; selected?: boolean }) {
-  const { x, y, r, rival, selected } = props
+type CheckerProps = {
+  x: number
+  y: number
+  r: number
+  rival: boolean
+  selected?: boolean
+  skin?: string | undefined
+  live?: boolean
+}
+export function Checker({ x, y, r, rival, selected, skin, live }: CheckerProps) {
+  const id = `c${useId().replace(/\W/g, '')}`
   const ring = { cx: r1(x), cy: r1(y), fill: 'none' }
   return (
     <g>
       <circle cx={r1(x)} cy={r1(y + r * 0.13)} r={r1(r)} fill={INK} />
       <circle cx={r1(x)} cy={r1(y)} r={r1(r)} fill={rival ? RED : '#fff'} />
-      <circle {...ring} r={r1(r * 0.66)} stroke={rival ? '#8F1B0A' : '#B4BBDD'} strokeWidth={r1(r * 0.13)} />
+      <g
+        transform={`translate(${r1(x)} ${r1(y)}) scale(${+(r / 100).toFixed(3)})`}
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: постоянная строка из skins.json
+        dangerouslySetInnerHTML={{ __html: drawn(checkerSkin(skin)[rival ? 'rival' : 'mine'], id, live) }}
+      />
       {selected && <circle {...ring} r={r1(r * 1.12)} stroke={YELLOW} strokeWidth={r1(r * 0.2)} />}
     </g>
   )
@@ -108,6 +146,8 @@ export function toBoard(svg: SVGSVGElement, clientX: number, clientY: number) {
 }
 
 export type Flight = { rival: boolean; from: number; to: number }
+/** Скины сторон доски: мои и соперника. */
+export type BoardSkins = Record<'mine' | 'rival', { checkers?: string; dice?: string }>
 export type BoardProps = {
   pos: number[]
   /** Снято: мои и соперника. */
@@ -123,6 +163,7 @@ export type BoardProps = {
   flight?: Flight | null
   /** Место выбранной шашки, пока её тащат. */
   drag?: { x: number; y: number } | null
+  skins?: BoardSkins | undefined
   label: string
   /** Подписи пунктов. Без них доска только картинка. */
   points?: (p: number) => { label: string; active: boolean }
@@ -134,7 +175,8 @@ const ORDER = [...TOP, ...BOTTOM]
 
 function BoardShape(props: BoardProps & { className: string; tall: boolean; decorative?: boolean }) {
   const { pos, off, dice, first, selected, targets = [], movable = [], last = [], flight, drag } = props
-  const { className, tall, label, points, decorative } = props
+  const { className, tall, label, points, decorative, skins } = props
+  const skinOf = (rival: boolean) => skins?.[rival ? 'rival' : 'mine']
   const g = geometry(tall)
   const { W, H, F, iy, ih, cw, hw, x2, r, x } = g
   const round = tall ? 18 : 28
@@ -201,21 +243,26 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
               r={r}
               rival={n < 0}
               selected={selected === p && i === count - 1}
+              skin={skinOf(n < 0)?.checkers}
             />
           )
         })}
         {shown > 5 && (
-          <text
-            x={r1(top.x)}
-            y={r1(top.y + (tall ? 4.5 : 8))}
-            textAnchor="middle"
-            fontSize={tall ? 13 : 22}
-            fontWeight="700"
-            fontFamily="Geologica,sans-serif"
-            fill={n < 0 ? '#fff' : INK}
-          >
-            {shown}
-          </text>
+          <>
+            {/* Чистый круг под числом: на рисунке дорогих шашек его не прочитать */}
+            <circle cx={r1(top.x)} cy={r1(top.y)} r={r1(r * 0.74)} fill={n < 0 ? RED : '#fff'} />
+            <text
+              x={r1(top.x)}
+              y={r1(top.y + (tall ? 4.5 : 8))}
+              textAnchor="middle"
+              fontSize={tall ? 13 : 22}
+              fontWeight="700"
+              fontFamily="Geologica,sans-serif"
+              fill={n < 0 ? '#fff' : INK}
+            >
+              {shown}
+            </text>
+          </>
         )}
         {count > 0 && last.includes(p) && ring('#8BE3DB')}
         {count > 0 && movable.includes(p) && selected !== p && ring(YELLOW)}
@@ -279,7 +326,13 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
       : { x: box.x + box.width / 2, y: rival ? box.y + r : box.y + box.height - r }
     return (
       <g data-fly="" data-dx={r1(start.x - end.x)} data-dy={r1(start.y - end.y)}>
-        <Checker x={end.x} y={end.y} r={to ? r : Math.min(r, box.width / 2)} rival={rival} />
+        <Checker
+          x={end.x}
+          y={end.y}
+          r={to ? r : Math.min(r, box.width / 2)}
+          rival={rival}
+          skin={skinOf(rival)?.checkers}
+        />
       </g>
     )
   }
@@ -290,8 +343,8 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
     if (first) {
       return (
         <g key={first.join()}>
-          <Die x={left - size / 2} y={y} size={size} n={first[1]} rival rolling />
-          <Die x={right - size / 2} y={y} size={size} n={first[0]} rolling />
+          <Die x={left - size / 2} y={y} size={size} n={first[1]} rival rolling skin={skinOf(true)?.dice} />
+          <Die x={right - size / 2} y={y} size={size} n={first[0]} rolling skin={skinOf(false)?.dice} />
         </g>
       )
     }
@@ -310,6 +363,7 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
         used={dice.used.includes(i)}
         rival={dice.rival}
         rolling={dice.rolling ?? false}
+        skin={skinOf(dice.rival)?.dice}
       />
     ))
   }
@@ -381,7 +435,7 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
       {flying()}
       {drag && (
         <g pointerEvents="none">
-          <Checker x={drag.x} y={drag.y} r={r * 1.1} rival={false} selected />
+          <Checker x={drag.x} y={drag.y} r={r * 1.1} rival={false} selected skin={skinOf(false)?.checkers} />
         </g>
       )}
     </svg>
@@ -428,11 +482,11 @@ export const NardyArt = () => (
   <BoardArt pos={MIDDLE} off={[0, 0]} dice={{ values: [6, 4], used: [], rival: false }} />
 )
 
-/** Два кубика рядом: экран «Соперник найден». */
-export const DicePair = ({ values: [a, b] }: { values: [number, number] }) => (
-  <svg width="100" height="52" viewBox="0 0 128 66" aria-hidden="true">
-    <Die x={0} y={0} size={58} n={a} />
-    <Die x={68} y={0} size={58} n={b} rival />
+/** Шашка и кубик игрока: экран «Соперник найден». */
+export const SetPicture = ({ rival, checkers, dice }: { rival: boolean; checkers: string; dice: string }) => (
+  <svg width="104" height="52" viewBox="0 0 132 66" aria-hidden="true">
+    <Checker x={30} y={30} r={28} rival={rival} skin={checkers} />
+    <Die x={70} y={2} size={56} n={rival ? 2 : 5} rival={rival} skin={dice} />
   </svg>
 )
 

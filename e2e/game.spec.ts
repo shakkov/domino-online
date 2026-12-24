@@ -1,14 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { balanceOf, newPlayer, playOut } from './player.ts'
+import { balanceOf, matchCoins, newPlayer, playOut } from './player.ts'
 
 test('двое находят друг друга, играют до конца, банк и рейтинг сходятся', async ({ browser }) => {
   const [a, b] = await Promise.all([newPlayer(browser), newPlayer(browser, { width: 390, height: 844 })])
   expect(await balanceOf(a.page)).toBe(1000)
-
-  await a.page.goto('/wallet/topup')
-  await a.page.getByRole('button', { name: 'Добавить 1 000 монет' }).click()
-  await expect(a.page.getByText('Теперь на счёте 2 000')).toBeVisible()
-  await a.page.getByRole('link', { name: 'Играть' }).last().click()
 
   for (const { page } of [a, b]) {
     await page.goto('/lobby')
@@ -27,9 +22,15 @@ test('двое находят друг друга, играют до конца,
   await b.page.keyboard.press('Escape')
 
   await playOut(a.page, b.page)
-  const [mine, theirs] = [await balanceAfter(a.page), await balanceAfter(b.page)]
-  expect(mine + theirs).toBe(3000)
-  expect([2000, 1900, 2100]).toContain(mine)
+  for (const { page } of [a, b]) {
+    // Место под опыт занято сразу, поэтому кнопки не прыгают. Потом в нём появляется начисление.
+    await expect(page.locator('.xp')).toContainText(/\+\d+ опыта/)
+    await page.getByRole('dialog').getByRole('link', { name: 'В лобби' }).click()
+    await expect(page.getByRole('heading', { name: 'Последние партии' })).toBeVisible()
+  }
+  const [mine, theirs] = [await matchCoins(a.page), await matchCoins(b.page)]
+  expect(mine + theirs).toBe(0)
+  expect([0, -100, 100]).toContain(mine)
 
   // Проверка раздачи считается в браузере и видит оба числа.
   await a.page
@@ -39,12 +40,6 @@ test('двое находят друг друга, играют до конца,
   await a.page.locator('.li a').first().click()
   await a.page.getByRole('link', { name: 'Проверить раздачу' }).click()
   await expect(a.page.getByRole('heading', { name: 'Раздача честная' })).toBeVisible()
-
-  async function balanceAfter(page: typeof a.page) {
-    await page.getByRole('dialog').getByRole('link', { name: 'В лобби' }).click()
-    await expect(page.getByRole('heading', { name: 'Последние партии' })).toBeVisible()
-    return balanceOf(page)
-  }
 })
 
 test('комната по ссылке, сдача и реванш', async ({ browser }) => {

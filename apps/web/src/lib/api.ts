@@ -1,18 +1,27 @@
 import type {
+  Achievements,
   ApiError,
-  BackgroundPurchase,
-  Backgrounds,
+  BonusResult,
+  Equipped,
   ErrorCode,
   Game,
+  Goal,
+  ItemKind,
+  ItemPurchase,
   MatchDetail,
   MatchSummary,
   Me,
   Outcome,
   Page,
+  Period,
+  Progress,
+  QuestSet,
+  ReliefResult,
   RoomInfo,
+  Shop,
   Stats,
-  TopupResult,
   WalletEntry,
+  WalletFilter,
 } from '@domino/contracts'
 import { infiniteQueryOptions, QueryClient, queryOptions } from '@tanstack/react-query'
 import { nav } from './nav.ts'
@@ -79,16 +88,22 @@ export const api = {
   deleteAccount: (password: string) => request('DELETE', '/api/me', { password }),
   checkNickname: (value: string) =>
     request<{ available: boolean }>('GET', `/api/nicknames/check?${new URLSearchParams({ value })}`),
-  topup: (amount: number, clientKey: string, simulate?: 'fail') =>
-    post<TopupResult>('/api/topups', { amount, clientKey, simulate }),
   createRoom: (room: { game: Game; stake: number }) => post<RoomInfo>('/api/rooms', room),
   room: (code: string) => request<RoomInfo>('GET', `/api/rooms/${encodeURIComponent(code)}`),
   joinRoom: (code: string) => post<{ matchId: string }>(`/api/rooms/${encodeURIComponent(code)}/join`),
   closeRoom: (code: string) => request('DELETE', `/api/rooms/${encodeURIComponent(code)}`),
-  backgrounds: () => request<Backgrounds>('GET', '/api/backgrounds'),
-  buyBackground: (id: string, price: number) =>
-    post<BackgroundPurchase>(`/api/backgrounds/${encodeURIComponent(id)}/purchase`, { price }, 15_000),
-  selectBackground: (id: string) => request<{ selected: string }>('PUT', '/api/me/background', { id }),
+  shop: () => request<Shop>('GET', '/api/shop'),
+  buyItem: (kind: ItemKind, id: string, price: number) =>
+    post<ItemPurchase>(`/api/shop/${kind}/${encodeURIComponent(id)}/purchase`, { price }, 15_000),
+  equip: (kind: ItemKind, id: string) =>
+    request<{ equipped: Equipped }>('PUT', '/api/me/equipped', { kind, id }),
+  setGoal: (goal: { kind: ItemKind; id: string } | null) =>
+    request<{ goal: Goal | null }>('PUT', '/api/me/goal', goal),
+  progress: () => request<Progress>('GET', '/api/progress'),
+  achievements: () => request<Achievements>('GET', '/api/achievements'),
+  replaceQuest: (period: Period, slot: number) => post<QuestSet>('/api/me/quests/replace', { period, slot }),
+  takeBonus: () => post<BonusResult>('/api/me/bonus'),
+  takeRelief: () => post<ReliefResult>('/api/me/relief'),
   playBot: (game: Game) => post<{ matchId: string }>('/api/matches/bot', { game }),
 }
 
@@ -118,7 +133,7 @@ export const queries = {
       queryFn: () => request<MatchDetail>('GET', `/api/matches/${encodeURIComponent(id)}`),
       staleTime: Number.POSITIVE_INFINITY,
     }),
-  entries: (kind?: 'match' | 'topup') =>
+  entries: (kind?: WalletFilter) =>
     infiniteQueryOptions({
       queryKey: ['entries', kind ?? 'all'],
       queryFn: ({ pageParam }) =>
@@ -126,7 +141,9 @@ export const queries = {
       initialPageParam: undefined as string | undefined,
       getNextPageParam: (last) => last.nextCursor ?? undefined,
     }),
-  backgrounds: queryOptions({ queryKey: ['backgrounds'], queryFn: api.backgrounds }),
+  shop: queryOptions({ queryKey: ['shop'], queryFn: api.shop }),
+  progress: queryOptions({ queryKey: ['progress'], queryFn: api.progress }),
+  achievements: queryOptions({ queryKey: ['achievements'], queryFn: api.achievements }),
   room: (code: string) =>
     queryOptions({ queryKey: ['room', code], queryFn: () => api.room(code), staleTime: 0, gcTime: 0 }),
 }
@@ -143,8 +160,8 @@ export const queryClient = new QueryClient({
 export const patchMe = (patch: Partial<Me>) =>
   queryClient.setQueryData(queries.me.queryKey, (me) => (me ? { ...me, ...patch } : me))
 
-/** После партии или пополнения списки и статистика устарели. */
+/** После партии списки, статистика и награды устарели. */
 export function refreshAccount() {
-  for (const key of ['me', 'stats', 'matches', 'entries'])
+  for (const key of ['me', 'stats', 'matches', 'entries', 'progress', 'achievements'])
     void queryClient.invalidateQueries({ queryKey: [key] })
 }

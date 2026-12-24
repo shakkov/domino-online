@@ -4,6 +4,7 @@ import type {
   MatchFound,
   PlayerView,
   Presence,
+  ProgressUpdate,
   QueueStatus,
   RematchState,
   ServerEvents,
@@ -23,6 +24,10 @@ type Live = {
   presence: Presence | null
   finished: MatchFinished | null
   finishedAt: number
+  /** Что дала последняя партия. */
+  progress: ProgressUpdate | null
+  /** Новые уровни, о которых игроку ещё не сказали. */
+  levelUp: { from: number; to: number; items: ProgressUpdate['items'] } | null
   cancelled: { matchId: string; refund: number } | null
   rematch: RematchState | null
   chat: ChatMessage[]
@@ -40,6 +45,8 @@ const empty: Live = {
   presence: null,
   finished: null,
   finishedAt: 0,
+  progress: null,
+  levelUp: null,
   cancelled: null,
   rematch: null,
   chat: [],

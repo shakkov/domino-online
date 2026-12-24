@@ -34,6 +34,8 @@ const schema = z
     PORT: z.coerce.number().int().default(3000),
     HOST: z.string().default('127.0.0.1'),
     ALLOW_SIMULATED_FAILURES: flag,
+    /** Тестовое пополнение без денег. Выключено: монеты дают бонус, задания и уровни. */
+    TOPUP_ENABLED: flag,
     /** Заголовок, в который хостинг сам кладёт адрес посетителя и не принимает его снаружи. На Render это cf-connecting-ip. */
     CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
     /** Адреса прокси через запятую, IP или CIDR. Только от них принимаем X-Forwarded-For и X-Forwarded-Proto. */

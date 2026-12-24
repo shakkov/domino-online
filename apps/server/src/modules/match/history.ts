@@ -16,6 +16,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../../db/index.ts'
 import { matchEvents, matches, matchPlayers, profiles } from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
+import { PLAIN_LOOK } from '../items/catalog.ts'
 import { BOT, toPlayer } from '../profile/profile.ts'
 
 const PAGE = 20
@@ -108,6 +109,7 @@ export class History {
       ...base,
       you: mine.seat,
       players: inSeatOrder<Player>(self, base.opponent),
+      looks: inSeatOrder(mine.look ?? PLAIN_LOOK, rival.look ?? PLAIN_LOOK),
       ratingBefore: mine.ratingBefore,
       ratingAfter: mine.ratingAfter,
     }

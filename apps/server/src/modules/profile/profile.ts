@@ -1,4 +1,12 @@
-import { GAMES, type Game, type Me, type Player, START_RATING, type Stats } from '@domino/contracts'
+import {
+  GAMES,
+  type Game,
+  MAX_LEVEL,
+  type Me,
+  type Player,
+  START_RATING,
+  type Stats,
+} from '@domino/contracts'
 import { and, count, eq, gt, isNull, ne, sql } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
@@ -6,6 +14,13 @@ import {
   account,
   matches,
   matchPlayers,
+  matchRewards,
+  playerAchievements,
+  playerCounters,
+  playerDays,
+  playerOpponents,
+  playerProgress,
+  playerQuests,
   playerStats,
   profiles,
   recoveryCodes,
@@ -13,8 +28,11 @@ import {
   session,
   user,
   userBackgrounds,
+  userEquipped,
+  userItems,
 } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
+import { equippedOf } from '../items/items.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 
 /** За этими именами игра говорит сама, игроку их не отдаём. Записаны в виде, который даёт skeleton. */
@@ -53,7 +71,9 @@ export const toPlayer = (p: Pick<Profile, 'nickname' | 'avatarId'> | null, ratin
 export class Profiles {
   private readonly db: Db
   private readonly wallet: Wallet
-  constructor(db: Db, wallet: Wallet) {
+  private readonly topupEnabled: boolean
+  constructor(db: Db, wallet: Wallet, topupEnabled: boolean) {
+    this.topupEnabled = topupEnabled
     this.db = db
     this.wallet = wallet
   }
@@ -81,23 +101,31 @@ export class Profiles {
 
   async me(account: { id: string }): Promise<Me> {
     const profile = await this.ensure(account.id)
-    const [balance, topupRemaining, [active], [room], stats, [recovery]] = await Promise.all([
-      this.wallet.balance(account.id),
-      this.wallet.topupRemaining(account.id),
-      this.db
-        .select({ id: matchPlayers.matchId })
-        .from(matchPlayers)
-        .where(and(eq(matchPlayers.userId, account.id), eq(matchPlayers.active, true))),
-      this.db
-        .select({ code: rooms.code, game: rooms.game, stake: rooms.stake })
-        .from(rooms)
-        .where(and(eq(rooms.hostId, account.id), eq(rooms.status, 'open'), gt(rooms.expiresAt, new Date()))),
-      this.db.select().from(playerStats).where(eq(playerStats.userId, account.id)),
-      this.db
-        .select({ confirmedAt: recoveryCodes.confirmedAt })
-        .from(recoveryCodes)
-        .where(eq(recoveryCodes.userId, account.id)),
-    ])
+    const [balance, topupRemaining, [active], [room], stats, [recovery], equipped, [progress]] =
+      await Promise.all([
+        this.wallet.balance(account.id),
+        this.wallet.topupRemaining(account.id),
+        this.db
+          .select({ id: matchPlayers.matchId })
+          .from(matchPlayers)
+          .where(and(eq(matchPlayers.userId, account.id), eq(matchPlayers.active, true))),
+        this.db
+          .select({ code: rooms.code, game: rooms.game, stake: rooms.stake })
+          .from(rooms)
+          .where(
+            and(eq(rooms.hostId, account.id), eq(rooms.status, 'open'), gt(rooms.expiresAt, new Date())),
+          ),
+        this.db.select().from(playerStats).where(eq(playerStats.userId, account.id)),
+        this.db
+          .select({ confirmedAt: recoveryCodes.confirmedAt })
+          .from(recoveryCodes)
+          .where(eq(recoveryCodes.userId, account.id)),
+        equippedOf(this.db, [account.id]),
+        this.db
+          .select({ level: playerProgress.level })
+          .from(playerProgress)
+          .where(eq(playerProgress.userId, account.id)),
+      ])
     const ratings = Object.fromEntries(
       GAMES.map((game) => {
         const { rating, games } = stats.find((s) => s.game === game) ?? { rating: START_RATING, games: 0 }
@@ -115,7 +143,9 @@ export class Profiles {
       activeMatchId: active?.id ?? null,
       recovery: !recovery ? 'none' : recovery.confirmedAt ? 'saved' : 'unconfirmed',
       openRoom: room ?? null,
-      background: profile.backgroundId,
+      equipped: equipped(account.id),
+      level: Math.min(progress?.level ?? 1, MAX_LEVEL),
+      topupEnabled: this.topupEnabled,
     }
   }
 
@@ -321,7 +351,22 @@ export class Profiles {
       await tx.delete(session).where(eq(session.userId, userId))
       await tx.delete(account).where(eq(account.userId, userId))
       await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId))
-      await tx.delete(userBackgrounds).where(eq(userBackgrounds.userId, userId))
+      for (const table of [
+        userBackgrounds,
+        userItems,
+        userEquipped,
+        matchRewards,
+        playerQuests,
+        playerCounters,
+        playerAchievements,
+        playerOpponents,
+        playerDays,
+        playerProgress,
+      ])
+        await tx.delete(table).where(eq(table.userId, userId))
+      await tx.delete(playerOpponents).where(eq(playerOpponents.opponentId, userId))
+      await tx.update(matchRewards).set({ opponentId: null }).where(eq(matchRewards.opponentId, userId))
+      await tx.update(matchPlayers).set({ look: null }).where(eq(matchPlayers.userId, userId))
       await tx
         .update(user)
         .set({

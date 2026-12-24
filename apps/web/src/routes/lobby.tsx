@@ -2,17 +2,19 @@ import { type Me, MIN_STAKE, type Stake } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
-import { ShopStrip, StripWait } from '../features/felts/ShopStrip.tsx'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
 import { CodeDialog } from '../features/profile/recovery.tsx'
+import { Relief } from '../features/progress/relief.tsx'
+import { Today, TodayWait } from '../features/progress/Today.tsx'
+import { ShopStrip, StripWait } from '../features/shop/ShopStrip.tsx'
 import { Doors } from '../features/stake/Doors.tsx'
 import { OwnStake, StakePicker } from '../features/stake/StakePicker.tsx'
 import { isReady, type StakeStart, useStake } from '../features/stake/stake.ts'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
-import { clock, coins, money } from '../lib/format.ts'
+import { clock, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
 import { seeking } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
@@ -20,7 +22,7 @@ import { NoMatchesArt } from '../ui/brand.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Alert, Avatar, BotAvatar, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
+import { Alert, Avatar, BotAvatar, Button, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
 
 /** С чего открыть выбор ставки: сумма из ссылки, прошлый выбор или обычная ставка. */
 function startStake(linked: number | undefined, balance: number, usual: number): StakeStart {
@@ -56,12 +58,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
                 </button>
               </div>
             )}
-            {balance < MIN_STAKE && (
-              <Alert kind="warn">
-                На балансе {coins(balance)}, а минимальная ставка {MIN_STAKE}. Пополните баланс или сыграйте с
-                ботом без ставки.
-              </Alert>
-            )}
+            {!unfinished && <Relief />}
             <h1>Во что сыграем?</h1>
             <Doors />
             <Seek
@@ -72,8 +69,9 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
           </div>
         </section>
         <div className="main">
-          {!unfinished && balance >= MIN_STAKE && <ShopStrip />}
+          <Today />
           <Ways />
+          {!unfinished && balance >= MIN_STAKE && <ShopStrip />}
           {isNew ? (
             <section className="empty panel" style={{ padding: '32px 24px' }}>
               <NoMatchesArt tile={40} checker={64} />
@@ -100,6 +98,7 @@ function Seek({ balance, start }: { balance: number; start: StakeStart }) {
   const navigate = useNavigate()
   const choice = useStake(balance, start)
   const { value, own, low } = choice
+  const bot = usePlayBot(useSettings((s) => s.game))
   const search = (stake: Stake) => {
     const { game, set } = useSettings.getState()
     set(own ? { own, ownStake: stake } : { own, stake })
@@ -119,9 +118,9 @@ function Seek({ balance, start }: { balance: number; start: StakeStart }) {
         </span>
       </div>
       {low ? (
-        <Link className="b big full" to="/wallet/topup">
-          Пополнить баланс
-        </Link>
+        <Button className="big full" busy={bot.isPending} busyLabel="Садимся" onClick={() => bot.mutate()}>
+          Сыграть с ботом
+        </Button>
       ) : (
         <button
           type="button"
@@ -272,12 +271,13 @@ export function LobbyLoading() {
           </div>
         </section>
         <div className="main">
-          <StripWait />
+          <TodayWait />
           <div className="ways">
             <Skeleton height={104} radius={22} />
             <Skeleton height={104} radius={22} />
             <Skeleton height={104} radius={22} />
           </div>
+          <StripWait />
           <div className="col">
             <Skeleton height={30} width={240} />
             <ListSkeleton />

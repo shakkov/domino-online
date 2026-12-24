@@ -11,6 +11,9 @@ import { type Pair, Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { BorneOff, DicePlate } from '../../ui/nardy.tsx'
 import { Alert, Button, CoinIcon, Dialog } from '../../ui/ui.tsx'
+import { Earned } from '../progress/Earned.tsx'
+import { EarnButton } from '../progress/relief.tsx'
+import { affordable } from '../stake/stake.ts'
 import { Remains } from './domino/Hands.tsx'
 import { send } from './socket.ts'
 import { useLive } from './store.ts'
@@ -21,9 +24,11 @@ type Props = {
   result: MatchFinished
   opponent: MatchFound['opponent']
   ends: null | { left: number; right: number }
+  /** Сколько прошло после конца партии. */
+  waited: number
 }
 
-export function ResultDialog({ result, opponent, ends }: Props) {
+export function ResultDialog({ result, opponent, ends, waited }: Props) {
   const me = useQuery(queries.me).data
   const { outcome, mode, you, delta, ratingBefore, ratingAfter } = result
   const rival = you === 0 ? 1 : 0
@@ -59,6 +64,7 @@ export function ResultDialog({ result, opponent, ends }: Props) {
           </span>
         </div>
       </div>
+      <Earned matchId={result.matchId} waited={waited} />
       <div>
         {result.game === 'nardy' ? (
           <>
@@ -150,15 +156,17 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
   const now = useNow(rematch !== null && rematch.status !== 'closed') + offset
   const left = <span className="num">{clock((rematch?.expiresAt ?? now) - now)}</span>
 
+  // Прежняя ставка, а если на неё уже не хватает, то самая большая из готовых.
+  const next = balance >= stake ? stake : affordable(balance, balance)
   const search = () =>
-    balance >= stake
-      ? navigate({ to: '/search', search: { game, stake }, state: { seek: seeking.start() } })
+    next
+      ? navigate({ to: '/search', search: { game, stake: next }, state: { seek: seeking.start() } })
       : navigate({ to: '/lobby' })
   const closed = (note: ReactNode) => (
     <>
       {note}
       <Button className="big full" onClick={search}>
-        Другой соперник, ставка {money(stake)}
+        {next ? `Другой соперник, ставка ${money(next)}` : 'Другая партия'}
       </Button>
       <ToLobby />
     </>
@@ -172,9 +180,13 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
           <Alert kind="warn">
             Для реванша нужно {money(stake)} монет, а на счёте {money(balance)}.
           </Alert>
-          <Link className="b big full" to="/wallet/topup">
-            Пополнить баланс
-          </Link>
+          {next ? (
+            <Button className="big full" onClick={search}>
+              Найти партию со ставкой {money(next)}
+            </Button>
+          ) : (
+            <EarnButton />
+          )}
           <ToLobby />
         </>
       )

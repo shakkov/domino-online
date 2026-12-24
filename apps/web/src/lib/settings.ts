@@ -9,6 +9,8 @@ type Settings = {
   hints: boolean
   colorDots: boolean
   chat: boolean
+  /** Показывать скины соперника. */
+  rivalSkins: boolean
   /** Последняя выбранная ставка. */
   stake: number | null
   /** Последняя своя сумма и была ли она последним выбором. */
@@ -26,6 +28,7 @@ export const useSettings = create<Settings>()(
       hints: true,
       colorDots: true,
       chat: true,
+      rivalSkins: true,
       stake: null,
       ownStake: null,
       own: false,

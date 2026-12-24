@@ -60,7 +60,7 @@ test('своя ставка: разряды, границы, ошибка пос
   await expect(field).toHaveValue('45')
   await expect(page.getByText('Самая маленькая ставка 50 монет.')).toBeVisible()
   await field.fill('3000')
-  await expect(page.getByText('На счёте 1 000 монет. Введите меньше')).toBeVisible()
+  await expect(page.getByText('На счёте 1 000 монет. Введите сумму не больше этой')).toBeVisible()
   await expect(seek(page)).toBeDisabled()
   await field.fill('100000')
   await expect(page.getByText('Самая большая ставка 10 000 монет.')).toBeVisible()
@@ -168,20 +168,4 @@ test('«Назад» после партии не ищет соперника с
   await expect(a.page).toHaveURL(/\/lobby/)
   await a.page.waitForTimeout(1_000)
   expect(joins.count).toBe(1)
-})
-
-test('пополнение: дробная сумма даёт ошибку, а не другое число', async ({ browser }) => {
-  const { page } = await newPlayer(browser)
-  await page.goto('/wallet/topup')
-  const field = page.getByLabel('Своя сумма')
-  for (const wrong of ['99.5', '100.5', '1e3']) {
-    await field.fill(wrong)
-    await expect(field).toHaveValue(wrong)
-    await expect(page.getByText('Введите целое число монет, без точек и букв.')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Добавить монеты' })).toBeDisabled()
-  }
-  await field.fill('1234')
-  await expect(field).toHaveValue(/^1\s234$/)
-  await page.getByRole('button', { name: /^Добавить 1\s234/ }).click()
-  await expect.poll(async () => (await (await page.request.get('/api/me')).json()).balance).toBe(2234)
 })

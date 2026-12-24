@@ -1,0 +1,2568 @@
+{
+ "version": 2,
+ "levels": {
+  "formula": "xp(n -> n+1) = 50 + 14*(n-1), n < 200",
+  "star": {
+   "xp": 3000,
+   "coins": 50,
+   "every20thCoins": 500
+  },
+  "list": [
+   {
+    "level": 2,
+    "xpTotal": 50,
+    "coins": 50
+   },
+   {
+    "level": 3,
+    "xpTotal": 114,
+    "coins": 50,
+    "item": "frame/bronze"
+   },
+   {
+    "level": 4,
+    "xpTotal": 192,
+    "coins": 50
+   },
+   {
+    "level": 5,
+    "xpTotal": 284,
+    "coins": 50,
+    "item": "tile/sky"
+   },
+   {
+    "level": 6,
+    "xpTotal": 390,
+    "coins": 50
+   },
+   {
+    "level": 7,
+    "xpTotal": 510,
+    "coins": 50
+   },
+   {
+    "level": 8,
+    "xpTotal": 644,
+    "coins": 50
+   },
+   {
+    "level": 9,
+    "xpTotal": 792,
+    "coins": 50
+   },
+   {
+    "level": 10,
+    "xpTotal": 954,
+    "coins": 50,
+    "item": "title/yard"
+   },
+   {
+    "level": 11,
+    "xpTotal": 1130,
+    "coins": 50
+   },
+   {
+    "level": 12,
+    "xpTotal": 1320,
+    "coins": 50
+   },
+   {
+    "level": 13,
+    "xpTotal": 1524,
+    "coins": 50
+   },
+   {
+    "level": 14,
+    "xpTotal": 1742,
+    "coins": 50
+   },
+   {
+    "level": 15,
+    "xpTotal": 1974,
+    "coins": 50,
+    "item": "checkers/compass"
+   },
+   {
+    "level": 16,
+    "xpTotal": 2220,
+    "coins": 50
+   },
+   {
+    "level": 17,
+    "xpTotal": 2480,
+    "coins": 50
+   },
+   {
+    "level": 18,
+    "xpTotal": 2754,
+    "coins": 50
+   },
+   {
+    "level": 19,
+    "xpTotal": 3042,
+    "coins": 50
+   },
+   {
+    "level": 20,
+    "xpTotal": 3344,
+    "coins": 500,
+    "item": "frame/silver"
+   },
+   {
+    "level": 21,
+    "xpTotal": 3660,
+    "coins": 50
+   },
+   {
+    "level": 22,
+    "xpTotal": 3990,
+    "coins": 50
+   },
+   {
+    "level": 23,
+    "xpTotal": 4334,
+    "coins": 50
+   },
+   {
+    "level": 24,
+    "xpTotal": 4692,
+    "coins": 50
+   },
+   {
+    "level": 25,
+    "xpTotal": 5064,
+    "coins": 50,
+    "item": "dice/heart"
+   },
+   {
+    "level": 26,
+    "xpTotal": 5450,
+    "coins": 50
+   },
+   {
+    "level": 27,
+    "xpTotal": 5850,
+    "coins": 50
+   },
+   {
+    "level": 28,
+    "xpTotal": 6264,
+    "coins": 50
+   },
+   {
+    "level": 29,
+    "xpTotal": 6692,
+    "coins": 50
+   },
+   {
+    "level": 30,
+    "xpTotal": 7134,
+    "coins": 50,
+    "item": "title/expert"
+   },
+   {
+    "level": 31,
+    "xpTotal": 7590,
+    "coins": 50
+   },
+   {
+    "level": 32,
+    "xpTotal": 8060,
+    "coins": 50
+   },
+   {
+    "level": 33,
+    "xpTotal": 8544,
+    "coins": 50
+   },
+   {
+    "level": 34,
+    "xpTotal": 9042,
+    "coins": 50
+   },
+   {
+    "level": 35,
+    "xpTotal": 9554,
+    "coins": 50,
+    "item": "background/dawn"
+   },
+   {
+    "level": 36,
+    "xpTotal": 10080,
+    "coins": 50
+   },
+   {
+    "level": 37,
+    "xpTotal": 10620,
+    "coins": 50
+   },
+   {
+    "level": 38,
+    "xpTotal": 11174,
+    "coins": 50
+   },
+   {
+    "level": 39,
+    "xpTotal": 11742,
+    "coins": 50
+   },
+   {
+    "level": 40,
+    "xpTotal": 12324,
+    "coins": 500,
+    "item": "frame/gold"
+   },
+   {
+    "level": 41,
+    "xpTotal": 12920,
+    "coins": 50
+   },
+   {
+    "level": 42,
+    "xpTotal": 13530,
+    "coins": 50
+   },
+   {
+    "level": 43,
+    "xpTotal": 14154,
+    "coins": 50
+   },
+   {
+    "level": 44,
+    "xpTotal": 14792,
+    "coins": 50
+   },
+   {
+    "level": 45,
+    "xpTotal": 15444,
+    "coins": 50,
+    "item": "tile/wave"
+   },
+   {
+    "level": 46,
+    "xpTotal": 16110,
+    "coins": 50
+   },
+   {
+    "level": 47,
+    "xpTotal": 16790,
+    "coins": 50
+   },
+   {
+    "level": 48,
+    "xpTotal": 17484,
+    "coins": 50
+   },
+   {
+    "level": 49,
+    "xpTotal": 18192,
+    "coins": 50
+   },
+   {
+    "level": 50,
+    "xpTotal": 18914,
+    "coins": 50,
+    "item": "title/master"
+   },
+   {
+    "level": 51,
+    "xpTotal": 19650,
+    "coins": 50
+   },
+   {
+    "level": 52,
+    "xpTotal": 20400,
+    "coins": 50
+   },
+   {
+    "level": 53,
+    "xpTotal": 21164,
+    "coins": 50
+   },
+   {
+    "level": 54,
+    "xpTotal": 21942,
+    "coins": 50
+   },
+   {
+    "level": 55,
+    "xpTotal": 22734,
+    "coins": 50,
+    "item": "checkers/leaf"
+   },
+   {
+    "level": 56,
+    "xpTotal": 23540,
+    "coins": 50
+   },
+   {
+    "level": 57,
+    "xpTotal": 24360,
+    "coins": 50
+   },
+   {
+    "level": 58,
+    "xpTotal": 25194,
+    "coins": 50
+   },
+   {
+    "level": 59,
+    "xpTotal": 26042,
+    "coins": 50
+   },
+   {
+    "level": 60,
+    "xpTotal": 26904,
+    "coins": 500,
+    "item": "frame/ruby"
+   },
+   {
+    "level": 61,
+    "xpTotal": 27780,
+    "coins": 50
+   },
+   {
+    "level": 62,
+    "xpTotal": 28670,
+    "coins": 50
+   },
+   {
+    "level": 63,
+    "xpTotal": 29574,
+    "coins": 50
+   },
+   {
+    "level": 64,
+    "xpTotal": 30492,
+    "coins": 50
+   },
+   {
+    "level": 65,
+    "xpTotal": 31424,
+    "coins": 50,
+    "item": "dice/comet"
+   },
+   {
+    "level": 66,
+    "xpTotal": 32370,
+    "coins": 50
+   },
+   {
+    "level": 67,
+    "xpTotal": 33330,
+    "coins": 50
+   },
+   {
+    "level": 68,
+    "xpTotal": 34304,
+    "coins": 50
+   },
+   {
+    "level": 69,
+    "xpTotal": 35292,
+    "coins": 50
+   },
+   {
+    "level": 70,
+    "xpTotal": 36294,
+    "coins": 50,
+    "item": "title/veteran"
+   },
+   {
+    "level": 71,
+    "xpTotal": 37310,
+    "coins": 50
+   },
+   {
+    "level": 72,
+    "xpTotal": 38340,
+    "coins": 50
+   },
+   {
+    "level": 73,
+    "xpTotal": 39384,
+    "coins": 50
+   },
+   {
+    "level": 74,
+    "xpTotal": 40442,
+    "coins": 50
+   },
+   {
+    "level": 75,
+    "xpTotal": 41514,
+    "coins": 50,
+    "item": "background/forest"
+   },
+   {
+    "level": 76,
+    "xpTotal": 42600,
+    "coins": 50
+   },
+   {
+    "level": 77,
+    "xpTotal": 43700,
+    "coins": 50
+   },
+   {
+    "level": 78,
+    "xpTotal": 44814,
+    "coins": 50
+   },
+   {
+    "level": 79,
+    "xpTotal": 45942,
+    "coins": 50
+   },
+   {
+    "level": 80,
+    "xpTotal": 47084,
+    "coins": 500,
+    "item": "frame/emerald"
+   },
+   {
+    "level": 81,
+    "xpTotal": 48240,
+    "coins": 50
+   },
+   {
+    "level": 82,
+    "xpTotal": 49410,
+    "coins": 50
+   },
+   {
+    "level": 83,
+    "xpTotal": 50594,
+    "coins": 50
+   },
+   {
+    "level": 84,
+    "xpTotal": 51792,
+    "coins": 50
+   },
+   {
+    "level": 85,
+    "xpTotal": 53004,
+    "coins": 50,
+    "item": "tile/mosaic"
+   },
+   {
+    "level": 86,
+    "xpTotal": 54230,
+    "coins": 50
+   },
+   {
+    "level": 87,
+    "xpTotal": 55470,
+    "coins": 50
+   },
+   {
+    "level": 88,
+    "xpTotal": 56724,
+    "coins": 50
+   },
+   {
+    "level": 89,
+    "xpTotal": 57992,
+    "coins": 50
+   },
+   {
+    "level": 90,
+    "xpTotal": 59274,
+    "coins": 50,
+    "item": "title/strategist"
+   },
+   {
+    "level": 91,
+    "xpTotal": 60570,
+    "coins": 50
+   },
+   {
+    "level": 92,
+    "xpTotal": 61880,
+    "coins": 50
+   },
+   {
+    "level": 93,
+    "xpTotal": 63204,
+    "coins": 50
+   },
+   {
+    "level": 94,
+    "xpTotal": 64542,
+    "coins": 50
+   },
+   {
+    "level": 95,
+    "xpTotal": 65894,
+    "coins": 50,
+    "item": "checkers/anchor"
+   },
+   {
+    "level": 96,
+    "xpTotal": 67260,
+    "coins": 50
+   },
+   {
+    "level": 97,
+    "xpTotal": 68640,
+    "coins": 50
+   },
+   {
+    "level": 98,
+    "xpTotal": 70034,
+    "coins": 50
+   },
+   {
+    "level": 99,
+    "xpTotal": 71442,
+    "coins": 50
+   },
+   {
+    "level": 100,
+    "xpTotal": 72864,
+    "coins": 500,
+    "item": "frame/sapphire"
+   },
+   {
+    "level": 101,
+    "xpTotal": 74300,
+    "coins": 50
+   },
+   {
+    "level": 102,
+    "xpTotal": 75750,
+    "coins": 50
+   },
+   {
+    "level": 103,
+    "xpTotal": 77214,
+    "coins": 50
+   },
+   {
+    "level": 104,
+    "xpTotal": 78692,
+    "coins": 50
+   },
+   {
+    "level": 105,
+    "xpTotal": 80184,
+    "coins": 50,
+    "item": "dice/lotus"
+   },
+   {
+    "level": 106,
+    "xpTotal": 81690,
+    "coins": 50
+   },
+   {
+    "level": 107,
+    "xpTotal": 83210,
+    "coins": 50
+   },
+   {
+    "level": 108,
+    "xpTotal": 84744,
+    "coins": 50
+   },
+   {
+    "level": 109,
+    "xpTotal": 86292,
+    "coins": 50
+   },
+   {
+    "level": 110,
+    "xpTotal": 87854,
+    "coins": 50,
+    "item": "title/maestro"
+   },
+   {
+    "level": 111,
+    "xpTotal": 89430,
+    "coins": 50
+   },
+   {
+    "level": 112,
+    "xpTotal": 91020,
+    "coins": 50
+   },
+   {
+    "level": 113,
+    "xpTotal": 92624,
+    "coins": 50
+   },
+   {
+    "level": 114,
+    "xpTotal": 94242,
+    "coins": 50
+   },
+   {
+    "level": 115,
+    "xpTotal": 95874,
+    "coins": 50,
+    "item": "background/harbor"
+   },
+   {
+    "level": 116,
+    "xpTotal": 97520,
+    "coins": 50
+   },
+   {
+    "level": 117,
+    "xpTotal": 99180,
+    "coins": 50
+   },
+   {
+    "level": 118,
+    "xpTotal": 100854,
+    "coins": 50
+   },
+   {
+    "level": 119,
+    "xpTotal": 102542,
+    "coins": 50
+   },
+   {
+    "level": 120,
+    "xpTotal": 104244,
+    "coins": 500,
+    "item": "frame/amethyst"
+   },
+   {
+    "level": 121,
+    "xpTotal": 105960,
+    "coins": 50
+   },
+   {
+    "level": 122,
+    "xpTotal": 107690,
+    "coins": 50
+   },
+   {
+    "level": 123,
+    "xpTotal": 109434,
+    "coins": 50
+   },
+   {
+    "level": 124,
+    "xpTotal": 111192,
+    "coins": 50
+   },
+   {
+    "level": 125,
+    "xpTotal": 112964,
+    "coins": 50,
+    "item": "tile/lace"
+   },
+   {
+    "level": 126,
+    "xpTotal": 114750,
+    "coins": 50
+   },
+   {
+    "level": 127,
+    "xpTotal": 116550,
+    "coins": 50
+   },
+   {
+    "level": 128,
+    "xpTotal": 118364,
+    "coins": 50
+   },
+   {
+    "level": 129,
+    "xpTotal": 120192,
+    "coins": 50
+   },
+   {
+    "level": 130,
+    "xpTotal": 122034,
+    "coins": 50,
+    "item": "title/grandmaster"
+   },
+   {
+    "level": 131,
+    "xpTotal": 123890,
+    "coins": 50
+   },
+   {
+    "level": 132,
+    "xpTotal": 125760,
+    "coins": 50
+   },
+   {
+    "level": 133,
+    "xpTotal": 127644,
+    "coins": 50
+   },
+   {
+    "level": 134,
+    "xpTotal": 129542,
+    "coins": 50
+   },
+   {
+    "level": 135,
+    "xpTotal": 131454,
+    "coins": 50,
+    "item": "checkers/crystal"
+   },
+   {
+    "level": 136,
+    "xpTotal": 133380,
+    "coins": 50
+   },
+   {
+    "level": 137,
+    "xpTotal": 135320,
+    "coins": 50
+   },
+   {
+    "level": 138,
+    "xpTotal": 137274,
+    "coins": 50
+   },
+   {
+    "level": 139,
+    "xpTotal": 139242,
+    "coins": 50
+   },
+   {
+    "level": 140,
+    "xpTotal": 141224,
+    "coins": 500,
+    "item": "frame/diamond"
+   },
+   {
+    "level": 141,
+    "xpTotal": 143220,
+    "coins": 50
+   },
+   {
+    "level": 142,
+    "xpTotal": 145230,
+    "coins": 50
+   },
+   {
+    "level": 143,
+    "xpTotal": 147254,
+    "coins": 50
+   },
+   {
+    "level": 144,
+    "xpTotal": 149292,
+    "coins": 50
+   },
+   {
+    "level": 145,
+    "xpTotal": 151344,
+    "coins": 50,
+    "item": "dice/aurora"
+   },
+   {
+    "level": 146,
+    "xpTotal": 153410,
+    "coins": 50
+   },
+   {
+    "level": 147,
+    "xpTotal": 155490,
+    "coins": 50
+   },
+   {
+    "level": 148,
+    "xpTotal": 157584,
+    "coins": 50
+   },
+   {
+    "level": 149,
+    "xpTotal": 159692,
+    "coins": 50
+   },
+   {
+    "level": 150,
+    "xpTotal": 161814,
+    "coins": 50,
+    "item": "title/champion"
+   },
+   {
+    "level": 151,
+    "xpTotal": 163950,
+    "coins": 50
+   },
+   {
+    "level": 152,
+    "xpTotal": 166100,
+    "coins": 50
+   },
+   {
+    "level": 153,
+    "xpTotal": 168264,
+    "coins": 50
+   },
+   {
+    "level": 154,
+    "xpTotal": 170442,
+    "coins": 50
+   },
+   {
+    "level": 155,
+    "xpTotal": 172634,
+    "coins": 50,
+    "item": "background/observatory"
+   },
+   {
+    "level": 156,
+    "xpTotal": 174840,
+    "coins": 50
+   },
+   {
+    "level": 157,
+    "xpTotal": 177060,
+    "coins": 50
+   },
+   {
+    "level": 158,
+    "xpTotal": 179294,
+    "coins": 50
+   },
+   {
+    "level": 159,
+    "xpTotal": 181542,
+    "coins": 50
+   },
+   {
+    "level": 160,
+    "xpTotal": 183804,
+    "coins": 500,
+    "item": "frame/obsidian"
+   },
+   {
+    "level": 161,
+    "xpTotal": 186080,
+    "coins": 50
+   },
+   {
+    "level": 162,
+    "xpTotal": 188370,
+    "coins": 50
+   },
+   {
+    "level": 163,
+    "xpTotal": 190674,
+    "coins": 50
+   },
+   {
+    "level": 164,
+    "xpTotal": 192992,
+    "coins": 50
+   },
+   {
+    "level": 165,
+    "xpTotal": 195324,
+    "coins": 50,
+    "item": "tile/constellation"
+   },
+   {
+    "level": 166,
+    "xpTotal": 197670,
+    "coins": 50
+   },
+   {
+    "level": 167,
+    "xpTotal": 200030,
+    "coins": 50
+   },
+   {
+    "level": 168,
+    "xpTotal": 202404,
+    "coins": 50
+   },
+   {
+    "level": 169,
+    "xpTotal": 204792,
+    "coins": 50
+   },
+   {
+    "level": 170,
+    "xpTotal": 207194,
+    "coins": 50,
+    "item": "title/titan"
+   },
+   {
+    "level": 171,
+    "xpTotal": 209610,
+    "coins": 50
+   },
+   {
+    "level": 172,
+    "xpTotal": 212040,
+    "coins": 50
+   },
+   {
+    "level": 173,
+    "xpTotal": 214484,
+    "coins": 50
+   },
+   {
+    "level": 174,
+    "xpTotal": 216942,
+    "coins": 50
+   },
+   {
+    "level": 175,
+    "xpTotal": 219414,
+    "coins": 50,
+    "item": "checkers/phoenix"
+   },
+   {
+    "level": 176,
+    "xpTotal": 221900,
+    "coins": 50
+   },
+   {
+    "level": 177,
+    "xpTotal": 224400,
+    "coins": 50
+   },
+   {
+    "level": 178,
+    "xpTotal": 226914,
+    "coins": 50
+   },
+   {
+    "level": 179,
+    "xpTotal": 229442,
+    "coins": 50
+   },
+   {
+    "level": 180,
+    "xpTotal": 231984,
+    "coins": 500,
+    "item": "frame/aurora"
+   },
+   {
+    "level": 181,
+    "xpTotal": 234540,
+    "coins": 50
+   },
+   {
+    "level": 182,
+    "xpTotal": 237110,
+    "coins": 50
+   },
+   {
+    "level": 183,
+    "xpTotal": 239694,
+    "coins": 50
+   },
+   {
+    "level": 184,
+    "xpTotal": 242292,
+    "coins": 50
+   },
+   {
+    "level": 185,
+    "xpTotal": 244904,
+    "coins": 50,
+    "item": "dice/eclipse"
+   },
+   {
+    "level": 186,
+    "xpTotal": 247530,
+    "coins": 50
+   },
+   {
+    "level": 187,
+    "xpTotal": 250170,
+    "coins": 50
+   },
+   {
+    "level": 188,
+    "xpTotal": 252824,
+    "coins": 50
+   },
+   {
+    "level": 189,
+    "xpTotal": 255492,
+    "coins": 50
+   },
+   {
+    "level": 190,
+    "xpTotal": 258174,
+    "coins": 50,
+    "item": "title/myth"
+   },
+   {
+    "level": 191,
+    "xpTotal": 260870,
+    "coins": 50
+   },
+   {
+    "level": 192,
+    "xpTotal": 263580,
+    "coins": 50
+   },
+   {
+    "level": 193,
+    "xpTotal": 266304,
+    "coins": 50
+   },
+   {
+    "level": 194,
+    "xpTotal": 269042,
+    "coins": 50
+   },
+   {
+    "level": 195,
+    "xpTotal": 271794,
+    "coins": 50,
+    "item": "background/legend"
+   },
+   {
+    "level": 196,
+    "xpTotal": 274560,
+    "coins": 50
+   },
+   {
+    "level": 197,
+    "xpTotal": 277340,
+    "coins": 50
+   },
+   {
+    "level": 198,
+    "xpTotal": 280134,
+    "coins": 50
+   },
+   {
+    "level": 199,
+    "xpTotal": 282942,
+    "coins": 50
+   },
+   {
+    "level": 200,
+    "xpTotal": 285764,
+    "coins": 500,
+    "item": "frame/legend"
+   }
+  ]
+ },
+ "xp": {
+  "humanGame": 20,
+  "win": 10,
+  "draw": 5,
+  "botGame": 10,
+  "botGamesPerDay": 3
+ },
+ "bonus": [
+  30,
+  40,
+  50,
+  60,
+  70,
+  80,
+  120
+ ],
+ "brackets": {
+  "byLevel": [
+   1,
+   10,
+   40,
+   100
+  ],
+  "byGamesPerActiveDay": [
+   0,
+   3,
+   5,
+   8
+  ],
+  "rule": "min(byLevel, byGamesPerActiveDay)",
+  "xpMultiplier": [
+   1,
+   1.2,
+   1.4,
+   1.6
+  ],
+  "average": "avg += (games - avg)/10 в каждый день с игрой, начальное 2"
+ },
+ "daily": {
+  "perDay": 3,
+  "freeReplacePerDay": 1,
+  "slotCoins": [
+   20,
+   30,
+   50
+  ],
+  "slotXp": [
+   20,
+   30,
+   50
+  ],
+  "allCoins": 20,
+  "allXp": 20,
+  "quests": [
+   {
+    "id": "any",
+    "slot": 1,
+    "condition": "Сыграть партий",
+    "metric": "a_any",
+    "targets": [
+     2,
+     3,
+     3,
+     4
+    ]
+   },
+   {
+    "id": "d_any",
+    "slot": 1,
+    "condition": "Сыграть в домино",
+    "metric": "a_d",
+    "targets": [
+     1,
+     2,
+     2,
+     3
+    ]
+   },
+   {
+    "id": "n_any",
+    "slot": 1,
+    "condition": "Сыграть в нарды",
+    "metric": "a_n",
+    "targets": [
+     1,
+     1,
+     2,
+     2
+    ]
+   },
+   {
+    "id": "d_doubles",
+    "slot": 1,
+    "condition": "Выложить дублей",
+    "metric": "a_dd",
+    "targets": [
+     2,
+     3,
+     4,
+     6
+    ]
+   },
+   {
+    "id": "n_dice",
+    "slot": 1,
+    "condition": "Бросить дублей в нардах",
+    "metric": "a_nd",
+    "targets": [
+     5,
+     9,
+     12,
+     16
+    ]
+   },
+   {
+    "id": "n_off",
+    "slot": 1,
+    "condition": "Выбросить шашек",
+    "metric": "a_off",
+    "targets": [
+     8,
+     15,
+     20,
+     30
+    ]
+   },
+   {
+    "id": "win",
+    "slot": 2,
+    "condition": "Выиграть партий",
+    "metric": "a_w",
+    "targets": [
+     1,
+     2,
+     2,
+     3
+    ]
+   },
+   {
+    "id": "d_win",
+    "slot": 2,
+    "condition": "Выиграть в домино",
+    "metric": "a_dw",
+    "targets": [
+     1,
+     1,
+     2,
+     2
+    ]
+   },
+   {
+    "id": "n_win",
+    "slot": 2,
+    "condition": "Выиграть в нарды",
+    "metric": "a_nw",
+    "targets": [
+     1,
+     1,
+     1,
+     2
+    ]
+   },
+   {
+    "id": "d_pips",
+    "slot": 2,
+    "condition": "Оставить соперникам очков",
+    "metric": "a_pips",
+    "targets": [
+     5,
+     12,
+     18,
+     30
+    ]
+   },
+   {
+    "id": "d_dry",
+    "slot": 2,
+    "condition": "Выиграть без добора",
+    "metric": "a_dry",
+    "targets": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "id": "n_four",
+    "slot": 2,
+    "condition": "Выбросить 4 шашки за ход",
+    "metric": "a_four",
+    "targets": [
+     1,
+     1,
+     1,
+     2
+    ]
+   },
+   {
+    "id": "both",
+    "slot": 2,
+    "condition": "Сыграть в обе игры",
+    "metric": "a_both",
+    "targets": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "id": "row",
+    "slot": 2,
+    "condition": "Сыграть партий подряд без сдачи",
+    "metric": "a_any",
+    "targets": [
+     2,
+     4,
+     4,
+     6
+    ]
+   },
+   {
+    "id": "h_any",
+    "slot": 3,
+    "condition": "Сыграть с людьми",
+    "metric": "h_any",
+    "targets": [
+     1,
+     3,
+     4,
+     5
+    ]
+   },
+   {
+    "id": "h_win",
+    "slot": 3,
+    "condition": "Выиграть у людей",
+    "metric": "h_w",
+    "targets": [
+     1,
+     2,
+     2,
+     3
+    ]
+   },
+   {
+    "id": "h_opp",
+    "slot": 3,
+    "condition": "Сыграть с разными соперниками",
+    "metric": "h_opp",
+    "targets": [
+     1,
+     3,
+     3,
+     4
+    ]
+   },
+   {
+    "id": "h_streak",
+    "slot": 3,
+    "condition": "Выиграть подряд у людей",
+    "metric": "h_run",
+    "targets": [
+     1,
+     2,
+     2,
+     2
+    ]
+   },
+   {
+    "id": "h_dwin",
+    "slot": 3,
+    "condition": "Выиграть в домино у человека",
+    "metric": "h_dw",
+    "targets": [
+     1,
+     1,
+     1,
+     2
+    ]
+   },
+   {
+    "id": "h_nwin",
+    "slot": 3,
+    "condition": "Выиграть в нарды у человека",
+    "metric": "h_nw",
+    "targets": [
+     1,
+     1,
+     1,
+     2
+    ]
+   },
+   {
+    "id": "h_dany",
+    "slot": 3,
+    "condition": "Сыграть в домино с людьми",
+    "metric": "h_d",
+    "targets": [
+     1,
+     2,
+     2,
+     3
+    ]
+   },
+   {
+    "id": "h_nany",
+    "slot": 3,
+    "condition": "Сыграть в нарды с людьми",
+    "metric": "h_n",
+    "targets": [
+     1,
+     1,
+     2,
+     2
+    ]
+   }
+  ]
+ },
+ "weekly": {
+  "perWeek": 5,
+  "freeReplacePerWeek": 1,
+  "coins": 40,
+  "xp": 60,
+  "allCoins": 100,
+  "allXp": 150,
+  "quests": [
+   {
+    "id": "w_any",
+    "condition": "Сыграть партий",
+    "metric": "a_any",
+    "targets": [
+     5,
+     14,
+     18,
+     30
+    ]
+   },
+   {
+    "id": "w_win",
+    "condition": "Выиграть партий",
+    "metric": "a_w",
+    "targets": [
+     3,
+     7,
+     9,
+     15
+    ]
+   },
+   {
+    "id": "w_human",
+    "condition": "Сыграть с людьми",
+    "metric": "h_any",
+    "targets": [
+     4,
+     10,
+     14,
+     22
+    ]
+   },
+   {
+    "id": "w_hwin",
+    "condition": "Выиграть у людей",
+    "metric": "h_w",
+    "targets": [
+     2,
+     5,
+     7,
+     12
+    ]
+   },
+   {
+    "id": "w_days",
+    "condition": "Играть в разные дни",
+    "metric": "day",
+    "targets": [
+     3,
+     4,
+     5,
+     6
+    ]
+   },
+   {
+    "id": "w_daily",
+    "condition": "Выполнить дневных заданий",
+    "metric": "dq",
+    "targets": [
+     4,
+     7,
+     9,
+     14
+    ]
+   },
+   {
+    "id": "w_opp",
+    "condition": "Сыграть с разными соперниками",
+    "metric": "h_opp",
+    "targets": [
+     3,
+     7,
+     10,
+     14
+    ]
+   },
+   {
+    "id": "w_both",
+    "condition": "Дни, когда сыграны обе игры",
+    "metric": "bothd",
+    "targets": [
+     1,
+     2,
+     3,
+     3
+    ]
+   },
+   {
+    "id": "w_dwin",
+    "condition": "Выиграть в домино",
+    "metric": "a_dw",
+    "targets": [
+     1,
+     3,
+     4,
+     8
+    ]
+   },
+   {
+    "id": "w_nwin",
+    "condition": "Выиграть в нарды",
+    "metric": "a_nw",
+    "targets": [
+     1,
+     3,
+     4,
+     7
+    ]
+   },
+   {
+    "id": "w_doubles",
+    "condition": "Выложить дублей",
+    "metric": "a_dd",
+    "targets": [
+     5,
+     15,
+     22,
+     45
+    ]
+   },
+   {
+    "id": "w_pips",
+    "condition": "Оставить соперникам очков",
+    "metric": "a_pips",
+    "targets": [
+     15,
+     45,
+     65,
+     140
+    ]
+   },
+   {
+    "id": "w_dry",
+    "condition": "Выиграть без добора",
+    "metric": "a_dry",
+    "targets": [
+     1,
+     2,
+     2,
+     4
+    ]
+   },
+   {
+    "id": "w_off",
+    "condition": "Выбросить шашек",
+    "metric": "a_off",
+    "targets": [
+     20,
+     65,
+     95,
+     200
+    ]
+   },
+   {
+    "id": "w_four",
+    "condition": "Выбросить 4 шашки за ход",
+    "metric": "a_four",
+    "targets": [
+     1,
+     2,
+     3,
+     6
+    ]
+   },
+   {
+    "id": "w_edge",
+    "condition": "Победить, когда у соперника одна кость",
+    "metric": "a_one",
+    "targets": [
+     1,
+     1,
+     2,
+     4
+    ]
+   },
+   {
+    "id": "w_close",
+    "condition": "Победить, когда у соперника не больше 3 шашек",
+    "metric": "a_cl",
+    "targets": [
+     1,
+     1,
+     1,
+     2
+    ]
+   }
+  ]
+ },
+ "achievements": {
+  "tierCoins": [
+   20,
+   30,
+   50,
+   80,
+   120,
+   200,
+   300,
+   500
+  ],
+  "tierXp": [
+   30,
+   50,
+   80,
+   120,
+   200,
+   350,
+   600,
+   1000
+  ],
+  "series": [
+   {
+    "id": "games",
+    "group": "Партии",
+    "condition": "Сыграть партий с людьми",
+    "metric": "hg",
+    "tiers": [
+     1,
+     10,
+     50,
+     150,
+     400,
+     1000,
+     2500,
+     5000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "wins",
+    "group": "Партии",
+    "condition": "Выиграть у людей",
+    "metric": "hw",
+    "tiers": [
+     1,
+     5,
+     25,
+     75,
+     200,
+     500,
+     1200,
+     2500
+    ],
+    "stage": 1
+   },
+   {
+    "id": "days",
+    "group": "Партии",
+    "condition": "Играть в разные дни",
+    "metric": "day",
+    "tiers": [
+     2,
+     7,
+     20,
+     50,
+     120,
+     250,
+     500,
+     1000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "opponents",
+    "group": "Партии",
+    "condition": "Сыграть с разными соперниками",
+    "metric": "opp",
+    "tiers": [
+     1,
+     5,
+     15,
+     40,
+     100,
+     250,
+     600
+    ],
+    "stage": 1
+   },
+   {
+    "id": "rivals_won",
+    "group": "Партии",
+    "condition": "Обыграть разных соперников",
+    "metric": "oppw",
+    "tiers": [
+     1,
+     3,
+     10,
+     30,
+     80,
+     200,
+     500
+    ],
+    "stage": 1
+   },
+   {
+    "id": "rooms",
+    "group": "Партии",
+    "condition": "Сыграть с друзьями в комнате",
+    "metric": "room",
+    "tiers": [
+     1,
+     5,
+     20,
+     60,
+     150,
+     400
+    ],
+    "stage": 1
+   },
+   {
+    "id": "rematch",
+    "group": "Партии",
+    "condition": "Выиграть реванш после поражения",
+    "metric": "rem",
+    "tiers": [
+     1,
+     5,
+     15,
+     50,
+     150,
+     400
+    ],
+    "stage": 1
+   },
+   {
+    "id": "bots",
+    "group": "Партии",
+    "condition": "Выиграть у бота",
+    "metric": "bw",
+    "tiers": [
+     1,
+     5,
+     20,
+     60,
+     150,
+     400
+    ],
+    "stage": 1
+   },
+   {
+    "id": "both",
+    "group": "Партии",
+    "condition": "Сыграть в обе игры за один день",
+    "metric": "both",
+    "tiers": [
+     1,
+     5,
+     20,
+     60,
+     150,
+     365
+    ],
+    "stage": 1
+   },
+   {
+    "id": "fair",
+    "group": "Партии",
+    "condition": "Доиграть партии до конца без сдачи",
+    "metric": "nat",
+    "tiers": [
+     5,
+     25,
+     100,
+     300,
+     800,
+     2000,
+     5000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_games",
+    "group": "Домино",
+    "condition": "Сыграть партий в домино",
+    "metric": "dg",
+    "tiers": [
+     1,
+     10,
+     40,
+     120,
+     300,
+     800,
+     2000,
+     4000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_wins",
+    "group": "Домино",
+    "condition": "Выиграть в домино",
+    "metric": "dw",
+    "tiers": [
+     1,
+     5,
+     20,
+     60,
+     150,
+     400,
+     1000,
+     2000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_dry",
+    "group": "Домино",
+    "condition": "Выиграть без добора",
+    "metric": "dry",
+    "tiers": [
+     1,
+     5,
+     15,
+     50,
+     150,
+     400,
+     900
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_double",
+    "group": "Домино",
+    "condition": "Закончить партию дублем",
+    "metric": "ld",
+    "tiers": [
+     1,
+     3,
+     10,
+     30,
+     80,
+     200,
+     500
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_fish",
+    "group": "Домино",
+    "condition": "Выиграть рыбой",
+    "metric": "fish",
+    "tiers": [
+     1,
+     3,
+     8,
+     20,
+     50,
+     120
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_doubles",
+    "group": "Домино",
+    "condition": "Выложить дублей",
+    "metric": "dd",
+    "tiers": [
+     5,
+     30,
+     100,
+     400,
+     1200,
+     3000,
+     8000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_pips",
+    "group": "Домино",
+    "condition": "Оставить соперникам очков на руках",
+    "metric": "pips",
+    "tiers": [
+     20,
+     150,
+     600,
+     2000,
+     6000,
+     15000,
+     40000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_come",
+    "group": "Домино",
+    "condition": "Выиграть, добрав 5 костей и больше",
+    "metric": "c5",
+    "tiers": [
+     1,
+     4,
+     12,
+     35,
+     90,
+     220,
+     500
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_edge",
+    "group": "Домино",
+    "condition": "Выиграть, когда у соперника осталась одна кость",
+    "metric": "one",
+    "tiers": [
+     1,
+     5,
+     15,
+     50,
+     130,
+     350,
+     800
+    ],
+    "stage": 1
+   },
+   {
+    "id": "d_heavy",
+    "group": "Домино",
+    "condition": "Оставить сопернику 40 очков и больше",
+    "metric": "hv",
+    "tiers": [
+     1,
+     3,
+     8,
+     20,
+     50,
+     120
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_games",
+    "group": "Нарды",
+    "condition": "Сыграть партий в нарды",
+    "metric": "ng",
+    "tiers": [
+     1,
+     10,
+     40,
+     120,
+     300,
+     800,
+     2000,
+     4000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_wins",
+    "group": "Нарды",
+    "condition": "Выиграть в нарды",
+    "metric": "nw",
+    "tiers": [
+     1,
+     5,
+     20,
+     60,
+     150,
+     400,
+     1000,
+     2000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_mars",
+    "group": "Нарды",
+    "condition": "Выиграть с марсом",
+    "metric": "mars",
+    "tiers": [
+     1,
+     3,
+     8,
+     20,
+     50,
+     120,
+     250
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_off",
+    "group": "Нарды",
+    "condition": "Выбросить шашек",
+    "metric": "off",
+    "tiers": [
+     15,
+     100,
+     400,
+     1500,
+     4000,
+     10000,
+     30000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_dice",
+    "group": "Нарды",
+    "condition": "Бросить дублей",
+    "metric": "nd",
+    "tiers": [
+     5,
+     50,
+     200,
+     800,
+     2500,
+     6000,
+     15000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_wall",
+    "group": "Нарды",
+    "condition": "Построить шесть пунктов подряд",
+    "metric": "wall",
+    "tiers": [
+     1,
+     5,
+     20,
+     80,
+     250,
+     700,
+     1800
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_four",
+    "group": "Нарды",
+    "condition": "Выбросить 4 шашки за ход",
+    "metric": "four",
+    "tiers": [
+     1,
+     4,
+     12,
+     40,
+     120,
+     300,
+     700
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_close",
+    "group": "Нарды",
+    "condition": "Выиграть, когда у соперника осталось не больше 3 шашек",
+    "metric": "cl",
+    "tiers": [
+     1,
+     3,
+     10,
+     30,
+     80,
+     200
+    ],
+    "stage": 1
+   },
+   {
+    "id": "n_luckless",
+    "group": "Нарды",
+    "condition": "Выиграть, бросив меньше дублей, чем соперник",
+    "metric": "few",
+    "tiers": [
+     1,
+     5,
+     15,
+     50,
+     130,
+     350,
+     800
+    ],
+    "stage": 1
+   },
+   {
+    "id": "streak",
+    "group": "Серии",
+    "condition": "Победы подряд над людьми",
+    "metric": "st",
+    "tiers": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     10
+    ],
+    "stage": 1
+   },
+   {
+    "id": "day_wins",
+    "group": "Серии",
+    "condition": "Победы над людьми за день",
+    "metric": "mxw",
+    "tiers": [
+     1,
+     3,
+     5,
+     7,
+     9,
+     12,
+     15
+    ],
+    "stage": 1
+   },
+   {
+    "id": "week_days",
+    "group": "Серии",
+    "condition": "Недели, где сыграно 5 дней",
+    "metric": "wk5",
+    "tiers": [
+     1,
+     3,
+     8,
+     20,
+     40,
+     80,
+     150
+    ],
+    "stage": 1
+   },
+   {
+    "id": "daily",
+    "group": "Мастерство",
+    "condition": "Выполнить дневных заданий",
+    "metric": "dq",
+    "tiers": [
+     1,
+     10,
+     40,
+     120,
+     300,
+     800,
+     2000
+    ],
+    "stage": 1
+   },
+   {
+    "id": "daily_all",
+    "group": "Мастерство",
+    "condition": "Закрыть все задания дня",
+    "metric": "da",
+    "tiers": [
+     1,
+     5,
+     20,
+     60,
+     150,
+     365,
+     700
+    ],
+    "stage": 1
+   },
+   {
+    "id": "weekly",
+    "group": "Мастерство",
+    "condition": "Выполнить недельных заданий",
+    "metric": "wq",
+    "tiers": [
+     1,
+     10,
+     40,
+     100,
+     200,
+     400,
+     800
+    ],
+    "stage": 1
+   },
+   {
+    "id": "weekly_all",
+    "group": "Мастерство",
+    "condition": "Закрыть все задания недели",
+    "metric": "wa",
+    "tiers": [
+     1,
+     4,
+     10,
+     25,
+     52,
+     104
+    ],
+    "stage": 1
+   },
+   {
+    "id": "bonus",
+    "group": "Мастерство",
+    "condition": "Забрать ежедневный бонус",
+    "metric": "bon",
+    "tiers": [
+     1,
+     7,
+     30,
+     90,
+     180,
+     365,
+     730
+    ],
+    "stage": 1
+   },
+   {
+    "id": "s_steps",
+    "group": "Сезоны",
+    "condition": "Пройти ступеней сезона",
+    "metric": "sst",
+    "tiers": [
+     10,
+     60,
+     150,
+     400,
+     900
+    ],
+    "stage": 2
+   },
+   {
+    "id": "s_full",
+    "group": "Сезоны",
+    "condition": "Пройти сезон до конца",
+    "metric": "sfull",
+    "tiers": [
+     1,
+     2,
+     4,
+     8,
+     13
+    ],
+    "stage": 2
+   },
+   {
+    "id": "items",
+    "group": "Коллекция",
+    "condition": "Собрать предметов",
+    "metric": "it",
+    "tiers": [
+     1,
+     5,
+     10,
+     20,
+     35,
+     50,
+     75
+    ],
+    "stage": 1
+   },
+   {
+    "id": "sets",
+    "group": "Коллекция",
+    "condition": "Сыграть партий со своим скином",
+    "metric": "skin",
+    "tiers": [
+     1,
+     20,
+     100,
+     400,
+     1200,
+     3000
+    ],
+    "stage": 1
+   }
+  ],
+  "hidden": [
+   {
+    "id": "zero",
+    "condition": "Закончить партию костью 0-0",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "deep",
+    "condition": "Выиграть в домино, добрав 8 костей и больше",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "heap",
+    "condition": "Выиграть, когда у соперника 7 костей и больше",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "seventy",
+    "condition": "Оставить сопернику 70 очков и больше",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "triple",
+    "condition": "Бросить три дубля подряд",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "last_checker",
+    "condition": "Выиграть в нарды, когда у соперника осталась одна шашка",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "double_mars",
+    "condition": "Два марса подряд",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "draw",
+    "condition": "Сыграть вничью",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "phoenix",
+    "condition": "Выиграть после трёх поражений подряд",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "ten_rivals",
+    "condition": "Сыграть с 10 разными соперниками за день",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "new_year",
+    "condition": "Сыграть 1 января (UTC)",
+    "coins": 100,
+    "xp": 100
+   },
+   {
+    "id": "return",
+    "condition": "Вернуться после 30 дней без игры",
+    "coins": 100,
+    "xp": 100
+   }
+  ]
+ },
+ "shopItems": [
+  {
+   "kind": "tile",
+   "id": "cream",
+   "price": 4000
+  },
+  {
+   "kind": "tile",
+   "id": "mint",
+   "price": 4000
+  },
+  {
+   "kind": "tile",
+   "id": "birch",
+   "price": 7000
+  },
+  {
+   "kind": "tile",
+   "id": "marble",
+   "price": 12000
+  },
+  {
+   "kind": "tile",
+   "id": "night",
+   "price": 20000
+  },
+  {
+   "kind": "tile",
+   "id": "jade",
+   "price": 30000
+  },
+  {
+   "kind": "tile",
+   "id": "amber",
+   "price": 50000
+  },
+  {
+   "kind": "tile",
+   "id": "living",
+   "price": 80000
+  },
+  {
+   "kind": "tile",
+   "id": "royal",
+   "price": 150000
+  },
+  {
+   "kind": "tile",
+   "id": "fire",
+   "price": 250000
+  },
+  {
+   "kind": "checkers",
+   "id": "rings",
+   "price": 4000
+  },
+  {
+   "kind": "checkers",
+   "id": "star",
+   "price": 4000
+  },
+  {
+   "kind": "checkers",
+   "id": "petal",
+   "price": 7000
+  },
+  {
+   "kind": "checkers",
+   "id": "sun",
+   "price": 12000
+  },
+  {
+   "kind": "checkers",
+   "id": "crown",
+   "price": 20000
+  },
+  {
+   "kind": "checkers",
+   "id": "jade",
+   "price": 30000
+  },
+  {
+   "kind": "checkers",
+   "id": "amber",
+   "price": 50000
+  },
+  {
+   "kind": "checkers",
+   "id": "living",
+   "price": 80000
+  },
+  {
+   "kind": "checkers",
+   "id": "royal",
+   "price": 150000
+  },
+  {
+   "kind": "checkers",
+   "id": "fire",
+   "price": 250000
+  },
+  {
+   "kind": "dice",
+   "id": "square",
+   "price": 4000
+  },
+  {
+   "kind": "dice",
+   "id": "diamond",
+   "price": 4000
+  },
+  {
+   "kind": "dice",
+   "id": "ring",
+   "price": 7000
+  },
+  {
+   "kind": "dice",
+   "id": "star",
+   "price": 12000
+  },
+  {
+   "kind": "dice",
+   "id": "gold",
+   "price": 20000
+  },
+  {
+   "kind": "dice",
+   "id": "jade",
+   "price": 30000
+  },
+  {
+   "kind": "dice",
+   "id": "amber",
+   "price": 50000
+  },
+  {
+   "kind": "dice",
+   "id": "living",
+   "price": 80000
+  },
+  {
+   "kind": "dice",
+   "id": "royal",
+   "price": 150000
+  },
+  {
+   "kind": "dice",
+   "id": "fire",
+   "price": 250000
+  },
+  {
+   "kind": "background",
+   "id": "felt",
+   "price": 4000
+  },
+  {
+   "kind": "background",
+   "id": "asphalt",
+   "price": 4000
+  },
+  {
+   "kind": "background",
+   "id": "walnut",
+   "price": 7000
+  },
+  {
+   "kind": "background",
+   "id": "plum",
+   "price": 7000
+  },
+  {
+   "kind": "background",
+   "id": "sea",
+   "price": 20000
+  },
+  {
+   "kind": "background",
+   "id": "carpet",
+   "price": 20000
+  },
+  {
+   "kind": "background",
+   "id": "jade",
+   "price": 30000
+  },
+  {
+   "kind": "background",
+   "id": "amber",
+   "price": 50000
+  },
+  {
+   "kind": "background",
+   "id": "living",
+   "price": 80000
+  },
+  {
+   "kind": "background",
+   "id": "royal",
+   "price": 150000
+  },
+  {
+   "kind": "background",
+   "id": "fire",
+   "price": 250000
+  }
+ ],
+ "seasonShop": {
+  "winter1": [
+   {
+    "kind": "checkers",
+    "id": "pine",
+    "price": 4000
+   },
+   {
+    "kind": "tile",
+    "id": "gingerbread",
+    "price": 7000
+   },
+   {
+    "kind": "dice",
+    "id": "bow",
+    "price": 7000
+   },
+   {
+    "kind": "checkers",
+    "id": "lantern",
+    "price": 12000
+   },
+   {
+    "kind": "tile",
+    "id": "spruce",
+    "price": 20000
+   },
+   {
+    "kind": "background",
+    "id": "blizzard",
+    "price": 30000
+   }
+  ]
+ },
+ "setFrames": {
+  "rule": "Рамка комплекта бесплатно, когда куплены все 4 предмета",
+  "sets": [
+   "living",
+   "royal",
+   "fire"
+  ]
+ },
+ "season": {
+  "stepXp": 350,
+  "steps": 30
+ }
+}

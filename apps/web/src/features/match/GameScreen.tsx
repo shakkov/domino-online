@@ -6,10 +6,11 @@ import { queries } from '../../lib/api.ts'
 import { clock, money } from '../../lib/format.ts'
 import { useNow } from '../../lib/hooks.ts'
 import { useSettings } from '../../lib/settings.ts'
-import { feltOf } from '../../ui/felts.tsx'
 import { Icon } from '../../ui/icons.tsx'
+import { feltOf } from '../../ui/items.tsx'
 import { Coin, CoinIcon, CopyButton, Dialog, DialogHead, Logo } from '../../ui/ui.tsx'
-import { FeltPanel } from '../felts/FeltPanel.tsx'
+import { LevelUp } from '../progress/LevelUp.tsx'
+import { FeltPanel } from '../shop/FeltPanel.tsx'
 import { Chat } from './Chat.tsx'
 import { DominoTable } from './domino/DominoTable.tsx'
 import { NardyTable } from './nardy/NardyTable.tsx'
@@ -67,7 +68,7 @@ export function GameScreen({ found }: { found: MatchFound }) {
     if (unread && (panel === 'chat' || matchMedia('(min-width: 1081px)').matches)) live.set({ unread: 0 })
   }, [unread, panel])
 
-  const mine = useQuery(queries.me).data?.background
+  const mine = useQuery(queries.me).data?.equipped.background
   const [trying, setTrying] = useState<string | null>(null)
   const felt = feltOf(trying ?? mine)
   // Купленный фон уже свой: примерка закончилась.
@@ -242,11 +243,16 @@ export function GameScreen({ found }: { found: MatchFound }) {
       )}
       {cancelled && <CancelledDialog refund={cancelled.refund} />}
       {finished && showResult && (
-        <ResultDialog
-          result={finished}
-          opponent={opponent}
-          ends={view?.game === 'domino' ? view.ends : null}
-        />
+        <>
+          <ResultDialog
+            result={finished}
+            opponent={opponent}
+            ends={view?.game === 'domino' ? view.ends : null}
+            waited={local - finishedAt}
+          />
+          {/* После итога, а не внутри него: окно, которое открыли последним, лежит сверху. */}
+          <LevelUp />
+        </>
       )}
     </div>
   )

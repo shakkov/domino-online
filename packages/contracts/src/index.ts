@@ -13,6 +13,19 @@ export const TOPUP_MIN = 100
 export const TOPUP_MAX = 10_000
 export const TOPUP_DAY_LIMIT = 10_000
 export const SIGNUP_BONUS = 1_000
+/** Ежедневный бонус: семь шагов по кругу, пропуск дня ничего не сбрасывает. */
+export const BONUS_STEPS = [30, 40, 50, 60, 70, 80, 120] as const
+/** Опыт за партию. botGames: сколько партий с ботом за день его дают. */
+export const MATCH_XP = { human: 20, win: 10, draw: 5, bot: 10, botGames: 3 }
+/** 200 уровней, 10 званий по 20. Дальше вместо уровней копятся звёзды, в базе это уровни 201, 202 и так далее. */
+export const MAX_LEVEL = 200
+export const RANK_SIZE = 20
+/** Сколько опыта от этого уровня до следующего. */
+export const levelStep = (level: number) => (level < MAX_LEVEL ? 50 + 14 * (level - 1) : 3_000)
+export const levelCoins = (level: number) => (level % RANK_SIZE ? 50 : 500)
+/** Помощь раз в день: если монет меньше RELIEF_BELOW, доводит счёт до RELIEF_TO. */
+export const RELIEF_BELOW = 50
+export const RELIEF_TO = 200
 export const PASSWORD_MIN = 8
 export const PASSWORD_MAX = 128
 export const CHAT_MAX = 200
@@ -37,7 +50,10 @@ export const errorCodes = [
   'NICKNAME_TAKEN',
   'INSUFFICIENT_FUNDS',
   'PRICE_CHANGED',
-  'BACKGROUND_NOT_OWNED',
+  'ITEM_NOT_OWNED',
+  'ITEM_NOT_FOR_SALE',
+  'QUEST_REPLACE_UNAVAILABLE',
+  'RELIEF_UNAVAILABLE',
   'TOPUP_LIMIT_EXCEEDED',
   'TOPUP_FAILED',
   'ALREADY_IN_MATCH',
@@ -59,7 +75,7 @@ export type ApiError = {
   code: ErrorCode
   message: string
   fields?: Record<string, string>
-  /** Только у PRICE_CHANGED: сколько фон стоит сейчас. */
+  /** Только у PRICE_CHANGED: сколько предмет стоит сейчас. */
   price?: number
 }
 
@@ -147,9 +163,19 @@ export const createRoomSchema = z.strictObject({ game: gameSchema, stake: stakeS
 export const botMatchSchema = z.strictObject({ game: gameSchema })
 /** Цена, которую видел игрок: дороже без нового согласия не продаём. */
 export const purchaseSchema = z.strictObject({ price: z.number().int().min(0) })
-export const backgroundSchema = z.strictObject({ id: z.string().max(40) })
+export const ITEM_KINDS = ['background', 'tile', 'checkers', 'dice', 'frame', 'title'] as const
+export type ItemKind = (typeof ITEM_KINDS)[number]
+export const equipSchema = z.strictObject({ kind: z.enum(ITEM_KINDS), id: z.string().max(40) })
+export const goalSchema = equipSchema.nullable()
+/** Задания дня и недели. */
+export const PERIODS = ['d', 'w'] as const
+export type Period = (typeof PERIODS)[number]
+export const replaceQuestSchema = z.strictObject({
+  period: z.enum(PERIODS),
+  slot: z.number().int().min(1).max(5),
+})
 export const matchResultFilter = z.enum(['win', 'loss', 'draw'])
-export const walletKindFilter = z.enum(['match', 'topup'])
+export const walletKindFilter = z.enum(['match', 'reward', 'purchase'])
 
 const tileSchema = z.string().regex(/^[0-6]-[0-6]$/)
 const matchRef = z.strictObject({ matchId: z.uuid() })
@@ -194,6 +220,7 @@ export type Seat = 0 | 1
 export type MatchMode = 'ranked' | 'room' | 'bot'
 export type FinishReason = 'out' | 'blocked' | 'resign' | 'timeout' | 'disconnect'
 export type Outcome = 'win' | 'loss' | 'draw'
+export type WalletFilter = z.infer<typeof walletKindFilter>
 export type Page<T> = { items: T[]; nextCursor: string | null }
 
 export type Me = {
@@ -209,8 +236,17 @@ export type Me = {
   /** Код восстановления: нет, выдан, игрок подтвердил, что записал. */
   recovery: 'none' | 'unconfirmed' | 'saved'
   openRoom: { code: string; game: Game; stake: number } | null
-  /** Фон стола. */
-  background: string
+  equipped: Equipped
+  level: number
+  /** false: пополнения нет, кнопки прячем. */
+  topupEnabled: boolean
+}
+/** Что выбрано в каждом виде. */
+export type Equipped = Record<ItemKind, string>
+/** Как игрок выглядит для соперника. Фона стола здесь нет: его видит только сам игрок. */
+export type Look = Record<Exclude<ItemKind, 'background'>, string> & {
+  /** Пусто у бота и в партиях, сыгранных до появления уровней. */
+  level: number | null
 }
 export type Stats = {
   rating: number
@@ -255,6 +291,7 @@ export type NardyMove =
 type DetailBase = {
   you: Seat
   players: [Player, Player]
+  looks: [Look, Look]
   ratingBefore: number | null
   ratingAfter: number | null
 }
@@ -280,7 +317,19 @@ export type NardyDetail = MatchSummary &
     deal: (Proof & { rolls: { n: number; seat: Seat | null; dice: Dice }[] }) | null
   }
 export type MatchDetail = DominoDetail | NardyDetail
-export type WalletKind = 'signup_bonus' | 'topup' | 'stake_hold' | 'payout' | 'refund' | 'purchase'
+export type WalletKind =
+  | 'signup_bonus'
+  | 'topup'
+  | 'topup_reset'
+  | 'stake_hold'
+  | 'payout'
+  | 'refund'
+  | 'purchase'
+  | 'daily_bonus'
+  | 'quest'
+  | 'level'
+  | 'achievement'
+  | 'relief'
 export type WalletEntry = {
   id: string
   kind: WalletKind
@@ -290,13 +339,109 @@ export type WalletEntry = {
   /** Игра, за которую удержана или выплачена ставка. */
   game: Game | null
   cancelled: boolean
-  /** Фон, купленный этой операцией. */
-  backgroundId: string | null
+  /** Что куплено. Только у purchase. */
+  item: { kind: ItemKind; id: string } | null
+  /** За какой уровень награда. Только у level. */
+  level: number | null
+  /** Только у quest. d и w: награда за весь набор дня или недели, target здесь число заданий. */
+  quest: { id: string; target: number } | null
+  /** Только у achievement. */
+  achievement: { series: string; tier: number } | null
   createdAt: string
 }
-export type Background = { id: string; price: number; owned: boolean }
-export type Backgrounds = { items: Background[]; selected: string }
-export type BackgroundPurchase = { selected: string; balance: number }
+/** price пусто у предметов за уровень, level у остальных. */
+export type ShopItem = {
+  kind: ItemKind
+  id: string
+  price: number | null
+  level: number | null
+  owned: boolean
+}
+/** Предмет, на который игрок копит. */
+export type Goal = { kind: ItemKind; id: string; price: number }
+export type Shop = { items: ShopItem[]; equipped: Equipped; goal: Goal | null }
+export type ItemPurchase = { equipped: Equipped; balance: number }
+/** Условие и слова задания клиент знает по questId, цель приходит готовой. */
+export type Quest = {
+  slot: number
+  questId: string
+  progress: number
+  target: number
+  coins: number
+  xp: number
+  doneAt: string | null
+}
+export type QuestSet = {
+  items: Quest[]
+  /** Награда за весь набор. */
+  allReward: { coins: number; xp: number }
+  /** Одно невыполненное задание набора можно заменить. */
+  canReplace: boolean
+  /** Когда появится новый набор. */
+  resetsAt: string
+}
+/** step: номер шага от 0 до 6, который заберут следующим. Если available, это сегодняшний. */
+export type Bonus = { available: boolean; step: number; amounts: number[] }
+export type Relief = { available: boolean; takenToday: boolean }
+export type Progress = {
+  /** От 1 до MAX_LEVEL. */
+  level: number
+  /** Сколько раз набран опыт сверх последнего уровня. */
+  stars: number
+  /** Опыт внутри уровня или звезды. */
+  xp: number
+  /** Сколько опыта нужно на весь этот уровень или звезду. */
+  xpNext: number
+  bonus: Bonus
+  daily: QuestSet
+  weekly: QuestSet
+  relief: Relief
+  goal: Goal | null
+  /** Сколько ступеней взято по партиям, сыгранным до появления достижений. */
+  pastTiers: number
+}
+/** Цепочка достижений. tier: сколько ступеней взято, tiers: порог и награда каждой. */
+export type Series = {
+  id: string
+  group: string
+  tier: number
+  tiers: { target: number; coins: number; xp: number }[]
+  progress: number
+  /** Порог следующей ступени. null: взяты все. */
+  next: number | null
+  /** Когда взята последняя ступень. */
+  doneAt: string | null
+}
+export type Achievements = {
+  series: Series[]
+  /** О скрытых до выполнения известно только их число. */
+  hidden: { found: { id: string; doneAt: string }[]; total: number }
+}
+export type BonusResult = { granted: number; balance: number; bonus: Bonus }
+export type ReliefResult = { granted: number; balance: number }
+/** Почему партия не дала опыта. */
+export type NoRewardReason = 'own_exit' | 'too_short' | 'same_opponent' | 'bot_limit'
+/** Взятая ступень. У скрытого достижения она одна и target пуст. */
+export type TierDone = { series: string; tier: number; target: number | null; coins: number; xp: number }
+export type ProgressUpdate = {
+  /** Пусто, если награду дала не партия: бонус, покупка или замена задания. */
+  matchId: string | null
+  /** Опыт за саму партию. Опыт заданий и достижений указан у них. */
+  xp: number
+  reason: NoRewardReason | null
+  /** Больше MAX_LEVEL, когда пошли звёзды. */
+  levelBefore: number
+  levelAfter: number
+  /** Все монеты: за задания, достижения и уровни. */
+  coins: number
+  /** Задания, которые продвинулись. */
+  quests: (Quest & { period: Period })[]
+  /** Наборы, выполненные целиком. */
+  sets: { period: Period; coins: number; xp: number }[]
+  achievements: TierDone[]
+  /** Предметы, открытые новыми уровнями. */
+  items: { kind: ItemKind; id: string }[]
+}
 export type TopupResult = { balance: number; amount: number; topupRemaining: number }
 export type RoomInfo = {
   code: string
@@ -323,6 +468,8 @@ type ViewBase = {
   you: Seat
   turn: Seat
   clock: Clock
+  /** Скины по местам. */
+  looks: [Look, Look]
 }
 export type DominoView = ViewBase & {
   game: 'domino'
@@ -364,6 +511,8 @@ export type MatchFound = {
   mode: MatchMode
   opponent: Player
   yourRating: number
+  /** Скины по местам. */
+  looks: [Look, Look]
   stake: number
   you: Seat
   dealHash: string
@@ -423,6 +572,7 @@ export type ServerEvents = {
   'rematch:state': (data: RematchState) => void
   'chat:message': (data: ChatMessage) => void
   'wallet:balance': (data: { balance: number }) => void
+  'progress:updated': (data: ProgressUpdate) => void
   'room:updated': (data: {
     code: string
     status: 'started' | 'closed' | 'expired'

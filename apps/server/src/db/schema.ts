@@ -1,7 +1,11 @@
 import {
   type FinishReason,
   type Game,
+  type ItemKind,
+  type Look,
   type MatchMode,
+  type NoRewardReason,
+  type Period,
   type Seat,
   START_RATING,
   type WalletKind,
@@ -13,6 +17,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -25,6 +30,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { uuidv7 } from 'uuidv7'
+import type { Facts } from '../modules/progress/facts.ts'
 
 const id = () =>
   uuid('id')
@@ -122,7 +128,7 @@ export const profiles = pgTable(
     /** Пусто до экрана «Ник и аватар» и после удаления аккаунта. */
     nickname: text('nickname'),
     avatarId: smallint('avatar_id').notNull().default(0),
-    /** Фон стола. Список фонов в коде сервера. */
+    /** Прежнее место выбранного фона, теперь он в user_equipped. */
     backgroundId: text('background_id').notNull().default('dusk'),
     createdAt: createdAt(),
     deletedAt: time('deleted_at'),
@@ -130,7 +136,116 @@ export const profiles = pgTable(
   (t) => [uniqueIndex('profiles_nickname').on(lower(t.nickname))],
 )
 
-/** Купленные фоны стола. Бесплатные есть у всех, строк для них нет. */
+/** Уровень и ежедневный бонус. Нет строки: первый уровень, бонус ещё не брали. */
+export const playerProgress = pgTable('player_progress', {
+  userId: userRef().primaryKey(),
+  /** Весь опыт с первого уровня. */
+  xp: integer('xp').notNull().default(0),
+  level: smallint('level').notNull().default(1),
+  /** Сколько раз забрали бонус. */
+  bonusStep: integer('bonus_step').notNull().default(0),
+  bonusDay: date('bonus_day'),
+  /** Предмет, на который игрок копит. */
+  goalKind: text('goal_kind').$type<ItemKind>(),
+  goalItem: text('goal_item'),
+})
+
+/** Задания дня и недели. Цель и диапазон записываются при выдаче и потом не меняются. */
+export const playerQuests = pgTable(
+  'player_quests',
+  {
+    userId: userRef(),
+    period: text('period').$type<Period>().notNull(),
+    /** Сам день или понедельник недели, по UTC. */
+    startsOn: date('starts_on').notNull(),
+    slot: smallint('slot').notNull(),
+    questId: text('quest_id').notNull(),
+    bracket: smallint('bracket').notNull(),
+    progress: integer('progress').notNull().default(0),
+    target: integer('target').notNull(),
+    /** Поставлено вместо другого. */
+    replaced: boolean('replaced').notNull().default(false),
+    doneAt: time('done_at'),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.period, t.startsOn, t.slot] })],
+)
+
+/** Счётчики для достижений: сумма, лучший результат или текущая серия. */
+export const playerCounters = pgTable(
+  'player_counters',
+  {
+    userId: userRef(),
+    metric: text('metric').notNull(),
+    value: integer('value').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.metric] })],
+)
+
+export const playerAchievements = pgTable(
+  'player_achievements',
+  {
+    userId: userRef(),
+    series: text('series').notNull(),
+    tier: smallint('tier').notNull(),
+    doneAt: time('done_at').notNull(),
+    /** false: взята по партиям, сыгранным до появления достижений, без монет и опыта. */
+    rewarded: boolean('rewarded').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.series, t.tier] })],
+)
+
+export const playerOpponents = pgTable(
+  'player_opponents',
+  {
+    userId: userRef(),
+    opponentId: uuid('opponent_id')
+      .notNull()
+      .references(() => user.id),
+    games: integer('games').notNull(),
+    wins: integer('wins').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.opponentId] }),
+    index('player_opponents_opponent').on(t.opponentId),
+  ],
+)
+
+/** Дни с засчитанными партиями, с ботом тоже. */
+export const playerDays = pgTable(
+  'player_days',
+  {
+    userId: userRef(),
+    day: date('day').notNull(),
+    games: integer('games').notNull(),
+    domino: integer('domino').notNull(),
+    nardy: integer('nardy').notNull(),
+    wins: integer('wins').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
+)
+
+/** Покупки. Бесплатное и открытое уровнем сюда не пишем: право на него следует из каталога. */
+export const userItems = pgTable(
+  'user_items',
+  {
+    userId: userRef(),
+    kind: text('kind').$type<ItemKind>().notNull(),
+    itemId: text('item_id').notNull(),
+    source: text('source').$type<'purchase'>().notNull(),
+    price: integer('price').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.itemId] })],
+)
+
+/** Что выбрано. Нет строки: стандартный предмет. */
+export const userEquipped = pgTable(
+  'user_equipped',
+  { userId: userRef(), kind: text('kind').$type<ItemKind>().notNull(), itemId: text('item_id').notNull() },
+  (t) => [primaryKey({ columns: [t.userId, t.kind] })],
+)
+
+/** Прежняя таблица фонов: всё уже в user_items. Удалить в следующем обновлении вместе с profiles.background_id. */
 export const userBackgrounds = pgTable(
   'user_backgrounds',
   {
@@ -184,10 +299,15 @@ export const matches = pgTable(
     winnerSeat: smallint('winner_seat').$type<Seat>(),
     createdAt: createdAt(),
     finishedAt: time('finished_at'),
+    /** Когда начислены опыт и задания. */
+    rewardedAt: time('rewarded_at'),
   },
   (t) => [
     uniqueIndex('matches_rematch_of').on(t.rematchOf),
     index('matches_active').on(t.status).where(sql`${t.status} = 'active'`),
+    index('matches_unrewarded')
+      .on(t.finishedAt)
+      .where(sql`${t.status} = 'finished' and ${t.rewardedAt} is null`),
     check('matches_game', sql`${t.game} in ('domino', 'nardy')`),
     check('matches_mode', sql`${t.mode} in ('ranked', 'room', 'bot')`),
     check('matches_status', sql`${t.status} in ('active', 'finished', 'cancelled')`),
@@ -209,6 +329,8 @@ export const matchPlayers = pgTable(
     ratingBefore: integer('rating_before'),
     ratingAfter: integer('rating_after'),
     pips: integer('pips'),
+    /** Скины на момент начала партии. */
+    look: jsonb('look').$type<Look>(),
     active: boolean('active').notNull().default(true),
   },
   (t) => [
@@ -216,6 +338,30 @@ export const matchPlayers = pgTable(
     uniqueIndex('match_players_active').on(t.userId).where(sql`${t.active}`),
     index('match_players_user').on(t.userId, t.matchId),
     check('match_players_seat', sql`${t.seat} in (0, 1)`),
+  ],
+)
+
+/** Что партия дала игроку. По этим строкам считаются дневные пределы и задания. */
+export const matchRewards = pgTable(
+  'match_rewards',
+  {
+    matchId: uuid('match_id')
+      .notNull()
+      .references(() => matches.id),
+    userId: userRef(),
+    /** Пусто у бота и после удаления аккаунта соперника. */
+    opponentId: uuid('opponent_id').references(() => user.id),
+    day: date('day').notNull(),
+    xp: integer('xp').notNull(),
+    reason: text('reason').$type<NoRewardReason>(),
+    /** Что было в партии, для заданий и достижений. Пусто у старых партий, пока их не пересчитали. */
+    facts: jsonb('facts').$type<Facts>(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.matchId, t.userId] }),
+    index('match_rewards_day').on(t.userId, t.day),
+    index('match_rewards_opponent').on(t.opponentId),
+    index('match_rewards_unread').on(t.matchId).where(sql`${t.facts} is null`),
   ],
 )
 
@@ -292,6 +438,8 @@ export const topups = pgTable(
     provider: text('provider').notNull(),
     clientKey: uuid('client_key').notNull(),
     createdAt: createdAt(),
+    /** Когда монеты тестового пополнения списаны обратно. */
+    clearedAt: time('cleared_at'),
   },
   (t) => [
     uniqueIndex('topups_client_key').on(t.userId, t.clientKey),
@@ -310,7 +458,10 @@ export const walletEntries = pgTable(
     balanceAfter: bigint('balance_after', { mode: 'number' }).notNull(),
     matchId: uuid('match_id').references(() => matches.id),
     topupId: uuid('topup_id').references(() => topups.id),
+    /** Фон в прежних покупках. Новые пишут item. */
     backgroundId: text('background_id'),
+    /** Покупка: «вид:id». Уровень: номер. Задание: «id:цель». Достижение: «цепочка:ступень». */
+    item: text('item'),
     idempotencyKey: text('idempotency_key').notNull(),
     createdAt: createdAt(),
   },

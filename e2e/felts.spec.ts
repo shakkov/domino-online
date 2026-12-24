@@ -1,40 +1,40 @@
-import { expect, type Page, test } from '@playwright/test'
-import { balanceOf, newPlayer } from './player.ts'
+import { expect, test } from '@playwright/test'
+import { addCoins, balanceOf, card, fact, newPlayer } from './player.ts'
 
-const card = (page: Page, name: string) => page.locator('.fc', { hasText: name })
-const PURCHASE = '**/api/backgrounds/*/purchase'
+const PURCHASE = '**/api/shop/background/*/purchase'
 
 test('магазин: предпросмотр бесплатный, покупка ставит фон на стол и видна в кошельке', async ({
   browser,
 }) => {
   const { page } = await newPlayer(browser)
   await page.goto('/shop')
+  await addCoins(page, 9_000)
   const preview = page.locator('.fpv')
   await expect(preview).toHaveAttribute('data-felt', 'dusk')
   await card(page, 'Море').click()
   await expect(preview).toHaveAttribute('data-felt', 'sea')
-  await expect(page.getByText('Не хватает 200 монет. На счёте 1 000.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Пополнить', exact: true })).toBeVisible()
-  // Карточка с кнопкой не прыгает, что бы ни выбрали: на столе, бесплатный, по карману, дорогой.
+  await expect(fact(page)).toContainText('Не хватает 10 000 монет, на счёте 10 000.')
+  await expect(page.getByRole('link', { name: 'Где взять монеты' })).toBeVisible()
+  // Карточка с кнопкой не прыгает, что бы ни выбрали: на столе, бесплатный, по карману, дорогой, за уровень.
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
     const heights = new Set<number>()
-    for (const name of ['Сумерки', 'Кобальт', 'Орех', 'Море']) {
+    for (const name of ['Сумерки', 'Кобальт', 'Орех', 'Море', 'Царское золото', 'Рассвет']) {
       await card(page, name).click()
-      await expect(page.locator('.fac h2')).toHaveText(name)
+      await expect(fact(page).locator('h2')).toHaveText(name)
       heights.add((await page.locator('.fac').boundingBox())?.height ?? 0)
     }
     expect(heights.size).toBe(1)
   }
   await card(page, 'Орех').click()
-  await page.getByRole('button', { name: 'Купить за 600' }).click()
+  await page.getByRole('button', { name: 'Купить за 7 000' }).click()
   const dialog = page.getByRole('dialog', { name: 'Подтвердить покупку' })
-  await expect(dialog).toContainText('Останется 400')
+  await expect(dialog).toContainText('Останется 3 000')
   await dialog.getByRole('button', { name: 'Купить' }).click()
   await expect(page.getByText('«Орех» куплен и на столе')).toBeVisible()
   await expect(dialog).toBeHidden()
   await expect(card(page, 'Орех')).toContainText('На столе')
-  await expect.poll(() => balanceOf(page)).toBe(400)
+  await expect.poll(() => balanceOf(page)).toBe(3_020)
 
   await card(page, 'Кобальт').click()
   await page.getByRole('button', { name: 'Поставить на стол' }).click()
@@ -43,26 +43,27 @@ test('магазин: предпросмотр бесплатный, покуп�
   await expect(preview).toHaveAttribute('data-felt', 'cobalt')
   await expect(card(page, 'Орех')).toContainText('Куплен')
   await page.goto('/wallet')
-  await expect(page.locator('.li', { hasText: 'Фон «Орех»' })).toContainText('−600')
+  await expect(page.locator('.li', { hasText: 'Фон «Орех»' })).toContainText('−7 000')
 })
 
 test('обрыв и новая цена: пишем только то, что подтвердил сервер', async ({ browser }) => {
   const { page } = await newPlayer(browser)
   await page.goto('/shop')
+  await addCoins(page, 4_000)
   await card(page, 'Сукно').click()
-  await page.getByRole('button', { name: 'Купить за 300' }).click()
+  await page.getByRole('button', { name: 'Купить за 4 000' }).click()
 
   // Цена выросла, пока игрок думал.
   await page.route(PURCHASE, (r) =>
-    r.fulfill({ status: 409, json: { code: 'PRICE_CHANGED', message: '', price: 350 } }),
+    r.fulfill({ status: 409, json: { code: 'PRICE_CHANGED', message: '', price: 4_500 } }),
   )
   await page.getByRole('button', { name: 'Купить', exact: true }).click()
-  await expect(page.getByText('«Сукно» теперь стоит 350 монет, раньше было 300')).toBeVisible()
+  await expect(page.getByText('«Сукно» теперь стоит 4 500 монет, раньше было 4 000')).toBeVisible()
   await page.getByRole('button', { name: 'Отмена' }).click()
   await page.unroute(PURCHASE)
 
   // Запрос не дошёл: про монеты молчим, потому что наверняка не знаем.
-  await page.getByRole('button', { name: 'Купить за 300' }).click()
+  await page.getByRole('button', { name: 'Купить за 4 000' }).click()
   await page.route(PURCHASE, (r) => r.abort())
   await page.getByRole('button', { name: 'Купить', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Проверяем покупку' })).toBeVisible()
@@ -85,13 +86,14 @@ test('обрыв и новая цена: пишем только то, что п
   await expect(page.getByText('Монеты не списаны')).toBeHidden()
   await expect(page.getByText('«Сукно» куплен и на столе')).toBeVisible()
   await expect(card(page, 'Сукно')).toContainText('На столе')
-  await expect.poll(() => balanceOf(page)).toBe(700)
+  await expect.poll(() => balanceOf(page)).toBe(1_020)
 })
 
 test('фон в партии: примерка возвращается, покупка остаётся, ходить можно с открытой панелью', async ({
   browser,
 }) => {
   const { page } = await newPlayer(browser, { width: 390, height: 844 })
+  await addCoins(page, 4_000)
   await page.getByRole('button', { name: /Партия с ботом/ }).click()
   const game = page.locator('.game')
   await expect(game).toHaveAttribute('data-felt', 'dusk')
@@ -99,18 +101,19 @@ test('фон в партии: примерка возвращается, пок�
   await expect.poll(bodyColor).toBe('rgb(34, 45, 63)')
   const palette = page.getByRole('button', { name: 'Фон стола' })
   await palette.click()
-  await card(page, 'Море').click()
-  await expect(game).toHaveAttribute('data-felt', 'sea')
-  await expect(page.getByText('Не хватает 200 монет')).toBeVisible()
-  await expect.poll(bodyColor).toBe('rgb(15, 55, 65)')
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0f3741')
+  // Дорогие фоны в партии не предлагаем.
+  await expect(card(page, 'Море')).toHaveCount(0)
+  await card(page, 'Орех').click()
+  await expect(game).toHaveAttribute('data-felt', 'walnut')
+  await expect(page.getByText('Не хватает 2 000 монет')).toBeVisible()
+  await expect.poll(bodyColor).toBe('rgb(55, 40, 31)')
   await palette.click()
   await expect(page.getByRole('dialog', { name: 'Фон стола' })).toBeHidden()
   await expect(game).toHaveAttribute('data-felt', 'dusk')
 
   await palette.click()
   await card(page, 'Асфальт').click()
-  await page.getByRole('button', { name: 'Купить «Асфальт» за 300' }).click()
+  await page.getByRole('button', { name: 'Купить «Асфальт» за 4 000' }).click()
   await page.getByRole('button', { name: 'Купить', exact: true }).click()
   await expect(page.getByText('«Асфальт» куплен и на столе')).toBeVisible()
   await page.keyboard.press('Escape')

@@ -2,15 +2,17 @@ import { existsSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import {
-  backgroundSchema,
   botMatchSchema,
   createRoomSchema,
   deleteAccountSchema,
+  equipSchema,
   gameSchema,
+  goalSchema,
   matchResultFilter,
   nicknameSchema,
   profilePatchSchema,
   purchaseSchema,
+  replaceQuestSchema,
   roomCodeSchema,
   topupSchema,
   walletKindFilter,
@@ -31,13 +33,14 @@ import { loggerOptions } from './log.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
 import { authRoutes } from './modules/auth/routes.ts'
 import { Chat } from './modules/chat/chat.ts'
+import { Items } from './modules/items/items.ts'
 import { History } from './modules/match/history.ts'
 import { Matches } from './modules/match/match.ts'
 import { Rematches } from './modules/match/rematch.ts'
 import { defaultTiming, type Timing } from './modules/match/timing.ts'
 import { Matchmaking } from './modules/matchmaking/matchmaking.ts'
-import { Backgrounds } from './modules/profile/backgrounds.ts'
 import { Profiles } from './modules/profile/profile.ts'
+import { Progress } from './modules/progress/progress.ts'
 import { Rooms } from './modules/rooms/rooms.ts'
 import { Wallet } from './modules/wallet/wallet.ts'
 import { Realtime } from './realtime/realtime.ts'
@@ -48,6 +51,7 @@ type Options = {
   timing?: Partial<Timing>
   sessionCheckMs?: number
   leaseCheckMs?: number
+  rewardCheckMs?: number
 }
 
 declare module 'fastify' {
@@ -89,8 +93,9 @@ export async function buildApp(config: Config, options: Options = {}) {
   const rt = new Realtime()
   const auth = createAuth(config, db, (ended) => rt.endSession(ended.id))
   const wallet = new Wallet(db)
-  const profiles = new Profiles(db, wallet)
-  const backgrounds = new Backgrounds(db, wallet)
+  const profiles = new Profiles(db, wallet, config.TOPUP_ENABLED)
+  const progress = new Progress(db, wallet, rt, log)
+  const items = new Items(db, wallet, progress)
   const timing = { ...defaultTiming, ...options.timing }
   const lease = new Lease(db, () => {
     log.info({}, 'another server took over')
@@ -117,6 +122,7 @@ export async function buildApp(config: Config, options: Options = {}) {
       }
     },
     onFinished(match) {
+      progress.start(match.id)
       rematches.open(match).catch(logFailure('rematch open failed'))
     },
   })
@@ -249,29 +255,54 @@ export async function buildApp(config: Config, options: Options = {}) {
     chat.forget(me.id)
     return { ok: true }
   })
-  // Предел общий для покупки и выбора фона.
-  const backgroundChanges = new Limiter(30, 60_000)
-  const changeBackground = async (req: FastifyRequest) => {
+  // Предел общий для бонуса, помощи, покупки и выбора предмета.
+  const rewardChanges = new Limiter(30, 60_000)
+  const player = async (req: FastifyRequest) => {
     const me = await account(req)
-    if (!backgroundChanges.take(me.id)) throw new AppError('RATE_LIMITED')
     await profiles.ensure(me.id)
     return me
   }
-  app.get('/api/backgrounds', async (req) => {
-    const me = await account(req)
-    await profiles.ensure(me.id)
-    return backgrounds.list(me.id)
-  })
-  app.post('/api/backgrounds/:id/purchase', async (req) => {
-    const me = await changeBackground(req)
+  const changing = async (req: FastifyRequest) => {
+    const me = await player(req)
+    if (!rewardChanges.take(me.id)) throw new AppError('RATE_LIMITED')
+    return me
+  }
+  app.get('/api/shop', async (req) => items.shop((await player(req)).id))
+  app.post('/api/shop/:kind/:id/purchase', async (req) => {
+    const me = await changing(req)
     const { price } = parse(purchaseSchema, req.body)
-    const { charged, ...result } = await backgrounds.buy(me.id, (req.params as { id: string }).id, price)
+    const { kind, id } = req.params as { kind: string; id: string }
+    const { charged, ...result } = await items.buy(me.id, kind, id, price)
     if (charged) rt.send(me.id, 'wallet:balance', { balance: result.balance })
     return result
   })
-  app.put('/api/me/background', async (req) => {
-    const me = await changeBackground(req)
-    return backgrounds.select(me.id, parse(backgroundSchema, req.body).id)
+  app.put('/api/me/equipped', async (req) => {
+    const me = await changing(req)
+    const { kind, id } = parse(equipSchema, req.body)
+    return items.equip(me.id, kind, id)
+  })
+  app.put('/api/me/goal', async (req) => {
+    const me = await changing(req)
+    return items.setGoal(me.id, parse(goalSchema, req.body))
+  })
+  app.get('/api/progress', async (req) => progress.get((await player(req)).id))
+  app.get('/api/achievements', async (req) => progress.achievements((await player(req)).id))
+  app.post('/api/me/quests/replace', async (req) => {
+    const me = await changing(req)
+    const { period, slot } = parse(replaceQuestSchema, req.body)
+    return progress.replace(me.id, period, slot)
+  })
+  app.post('/api/me/bonus', async (req) => {
+    const me = await changing(req)
+    const result = await progress.bonus(me.id)
+    if (result.granted) rt.send(me.id, 'wallet:balance', { balance: result.balance })
+    return result
+  })
+  app.post('/api/me/relief', async (req) => {
+    const me = await changing(req)
+    const result = await progress.relief(me.id)
+    if (result.granted) rt.send(me.id, 'wallet:balance', { balance: result.balance })
+    return result
   })
   app.get('/api/me/stats', async (req) => {
     const me = await account(req)
@@ -307,6 +338,7 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   app.post('/api/topups', perMinute(10), async (req) => {
     const me = await account(req)
+    if (!config.TOPUP_ENABLED) throw new AppError('FORBIDDEN')
     const body = parse(topupSchema, req.body)
     await profiles.ensure(me.id)
     const fail = body.simulate === 'fail' && config.ALLOW_SIMULATED_FAILURES
@@ -424,19 +456,32 @@ export async function buildApp(config: Config, options: Options = {}) {
     if (rt.hasSockets()) lease.check().catch(logFailure('lease check failed'))
   }, options.leaseCheckMs ?? 3_000)
 
+  // Без игроков базу не будим: пропущенное подождёт до первого подключения.
+  const catchUp = async () => {
+    await progress.readPast()
+    await progress.catchUp()
+    if (!config.TOPUP_ENABLED) await progress.clearTopups()
+  }
+  const rewardTimer = setInterval(() => {
+    if (rt.hasSockets()) catchUp().catch(logFailure('reward catch-up failed'))
+  }, options.rewardCheckMs ?? 60_000)
+
   app.addHook('onReady', async () => {
     await lease.claim()
     await matches.restore()
+    void catchUp().catch(logFailure('reward catch-up failed'))
     queue.start()
     rooms.start()
   })
   app.addHook('preClose', async () => {
     clearInterval(sessionTimer)
     clearInterval(leaseTimer)
+    clearInterval(rewardTimer)
     queue.stop()
     rooms.stop()
     rematches.stop()
     await matches.stop()
+    await progress.stop()
     await rt.close()
   })
   app.addHook('onClose', async () => {

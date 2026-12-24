@@ -1,5 +1,6 @@
 /** Иконки из design/reference.js. */
 const PATHS = {
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.500"/><path d="M8 11V8a4 4 0 018 0v3"/>',
   shop: '<path d="M5 8h14l1 12H4z"/><path d="M8.500 10.500V7a3.500 3.500 0 017 0v3.500"/>',
   felt: '<path d="M12 3a9 9 0 100 18c1.500 0 2-1 1.500-2.200-.6-1.500.3-2.800 2-2.800H18a3 3 0 003-3c0-5.500-4-10-9-10z"/><path d="M7.500 12v.1M9.500 7.800v.1M14.500 7.800v.1"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9v.1M15 15v.1M15 9v.1M9 15v.1"/>',
@@ -33,6 +34,9 @@ const PATHS = {
   wifi: '<path d="M3 9a13 13 0 0118 0M6 13a8.500 8.500 0 0112 0M9.500 16.500a4 4 0 015 0M4 3l16 18"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   more: '<path d="M5 12v.1M12 12v.1M19 12v.1"/>',
+  flame: '<path d="M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 2.500-6.500C11 9 12 6 12 3z"/>',
+  star: '<path d="M12 3l2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/>',
+  trophy: '<path d="M7 4h10v6a5 5 0 01-10 0zM7 6H4c0 3 1 5 3.500 5M17 6h3c0 3-1 5-3.500 5M12 15v4M8 20h8"/>',
 } as const
 
 export type IconName = keyof typeof PATHS

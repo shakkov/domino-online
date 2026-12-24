@@ -80,14 +80,32 @@ body:has(.game[data-felt="carpet"]) {
   }
 }
 .z .toast {
+  width: max-content;
+  white-space: normal;
   position: fixed;
   inset: 20px auto auto 50%;
   margin: 0;
   border: 0;
 }
+.z .rkl b {
+  margin: 0 -4px;
+  white-space: nowrap;
+}
+/* Предметы комплекта ужимаются вместе с карточкой */
+.z .sart > svg {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+}
+.z .stl small {
+  display: inline-block;
+}
 /* Цветные точки выключены в настройках */
 .mono .pip {
   fill: #0e1747;
+}
+.mono .pip.lit {
+  fill: #fff;
 }
 /* Партия */
 .z .game {
@@ -143,6 +161,11 @@ body:has(.game[data-felt="carpet"]) {
 .z .bone .fly {
   display: block;
   position: relative;
+}
+/* Узор стола не просвечивает сквозь бледную кость, иначе её точки не разобрать */
+.z .bone.no .fly {
+  border-radius: 20% / 10%;
+  background: var(--table);
 }
 /* Safari не перерисовывает outline у svg, пока кость сдвигается. Та же рамка отдельным слоем рисуется целиком. */
 .z .bone.can svg,
@@ -653,18 +676,108 @@ body:has(.game[data-felt="carpet"]) {
     padding: 12px 24px 16px;
   }
 }
-/* Карточка покупки одного размера, что бы в ней ни было написано */
-.z .fac .row {
-  min-height: 40px;
-}
-.z .fac .same {
+/* Карточка покупки одного размера: все описания раздела лежат в одной клетке, видно одно */
+.z .fac {
   display: grid;
 }
-.z .fac .same > p {
+.z .fact {
   grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
-.z .fac .same > .size {
+.z .fact.size {
   visibility: hidden;
+}
+.z .fact .row.sp {
+  min-height: 40px;
+}
+.z .fact .do {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+}
+/* Карточка достижения и звание это кнопки, а не ссылки, как в макете */
+.z .ac,
+.z .rkl button {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.z .ac {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  height: 100%;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: var(--soft);
+  color: var(--ink);
+  text-align: left;
+}
+.z .ac:hover {
+  box-shadow: inset 0 0 0 2px var(--table);
+}
+.z .rkl li {
+  padding: 0;
+}
+.z .rkl button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 12px 2px;
+  border-radius: 16px;
+  background: none;
+}
+.z .rkl button[aria-pressed="true"] b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.z .up .avf {
+  animation: zup 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+/* Номер уровня не прячется под картинкой фона */
+.z .lvs .rp:has(.ft) {
+  padding-top: 14px;
+}
+@container z (max-width: 1080px) {
+  .z .rkl {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .z .sets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .z .sets li,
+  .z .sets .big {
+    grid-column: auto;
+  }
+  .z .sets li:first-child {
+    grid-column: 1 / -1;
+  }
+}
+@container z (max-width: 720px) {
+  .z .sit4 .ft {
+    width: 84px;
+  }
+  .z .ac {
+    gap: 12px;
+    padding: 14px;
+  }
+  .z .sets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container z (max-width: 360px) {
+  .z .rkl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 /* Двери в лобби: настоящий radio лежит поверх, рамку рисует сама дверь */
 .z .ld .door input {
@@ -799,5 +912,54 @@ body:has(.game[data-felt="carpet"]) {
   }
   .z .pro .ft + .ft {
     display: none;
+  }
+}
+/* Блок «Сегодня», пока данные загружаются: пустой, но уже нужной высоты */
+.z .day.wait > * {
+  visibility: hidden;
+}
+/* Имя соперника со звездой уровня: в многоточие уходит только ник */
+.z .pl .nm > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Кнопка «К бонусу и заданиям»: блок встаёт под шапкой, а не под ней */
+.z .day {
+  scroll-margin: 90px 0;
+}
+/* У бота нет уровня, и его столбец короче: оба аватара всё равно стоят на одной высоте */
+.z .vs {
+  align-items: flex-start;
+}
+/* Рамок больше шести: переносим столько, сколько не поместилось */
+.z .avs.fr {
+  grid-template-columns: repeat(auto-fill, 56px);
+}
+@container z (max-width: 720px) {
+  .z .avs.fr {
+    grid-template-columns: repeat(auto-fill, 52px);
+  }
+}
+/* Самый узкий телефон: кнопка под текстом, иначе он идёт по слову в строке */
+@container z (max-width: 350px) {
+  .z .earn li {
+    flex-wrap: wrap;
+  }
+  .z .earn li > span:nth-child(2) {
+    flex-basis: 70%;
+  }
+  .z .earn li > :nth-child(3):not(.tag) {
+    flex: 1 0 100%;
+  }
+  .z .ll .bar {
+    width: 48px;
+  }
+  .z .lvc > .lvl {
+    width: 44px;
+    height: 44px;
+  }
+  .z .lvc b {
+    font-size: 17px;
   }
 }

@@ -6,6 +6,9 @@ const byte = () => Math.floor(Math.random() * 256)
 
 export type Player = { page: Page; nickname: string; code: string }
 
+/** Окно нового уровня. Приходит поверх чего угодно, поэтому тесты закрывают его сами. */
+export const levelUp = (page: Page) => page.getByRole('dialog', { name: /^Нов(ый уровень|ое звание)$/ })
+
 /** Новый игрок в отдельном окне: ник, пароль, код восстановления. */
 export async function newPlayer(browser: Browser, viewport = { width: 1440, height: 900 }): Promise<Player> {
   const context = await browser.newContext({
@@ -15,6 +18,9 @@ export async function newPlayer(browser: Browser, viewport = { width: 1440, heig
     extraHTTPHeaders: { 'x-forwarded-for': `10.${byte()}.${byte()}.${byte()}` },
   })
   const page = await context.newPage()
+  await page.addLocatorHandler(levelUp(page), () =>
+    levelUp(page).getByRole('button', { name: 'Дальше' }).click(),
+  )
   const nickname = `P_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
   await page.goto('/signup')
   await page.getByLabel('Ник', { exact: true }).fill(nickname)
@@ -36,6 +42,26 @@ export async function newPlayer(browser: Browser, viewport = { width: 1440, heig
 export const balanceOf = async (page: Page) => {
   const label = await page.locator('.bal').getAttribute('aria-label')
   return Number(label?.replace(/\D/g, ''))
+}
+
+/** Монеты для покупок: тестовому серверу нужен TOPUP_ENABLED=true. Не больше 10 000 на игрока. */
+export async function addCoins(page: Page, amount: number) {
+  const sent = await page.request.post('/api/topups', {
+    data: { amount, clientKey: crypto.randomUUID() },
+    headers: { origin: new URL(page.url()).origin },
+  })
+  expect(sent.status()).toBe(200)
+  await page.reload()
+}
+/** Карточка в магазине. */
+export const card = (page: Page, name: string) => page.locator('button.fc', { hasText: name })
+/** Описание выбранного предмета: рядом лежат невидимые копии, по которым держится высота. */
+export const fact = (page: Page) => page.locator('.fact:not(.size)')
+
+/** Сколько монет принесли и унесли партии. Награды за задания и уровни сюда не входят. */
+export const matchCoins = async (page: Page): Promise<number> => {
+  const { items } = await (await page.request.get('/api/wallet/entries?kind=match')).json()
+  return items.reduce((sum: number, e: { amount: number }) => sum + e.amount, 0)
 }
 
 /** Один шаг за игрока: первая подходящая кость или базар. true, если партия закончилась. */

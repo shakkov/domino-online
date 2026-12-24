@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { disconnect } from '../features/match/socket.ts'
+import { type Honors, HonorsPicker } from '../features/profile/look.tsx'
 import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
 import { CodeDialog, NewCodeDialog } from '../features/profile/recovery.tsx'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
@@ -15,17 +16,21 @@ import { NoMatchesArt } from '../ui/brand.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
+import { titleOf } from '../ui/skins.ts'
 import {
   Alert,
-  Avatar,
+  Bar,
   Button,
   Dialog,
   DialogHead,
   Field,
   Filter,
+  FramedAvatar,
   focusInvalid,
+  Level,
   LoadError,
   Skeleton,
+  SubTabs,
 } from '../ui/ui.tsx'
 import { ListSkeleton, RecentMatches } from './lobby.tsx'
 import { MoreButton } from './wallet.tsx'
@@ -36,23 +41,9 @@ const TABS = [
   { to: '/profile/settings', label: 'Настройки' },
 ] as const
 
-export function Tabs({ at }: { at: (typeof TABS)[number]['to'] }) {
-  return (
-    <nav className="sub" aria-label="Разделы кабинета">
-      {TABS.map(({ to, label }) => (
-        <Link
-          key={to}
-          to={to}
-          className={to === at ? 'on' : ''}
-          activeProps={{}}
-          aria-current={to === at ? 'page' : undefined}
-        >
-          {label}
-        </Link>
-      ))}
-    </nav>
-  )
-}
+export const Tabs = ({ at }: { at: (typeof TABS)[number]['to'] }) => (
+  <SubTabs label="Разделы кабинета" at={at} tabs={TABS} />
+)
 
 export function Profile() {
   const me = useQuery(queries.me).data
@@ -62,6 +53,7 @@ export function Profile() {
   const empty = matches.data?.pages[0]?.items.length === 0
   const today = me && new Date(me.createdAt).toDateString() === new Date().toDateString()
   const s = stats.data
+  const title = titleOf(me?.equipped.title)
   const rows: [string, string][] = s
     ? [
         ['Рейтинг', money(s.rating)],
@@ -77,10 +69,21 @@ export function Profile() {
     <Shell section="profile">
       <main className="main">
         <section className="who">
-          <Avatar id={me?.avatarId ?? 0} size={96} name={me?.nickname ?? ''} />
+          <FramedAvatar
+            id={me?.avatarId ?? 0}
+            frame={me?.equipped.frame}
+            size={96}
+            name={me?.nickname ?? ''}
+          />
           <div style={{ flex: '1 1 220px' }}>
             <h1>{me?.nickname}</h1>
             <p className="mute">
+              {title && (
+                <>
+                  <b style={{ color: 'var(--ink)' }}>{title}</b>
+                  {' · '}
+                </>
+              )}
               {me && (today ? 'зарегистрирован сегодня' : `играет с ${longDate(me.createdAt)}`)}
             </p>
           </div>
@@ -89,6 +92,7 @@ export function Profile() {
           </Link>
         </section>
         <Tabs at="/profile" />
+        <LevelCard />
         <section className="col">
           <GameSwitch light />
           {s ? (
@@ -122,6 +126,29 @@ export function Profile() {
         )}
       </main>
     </Shell>
+  )
+}
+
+/** Уровень и опыт. Без данных карточки нет, остальной кабинет работает. */
+function LevelCard() {
+  const { data, isPending } = useQuery(queries.progress)
+  if (isPending) return <Skeleton height={88} radius={22} />
+  if (!data) return null
+  const { level, stars, xp, xpNext } = data
+  return (
+    <Link className="lvc" to="/profile/levels">
+      <Level n={level} size={56} />
+      <span>
+        <b>
+          {level}-й уровень{stars > 0 && `, звёзд ${money(stars)}`}
+        </b>
+        <Bar value={xp} max={xpNext} label="Опыт" />
+        <span className="sm num mute">
+          {money(xp)} из {money(xpNext)} опыта
+        </span>
+      </span>
+      <span className="b sec">Награды</span>
+    </Link>
   )
 }
 
@@ -233,11 +260,23 @@ export function Settings() {
   const navigate = useNavigate()
   const nickname = useNickname(me?.nickname ?? '')
   const [avatarId, setAvatarId] = useState(me?.avatarId ?? 0)
+  const [honors, setHonors] = useState<Honors>({
+    frame: me?.equipped.frame ?? 'none',
+    title: me?.equipped.title ?? 'none',
+  })
   const [dialog, setDialog] = useState<'password' | 'code' | 'delete' | null>(null)
   const save = useMutation({
-    mutationFn: () => api.updateProfile(nickname.value, avatarId),
+    mutationFn: async () => {
+      const next = await api.updateProfile(nickname.value, avatarId)
+      for (const kind of ['frame', 'title'] as const) {
+        if (honors[kind] !== next.equipped[kind])
+          next.equipped = (await api.equip(kind, honors[kind])).equipped
+      }
+      return next
+    },
     onSuccess: (next) => {
       queryClient.setQueryData(queries.me.queryKey, next)
+      void queryClient.invalidateQueries({ queryKey: queries.shop.queryKey })
       toast('check', 'Профиль сохранён')
     },
     onError: nickname.fail,
@@ -276,6 +315,7 @@ export function Settings() {
                 )}
                 <NicknameField state={nickname} />
                 <AvatarPicker value={avatarId} onChange={setAvatarId} />
+                <HonorsPicker avatarId={avatarId} value={honors} onChange={setHonors} />
                 <Button
                   type="submit"
                   style={{ alignSelf: 'flex-start' }}
@@ -305,6 +345,12 @@ export function Settings() {
                 note="Свой цвет для каждого числа в домино"
                 checked={settings.colorDots}
                 onChange={(colorDots) => settings.set({ colorDots })}
+              />
+              <Switch
+                title="Скины соперника"
+                note="Если выключить, его кости и шашки будут обычными"
+                checked={settings.rivalSkins}
+                onChange={(rivalSkins) => settings.set({ rivalSkins })}
               />
               <Switch
                 title="Чат с соперниками"

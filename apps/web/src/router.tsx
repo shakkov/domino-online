@@ -3,6 +3,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  Link,
   Outlet,
   type ParsedLocation,
   redirect,
@@ -17,19 +18,21 @@ import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
 import { Forgot, Login, Onboard, SaveCode, SignUp } from './routes/auth.tsx'
 import { NotFound, ServerError } from './routes/errors.tsx'
-import { Felts } from './routes/felts.tsx'
 import { FairCheck, MatchReview } from './routes/history.tsx'
 import { Landing } from './routes/landing.tsx'
+import { Levels } from './routes/levels.tsx'
 import { Lobby, LobbyLoading } from './routes/lobby.tsx'
 import { Match } from './routes/match.tsx'
 import { History, Profile, Settings } from './routes/profile.tsx'
+import { AchievementList, Quests } from './routes/quests.tsx'
 import { Room, RoomJoin, RoomNew } from './routes/rooms.tsx'
 import { Rules } from './routes/rules.tsx'
 import { Search } from './routes/search.tsx'
-import { Topup, Wallet } from './routes/wallet.tsx'
-import { FeltPatterns } from './ui/felts.tsx'
+import { SetPage, Sets, Shop } from './routes/shop.tsx'
+import { Wallet } from './routes/wallet.tsx'
 import { Icon } from './ui/icons.tsx'
-import { CoinIcon, Toast } from './ui/ui.tsx'
+import { FeltPatterns } from './ui/items.tsx'
+import { CoinIcon, Medal, Toast } from './ui/ui.tsx'
 
 function Root() {
   const colorDots = useSettings((s) => s.colorDots)
@@ -45,10 +48,27 @@ function Root() {
       {notice && (
         <Toast
           key={notice.id}
-          icon={notice.icon === 'coin' ? <CoinIcon size={24} /> : <Icon name={notice.icon} />}
+          icon={
+            notice.award ? (
+              <Medal tier={notice.award.tier} size={44} />
+            ) : notice.icon === 'coin' ? (
+              <CoinIcon size={24} />
+            ) : (
+              <Icon name={notice.icon} />
+            )
+          }
+          {...(notice.award && { className: 'ach', wait: 5_000 })}
           onDone={clearToast}
         >
-          {notice.text}
+          {notice.award ? (
+            <Link to="/quests/achievements" onClick={clearToast}>
+              <b>{notice.award.title}</b>
+              <br />
+              {notice.text}
+            </Link>
+          ) : (
+            notice.text
+          )}
         </Toast>
       )}
     </div>
@@ -92,6 +112,10 @@ const app = createRoute({
   pendingMs: 200,
 })
 const inApp = { getParentRoute: () => app }
+/** Предмет, с которого открыть раздел магазина. */
+const shownItem = (s: Record<string, unknown>): { item?: string | undefined } => ({
+  item: typeof s.item === 'string' ? s.item : undefined,
+})
 
 const routes = [
   createRoute({ ...guest, path: '/', component: Landing }),
@@ -184,14 +208,14 @@ const routes = [
     createRoute({ ...inApp, path: '/wallet', component: Wallet, staticData: { title: 'Кошелёк' } }),
     createRoute({
       ...inApp,
+      // Старый адрес: пополнения больше нет, монеты дают за игру.
       path: '/wallet/topup',
-      component: Topup,
-      staticData: { title: 'Пополнение' },
-      // simulate=fail показывает сбой пополнения там, где сервер это разрешает.
-      validateSearch: (s: Record<string, unknown>): { simulate?: 'fail' } =>
-        s.simulate === 'fail' ? { simulate: 'fail' } : {},
+      beforeLoad: () => {
+        throw redirect({ to: '/wallet', replace: true })
+      },
     }),
     createRoute({ ...inApp, path: '/profile', component: Profile, staticData: { title: 'Кабинет' } }),
+    createRoute({ ...inApp, path: '/profile/levels', component: Levels, staticData: { title: 'Уровни' } }),
     createRoute({ ...inApp, path: '/profile/history', component: History, staticData: { title: 'Партии' } }),
     createRoute({
       ...inApp,
@@ -208,8 +232,50 @@ const routes = [
     createRoute({
       ...inApp,
       path: '/shop',
-      component: Felts,
+      component: () => <Shop kind="background" />,
+      validateSearch: shownItem,
       staticData: { title: 'Магазин' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/shop/tile',
+      component: () => <Shop kind="tile" />,
+      validateSearch: shownItem,
+      staticData: { title: 'Магазин: кости' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/shop/checkers',
+      component: () => <Shop kind="checkers" />,
+      validateSearch: shownItem,
+      staticData: { title: 'Магазин: шашки' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/shop/dice',
+      component: () => <Shop kind="dice" />,
+      validateSearch: shownItem,
+      staticData: { title: 'Магазин: кубики' },
+    }),
+    createRoute({ ...inApp, path: '/shop/sets', component: Sets, staticData: { title: 'Комплекты' } }),
+    createRoute({ ...inApp, path: '/shop/sets/$id', component: SetPage, staticData: { title: 'Комплект' } }),
+    createRoute({
+      ...inApp,
+      path: '/quests',
+      component: () => <Quests period="d" />,
+      staticData: { title: 'Задания' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/quests/week',
+      component: () => <Quests period="w" />,
+      staticData: { title: 'Задания недели' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/quests/achievements',
+      component: AchievementList,
+      staticData: { title: 'Достижения' },
     }),
     createRoute({
       ...inApp,

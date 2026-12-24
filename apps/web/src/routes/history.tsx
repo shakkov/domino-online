@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { NamedTile, Remains } from '../features/match/domino/Hands.tsx'
+import { boardSkins, tileSkins, useLooks } from '../features/match/looks.ts'
 import { nardyLines } from '../features/match/nardy/lines.ts'
 import { GAME_FULL, resultLabel } from '../features/match/texts.ts'
 import { failureOf, queries } from '../lib/api.ts'
@@ -11,8 +12,8 @@ import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, plural, signed, when } from '../lib/format.ts'
 import { savedFair } from '../lib/session.ts'
 import { TableChain, tileName, toChain } from '../ui/domino.tsx'
-import { feltOf } from '../ui/felts.tsx'
 import { Icon } from '../ui/icons.tsx'
+import { feltOf } from '../ui/items.tsx'
 import { Board, BorneOff, positionOf, RollItem } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { Alert, BackLink, CoinIcon, CopyButton, LoadError, Skeleton } from '../ui/ui.tsx'
@@ -87,12 +88,13 @@ const ToFair = ({ id, children }: { id: string; children: ReactNode }) => (
 
 function DominoReview({ m }: { m: DominoDetail }) {
   const chain = toChain(m.chain, m.opening)
+  const skinOf = tileSkins(m.moves, m.you, useLooks(m.looks, m.you))
   return (
     <>
       <div className="tbl" data-felt={useFelt()} style={{ height: 380, flex: 'none' }}>
         {chain ? (
           <div className="ch">
-            <TableChain chain={chain} />
+            <TableChain chain={chain} skinOf={skinOf} />
           </div>
         ) : (
           <p style={{ margin: 'auto', color: '#fff' }}>До первого хода дело не дошло</p>
@@ -125,7 +127,7 @@ function DominoReview({ m }: { m: DominoDetail }) {
 }
 
 /** Партию показываем на фоне, который выбран сейчас. */
-const useFelt = () => feltOf(useQuery(queries.me).data?.background)
+const useFelt = () => feltOf(useQuery(queries.me).data?.equipped.background)
 
 const FIRST_LINES = 12
 const boardLabel = 'Доска в конце партии'
@@ -134,12 +136,13 @@ function NardyReview({ m }: { m: NardyDetail }) {
   const [all, setAll] = useState(false)
   const lines = nardyLines(m.moves, m.you, m.opponent.nickname)
   const rival = rivalOf(m)
+  const skins = boardSkins(useLooks(m.looks, m.you))
   const pos = positionOf(m.points[m.you], m.points[rival])
   return (
     <>
       <div className="nb big" data-felt={useFelt()}>
         <div className="ch">
-          <Board pos={pos} off={[m.off[m.you], m.off[rival]]} label={boardLabel} />
+          <Board pos={pos} off={[m.off[m.you], m.off[rival]]} skins={skins} label={boardLabel} />
         </div>
       </div>
       <div className="two">

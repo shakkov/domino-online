@@ -7,11 +7,13 @@ import type {
   MatchFinished,
   ServerEvents,
 } from '@domino/contracts'
+import { MAX_LEVEL } from '@domino/contracts'
 import { createSeed } from '@domino/fair'
 import { io, type Socket } from 'socket.io-client'
 import { patchMe, queries, queryClient, refreshAccount } from '../../lib/api.ts'
 import { nav } from '../../lib/nav.ts'
 import { savedFair } from '../../lib/session.ts'
+import { announce } from '../progress/rewards.ts'
 import { live } from './store.ts'
 
 let socket: Socket<ServerEvents, ClientEvents> | null = null
@@ -99,6 +101,13 @@ export function connect() {
     if (chat.some((m) => m.id === message.id)) return
     const mine = view?.you === message.seat
     live.set({ chat: [...chat, message], unread: mine ? unread : unread + 1 })
+  })
+  s.on('progress:updated', (progress) => {
+    if (progress.matchId) live.set({ progress })
+    patchMe({ level: Math.min(MAX_LEVEL, progress.levelAfter) })
+    for (const key of ['progress', 'achievements', 'entries', ...(progress.items.length ? ['shop'] : [])])
+      void queryClient.invalidateQueries({ queryKey: [key] })
+    announce(progress)
   })
   s.on('wallet:balance', ({ balance }) => patchMe({ balance }))
   s.on('room:updated', (room) => {

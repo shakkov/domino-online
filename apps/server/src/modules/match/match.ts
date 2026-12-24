@@ -1,6 +1,7 @@
 import type {
   FinishReason,
   Game,
+  Look,
   MatchFinished,
   MatchMode,
   Outcome,
@@ -18,6 +19,8 @@ import { matchEvents, matches, matchPlayers, playerStats, profiles } from '../..
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
+import { PLAIN_LOOK } from '../items/catalog.ts'
+import { looksOf } from '../items/items.ts'
 import { BOT, toPlayer } from '../profile/profile.ts'
 import { lockStats, openStats, ratingOf } from '../profile/stats.ts'
 import type { Wallet } from '../wallet/wallet.ts'
@@ -29,6 +32,7 @@ type Timer = ReturnType<typeof setTimeout>
 type LiveSeat = {
   userId: string | null
   player: Player
+  look: Look
   seed: string | null
   reserveMs: number
   online: boolean
@@ -134,6 +138,7 @@ export class Matches {
     let balances = new Map<string, number>()
     let found: (typeof profiles.$inferSelect)[] = []
     let ratings = new Map<string, number>()
+    let looks = new Map<string, Look>()
     try {
       await this.write(async (tx) => {
         startsAt = Date.now() + this.timing.startDelay
@@ -146,6 +151,7 @@ export class Matches {
           .for('share')
         if (found.filter((p) => p.nickname).length !== humans.length) throw new AppError('NOT_FOUND')
         ratings = await openStats(tx, game, humans)
+        looks = await looksOf(tx, humans)
         await tx.insert(matches).values({
           id,
           game,
@@ -164,6 +170,7 @@ export class Matches {
             userId: users[seat],
             reserveMs: this.timing.reserve,
             ratingBefore: mode === 'ranked' ? ratings.get(users[seat] ?? '') : null,
+            look: looks.get(users[seat] ?? '') ?? PLAIN_LOOK,
           })),
         )
         if (stake > 0) balances = await this.wallet.holdStakes(tx, id, stake, humans)
@@ -186,6 +193,7 @@ export class Matches {
           userId === null
             ? BOT
             : toPlayer(found.find((p) => p.userId === userId) ?? null, ratings.get(userId) ?? null),
+        look: looks.get(userId ?? '') ?? PLAIN_LOOK,
         seed: userId === null ? '' : null,
         reserveMs: this.timing.reserve,
         online: true,
@@ -601,6 +609,7 @@ export class Matches {
       mode: live.mode,
       opponent: live.seats[other(seat)].player,
       yourRating: player.rating ?? 0,
+      looks: this.looks(live),
       stake: live.stake,
       you: seat,
       dealHash: live.hash,
@@ -609,6 +618,8 @@ export class Matches {
       serverNow: Date.now(),
     })
   }
+
+  private looks = (live: Live): [Look, Look] => [live.seats[0].look, live.seats[1].look]
 
   private broadcast(live: Live) {
     for (const seat of SEATS) this.sendState(live, seat)
@@ -629,6 +640,7 @@ export class Matches {
       matchId: live.id,
       version: live.version,
       stake: live.stake,
+      looks: this.looks(live),
       lastEvents: live.lastEvents.map((e) => rules.publicEvent(e, seat)),
       log: live.log.map((e) => rules.publicEvent(e, seat)),
       clock: {
@@ -697,6 +709,7 @@ export class Matches {
       const seat = (p: typeof first): LiveSeat => ({
         userId: p.seat.userId,
         player: p.seat.userId ? toPlayer(p.profile, ratings[p.seat.seat] ?? null) : BOT,
+        look: p.seat.look ?? PLAIN_LOOK,
         seed: p.seat.userId ? p.seat.seed : '',
         reserveMs: p.seat.reserveMs,
         online: true,

@@ -4,6 +4,7 @@ import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_FULL } from '../features/match/texts.ts'
+import { EarnButton } from '../features/progress/relief.tsx'
 import { OwnStake, StakePicker } from '../features/stake/StakePicker.tsx'
 import { useStake } from '../features/stake/stake.ts'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
@@ -76,9 +77,7 @@ export function RoomNew() {
           Открыть комнату
         </Button>
       ) : (
-        <Link className="b big full" to="/wallet/topup">
-          Пополнить баланс
-        </Link>
+        <EarnButton />
       )}
     </Dialog>
   )
@@ -241,9 +240,7 @@ function RoomConfirm({ room }: { room: RoomInfo }) {
           Отказаться
         </Link>
         {poor ? (
-          <Link className="b" to="/wallet/topup">
-            Пополнить
-          </Link>
+          <EarnButton className="" />
         ) : (
           <Button data-autofocus busy={join.isPending} busyLabel="Садимся" onClick={() => join.mutate()}>
             Сесть за стол

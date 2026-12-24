@@ -1,12 +1,17 @@
 import {
+  type ItemKind,
   type Page,
+  RELIEF_BELOW,
+  RELIEF_TO,
+  type ReliefResult,
   SIGNUP_BONUS,
   TOPUP_DAY_LIMIT,
   type TopupResult,
   type WalletEntry,
+  type WalletFilter,
   type WalletKind,
 } from '@domino/contracts'
-import { and, asc, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import type { Db, Tx } from '../../db/index.ts'
 import { matches, matchPlayers, profiles, topups, walletEntries, wallets } from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
@@ -16,6 +21,15 @@ const PAGE = 20
 const DAY = 24 * 60 * 60_000
 /** Пополнение, оборванное падением сервера, перестаёт занимать лимит через 5 минут. */
 const PENDING_TTL = 5 * 60_000
+/** Сколько монет остаётся после списания тестовых пополнений, если они были. */
+const CLEARED_LEFT = 1_000
+const UNCLEARED = and(eq(topups.provider, 'test'), eq(topups.status, 'succeeded'), isNull(topups.clearedAt))
+/** Что показывает каждый фильтр истории. Старые пополнения видны только среди всех операций. */
+const KINDS: Record<WalletFilter, WalletKind[]> = {
+  match: ['stake_hold', 'payout', 'refund'],
+  reward: ['signup_bonus', 'daily_bonus', 'quest', 'level', 'achievement', 'relief'],
+  purchase: ['purchase'],
+}
 
 export interface TopupProvider {
   readonly name: string
@@ -37,7 +51,30 @@ type Entry = {
   key: string
   matchId?: string
   topupId?: string
-  backgroundId?: string
+  item?: string
+}
+/** Монеты в подарок: бонус, задание, достижение или уровень. */
+export type Gift = Pick<Entry, 'userId' | 'amount' | 'key' | 'item'> & {
+  kind: 'daily_bonus' | 'quest' | 'level' | 'achievement'
+}
+
+const itemOf = (item: string) => {
+  const [kind, id = ''] = item.split(':')
+  return { kind: kind as ItemKind, id }
+}
+
+/** item задания: «id:цель», достижения: «цепочка:ступень». */
+const parts = (item: string | null): [string, number] => {
+  const [id = '', number] = (item ?? '').split(':')
+  return [id, Number(number)]
+}
+const questOf = (item: string | null) => {
+  const [id, target] = parts(item)
+  return { id, target }
+}
+const tierOf = (item: string | null) => {
+  const [series, tier] = parts(item)
+  return { series, tier }
 }
 
 /** Единственное место, где меняется баланс. */
@@ -78,7 +115,7 @@ export class Wallet {
           balanceAfter: after,
           matchId: e.matchId,
           topupId: e.topupId,
-          backgroundId: e.backgroundId,
+          item: e.item,
           idempotencyKey: e.key,
         })
         .onConflictDoNothing({ target: walletEntries.idempotencyKey })
@@ -128,11 +165,71 @@ export class Wallet {
     )
   }
 
-  /** Списывает цену фона и возвращает новый баланс. */
-  async buyBackground(tx: Tx, userId: string, backgroundId: string, price: number): Promise<number> {
-    const key = `background:${userId}:${backgroundId}`
-    const balances = await this.post(tx, [{ userId, kind: 'purchase', amount: -price, backgroundId, key }])
+  /** Списывает цену предмета и возвращает новый баланс. item: «вид:id». */
+  async buyItem(tx: Tx, userId: string, item: string, price: number): Promise<number> {
+    const key = `item:${userId}:${item}`
+    const balances = await this.post(tx, [{ userId, kind: 'purchase', amount: -price, item, key }])
     return balances.get(userId) ?? 0
+  }
+
+  give(tx: Tx, gifts: Gift[]) {
+    return this.post(tx, gifts)
+  }
+
+  async reliefTaken(userId: string, day: string, db: Db | Tx = this.db): Promise<boolean> {
+    const rows = await db
+      .select({ id: walletEntries.id })
+      .from(walletEntries)
+      .where(eq(walletEntries.idempotencyKey, `relief:${userId}:${day}`))
+    return rows.length > 0
+  }
+
+  /**
+   * Списывает монеты тестовых пополнений, но оставляет не меньше CLEARED_LEFT тому, у кого столько было.
+   * Что игрок не в партии, проверяет вызывающий. Отдаёт новый баланс или null, если он не изменился.
+   */
+  async clearTopups(tx: Tx, userId: string): Promise<number | null> {
+    const balance = await this.lock(tx, userId)
+    const cleared = await tx
+      .update(topups)
+      .set({ clearedAt: new Date() })
+      .where(and(eq(topups.userId, userId), UNCLEARED))
+      .returning({ id: topups.id, amount: topups.amount })
+    const [last] = cleared
+      .map((t) => t.id)
+      .sort()
+      .reverse()
+    const left = Math.max(
+      balance - cleared.reduce((sum, t) => sum + t.amount, 0),
+      Math.min(balance, CLEARED_LEFT),
+    )
+    if (!last || left === balance) return null
+    const key = `topup_reset:${userId}:${last}`
+    await this.post(tx, [{ userId, kind: 'topup_reset', amount: left - balance, topupId: last, key }])
+    return left
+  }
+
+  /** У кого остались монеты тестовых пополнений. */
+  async withTopups(): Promise<string[]> {
+    const rows = await this.db.selectDistinct({ userId: topups.userId }).from(topups).where(UNCLEARED)
+    return rows.map((r) => r.userId)
+  }
+
+  /** Доводит счёт до RELIEF_TO. Повтор за день: granted 0. Что игрок не в партии, проверяет вызывающий. */
+  async relieve(tx: Tx, userId: string, day: string): Promise<ReliefResult> {
+    const balance = await this.lock(tx, userId)
+    if (await this.reliefTaken(userId, day, tx)) return { granted: 0, balance }
+    if (balance >= RELIEF_BELOW) throw new AppError('RELIEF_UNAVAILABLE')
+    const granted = RELIEF_TO - balance
+    await this.post(tx, [{ userId, kind: 'relief', amount: granted, key: `relief:${userId}:${day}` }])
+    return { granted, balance: RELIEF_TO }
+  }
+
+  /** Блокирует кошелёк до конца транзакции и отдаёт баланс. */
+  async lock(tx: Tx, userId: string): Promise<number> {
+    const [row] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).for('update')
+    if (!row) throw new Error('Нет кошелька')
+    return row.balance
   }
 
   async topupRemaining(userId: string, db: Db | Tx = this.db): Promise<number> {
@@ -207,15 +304,10 @@ export class Wallet {
 
   async entries(
     userId: string,
-    filter: 'match' | 'topup' | undefined,
+    filter: WalletFilter | undefined,
     cursor?: string,
   ): Promise<Page<WalletEntry>> {
-    const kinds: WalletKind[] | null =
-      filter === 'match'
-        ? ['stake_hold', 'payout', 'refund']
-        : filter === 'topup'
-          ? ['topup', 'signup_bonus']
-          : null
+    const kinds = filter && KINDS[filter]
     const rows = await this.db
       .select({
         entry: walletEntries,
@@ -251,7 +343,10 @@ export class Wallet {
         opponent: game ? (opponent ?? DELETED) : null,
         game,
         cancelled: status === 'cancelled',
-        backgroundId: entry.backgroundId,
+        item: entry.kind === 'purchase' ? itemOf(entry.item ?? `background:${entry.backgroundId}`) : null,
+        level: entry.kind === 'level' ? Number(entry.item) : null,
+        quest: entry.kind === 'quest' ? questOf(entry.item) : null,
+        achievement: entry.kind === 'achievement' ? tierOf(entry.item) : null,
         createdAt: entry.createdAt.toISOString(),
       }),
     )

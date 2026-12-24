@@ -53,6 +53,7 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
     APP_URL: ORIGIN,
     ALLOW_SIMULATED_FAILURES: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
+    TOPUP_ENABLED: 'true',
   })
   let app: App
   let base = ''
@@ -62,6 +63,7 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
       timing: next,
       sessionCheckMs: 150,
       leaseCheckMs: 50,
+      rewardCheckMs: 150,
     })
     await app.listen({ port: 0, host: '127.0.0.1' })
     base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
