@@ -769,3 +769,9 @@ body:has(.game[data-felt="carpet"]) {
     overflow-y: hidden;
   }
 }
+/* Клавиатура телефона поднимает нижнее меню на середину экрана, прямо на кнопки под полем. */
+@media (pointer: coarse) {
+  .z .tabs.typing {
+    visibility: hidden;
+  }
+}

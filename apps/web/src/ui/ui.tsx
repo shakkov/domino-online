@@ -262,6 +262,27 @@ export function Dialog(props: { label: string; wide?: boolean; onClose?: () => v
       el?.close()
     }
   }, [])
+  // Клавиатура телефона ложится поверх страницы, и окно у нижнего края оказывалось под ней вместе с полем.
+  useEffect(() => {
+    const el = ref.current
+    const view = window.visualViewport
+    if (!el || !view) return
+    const lift = () => {
+      const covered = view.scale === 1 ? el.offsetHeight - view.height - view.offsetTop : 0
+      const padding = covered > 100 ? `${Math.round(covered)}px` : ''
+      if (el.style.paddingBottom === padding) return
+      el.style.paddingBottom = padding
+      if (padding && el.contains(document.activeElement))
+        document.activeElement?.scrollIntoView({ block: 'nearest' })
+    }
+    lift()
+    view.addEventListener('resize', lift)
+    view.addEventListener('scroll', lift)
+    return () => {
+      view.removeEventListener('resize', lift)
+      view.removeEventListener('scroll', lift)
+    }
+  }, [])
   return (
     <dialog
       ref={ref}

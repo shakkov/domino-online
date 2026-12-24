@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { queries } from '../lib/api.ts'
 import { money } from '../lib/format.ts'
+import { useTyping } from '../lib/hooks.ts'
 import { Icon } from './icons.tsx'
 import { Avatar, Coin, Count, Logo } from './ui.tsx'
 
@@ -33,6 +34,7 @@ export function Shell({ section, children, overlay, loading }: Props) {
       </Link>
     ))
   const guest = !me && !loading
+  const typing = useTyping()
   return (
     <>
       <div className="app">
@@ -65,7 +67,7 @@ export function Shell({ section, children, overlay, loading }: Props) {
         </header>
         {children}
         {!guest && (
-          <nav className="tabs" aria-label="Разделы">
+          <nav className={`tabs ${typing ? 'typing' : ''}`} aria-label="Разделы">
             {links(true)}
           </nav>
         )}

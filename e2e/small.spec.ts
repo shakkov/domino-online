@@ -106,3 +106,27 @@ test('вкладки листаются вбок и не сдвигаются п
   await page.mouse.wheel(60, 0)
   await expect.poll(() => tabs.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0)
 })
+
+test('нижнее меню на телефоне уступает место клавиатуре и возвращается', async ({ browser }) => {
+  const { page } = await newPlayer(browser, { width: 390, height: 664 })
+  const state = await page.context().storageState()
+  const context = await browser.newContext({
+    storageState: state,
+    viewport: { width: 390, height: 664 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  const phone = await context.newPage()
+  await phone.goto('/lobby')
+  const tabs = phone.locator('nav.tabs')
+  await expect(tabs).toBeVisible()
+  await phone.locator('.st', { hasText: 'Своя' }).tap()
+  await expect(phone.locator('.oi input')).toBeFocused()
+  await expect(tabs).toBeHidden()
+  await phone.locator('.oi input').fill('137')
+  await phone.locator('.oi input').blur()
+  await expect(tabs).toBeVisible()
+  await phone.getByRole('button', { name: 'Найти соперника' }).tap()
+  await expect(phone.getByRole('heading', { name: 'Ищем соперника' })).toBeVisible()
+  await context.close()
+})
