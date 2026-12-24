@@ -24,6 +24,19 @@ export const coins = (n: number) => `${money(n)} ${plural(n, 'монета', 'м
 /** «1 монеты», «2 монет»: столько не хватает. */
 export const coinsLack = (n: number) => `${money(n)} ${plural(n, 'монеты', 'монет', 'монет')}`
 
+export const NOT_WHOLE = 'Введите целое число монет, без точек и букв.'
+export const isWhole = (text: string) => /^\d+$/.test(text)
+/**
+ * Набранная сумма без пробелов между разрядами. Точку и буквы не выбрасываем:
+ * из «99.5» получилось бы 995, и ошибку никто бы не заметил.
+ */
+export const typedSum = (value: string, digits: number) => {
+  const text = value.replace(/\s/g, '')
+  return /^\d*$/.test(text) ? text.replace(/^0+/, '').slice(0, digits) : text.slice(0, 12)
+}
+/** Та же сумма для поля: целое число с разрядами, остальное как набрано. */
+export const shownSum = (text: string) => (isWhole(text) ? money(Number(text)) : text)
+
 const time = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' })
 const day = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' })
 const fullDay = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric' })

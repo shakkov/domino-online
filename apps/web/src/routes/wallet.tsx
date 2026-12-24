@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
-import { lowerFirst, money, signed, when } from '../lib/format.ts'
+import { isWhole, lowerFirst, money, NOT_WHOLE, shownSum, signed, typedSum, when } from '../lib/format.ts'
 import { feltName } from '../ui/felts.tsx'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { Shell } from '../ui/Shell.tsx'
@@ -184,11 +184,13 @@ export function Topup() {
   const typed = pack === null && custom !== ''
   const problem = spent
     ? null
-    : typed && (amount < TOPUP_MIN || amount > TOPUP_MAX)
-      ? `Можно добавить от ${money(TOPUP_MIN)} до ${money(TOPUP_MAX)} монет за раз.`
-      : amount > remaining
-        ? `Сейчас можно добавить не больше ${money(remaining)}.`
-        : null
+    : typed && !isWhole(custom)
+      ? NOT_WHOLE
+      : typed && (amount < TOPUP_MIN || amount > TOPUP_MAX)
+        ? `Можно добавить от ${money(TOPUP_MIN)} до ${money(TOPUP_MAX)} монет за раз.`
+        : amount > remaining
+          ? `Сейчас можно добавить не больше ${money(remaining)}.`
+          : null
   const ready = !spent && !problem && amount > 0
 
   return (
@@ -247,13 +249,13 @@ export function Topup() {
               inputMode="numeric"
               autoComplete="off"
               placeholder={`От ${money(TOPUP_MIN)} до ${money(TOPUP_MAX)}`}
-              value={custom && money(Number(custom))}
+              value={shownSum(custom)}
               error={problem}
               hint={spent ? undefined : `За 24 часа можно добавить ещё ${money(remaining)}`}
               onChange={(e) => {
-                const digits = e.target.value.replace(/\D/g, '').slice(0, 7)
-                setCustom(digits)
-                setPack(digits ? null : 1000)
+                const text = typedSum(e.target.value, 7)
+                setCustom(text)
+                setPack(text ? null : 1000)
                 renew()
               }}
             />

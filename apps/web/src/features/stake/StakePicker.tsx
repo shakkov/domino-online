@@ -2,18 +2,13 @@ import { MAX_STAKE, MIN_STAKE, STAKES } from '@domino/contracts'
 import { Link } from '@tanstack/react-router'
 import { useId, useLayoutEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { coins, money } from '../../lib/format.ts'
+import { coins, money, NOT_WHOLE, shownSum, typedSum } from '../../lib/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { CoinIcon } from '../../ui/ui.tsx'
 import type { StakeChoice } from './stake.ts'
 
 /** На цифру больше, чем в самой большой ставке: лишний ноль должен дать ошибку, а не пропасть молча. */
 const DIGITS = String(MAX_STAKE).length + 1
-/** Без пробелов между разрядами. Точку и буквы не выбрасываем: из «99.5» получилось бы 995. */
-const clean = (value: string) => {
-  const text = value.replace(/\s/g, '')
-  return /^\d*$/.test(text) ? text.replace(/^0+/, '').slice(0, DIGITS) : text.slice(0, 12)
-}
 
 /** Готовые ставки и «Своя». Поле для суммы отдельно: в лобби оно стоит в другом месте. */
 export function StakePicker({ choice }: { choice: StakeChoice }) {
@@ -64,7 +59,7 @@ export function OwnStake({ choice, hint = '' }: { choice: StakeChoice; hint?: st
   const input = useRef<HTMLInputElement>(null)
   /** Сколько знаков стояло перед курсором: пробелы между разрядами сдвигают его. */
   const caret = useRef<number | null>(null)
-  const shown = /^\d+$/.test(text) ? money(Number(text)) : text
+  const shown = shownSum(text)
   useLayoutEffect(() => {
     if (caret.current === null || !input.current) return
     let at = 0
@@ -89,8 +84,8 @@ export function OwnStake({ choice, hint = '' }: { choice: StakeChoice; hint?: st
           aria-describedby={`${id}-h`}
           onChange={(e) => {
             const { value, selectionStart } = e.target
-            caret.current = clean(value.slice(0, selectionStart ?? value.length)).length
-            type(clean(value))
+            caret.current = typedSum(value.slice(0, selectionStart ?? value.length), DIGITS).length
+            type(typedSum(value, DIGITS))
           }}
           onBlur={leave}
           onKeyDown={(e) => {
@@ -102,7 +97,7 @@ export function OwnStake({ choice, hint = '' }: { choice: StakeChoice; hint?: st
         {problem && <Icon name="alert" size={18} />}
         <span>
           {problem === 'whole' ? (
-            'Введите целое число монет, без точек и букв.'
+            NOT_WHOLE
           ) : problem === 'small' ? (
             `Самая маленькая ставка ${MIN_STAKE} монет.`
           ) : problem === 'big' ? (

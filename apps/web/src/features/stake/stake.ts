@@ -1,5 +1,6 @@
 import { MAX_STAKE, MIN_STAKE, STAKES, type Stake } from '@domino/contracts'
 import { useEffect, useState } from 'react'
+import { isWhole } from '../../lib/format.ts'
 import { useSettings } from '../../lib/settings.ts'
 
 /** Готовая ставка по карману: желаемая или ближайшая снизу. */
@@ -32,7 +33,7 @@ export function useStake(balance: number, start: StakeStart) {
   const sum = Number(text)
   const problem: OwnProblem | null = !text
     ? null
-    : !/^\d+$/.test(text)
+    : !isWhole(text)
       ? 'whole'
       : sum < MIN_STAKE
         ? 'small'
