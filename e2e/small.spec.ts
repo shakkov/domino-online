@@ -1,0 +1,85 @@
+import { expect, test } from '@playwright/test'
+import { newPlayer } from './player.ts'
+
+const SIZES = [
+  [320, 568],
+  [390, 664],
+  [667, 331],
+  [844, 390],
+] as const
+
+test('на боку итог партии открывается с результата', async ({ browser }) => {
+  const { page } = await newPlayer(browser, { width: 667, height: 331 })
+  await page.getByRole('button', { name: /Партия с ботом/ }).click()
+  await expect(page.locator('.bone')).toHaveCount(7)
+  await expect(page.getByRole('status').getByText('Начинаем через')).toBeHidden()
+  await page.getByRole('button', { name: 'Сдаться' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Сдаться' }).click()
+  const title = page.getByRole('dialog', { name: 'Итог партии' }).getByRole('heading').first()
+  await expect(title).toBeInViewport({ ratio: 1 })
+})
+
+test('мелкое место для кости ловит палец рядом, длинный ник не заходит на часы', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  const played: string[] = []
+  // Подменяем стол: короткая цепочка 5–5 5–3 3–6 и рука, где 6–5 подходит к обоим концам.
+  await page.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((frame) => {
+      const [, id, body] = /^42(\d+)(\["match:play".*)$/s.exec(String(frame)) ?? []
+      if (!id || !body) return server.send(frame)
+      played.push(JSON.parse(body)[1].end)
+      ws.send(`43${id}[{"ok":false,"code":"RATE_LIMITED"}]`)
+    })
+    server.onMessage((frame) => {
+      const text = String(frame)
+      if (!/^42\["match:(state|found)"/.test(text)) return ws.send(frame)
+      const [name, data] = JSON.parse(text.slice(2))
+      if (name === 'match:found') data.opponent.nickname = 'W'.repeat(16)
+      else {
+        const chain = ['5-5', '5-3', '6-3'].map((tile, i) => ({
+          tile,
+          left: [5, 5, 3][i],
+          right: [5, 3, 6][i],
+        }))
+        const legal = ['left', 'right'].map((end) => ({ type: 'play', tile: '6-5', end }))
+        const hand = ['6-5', '1-0', '1-1', '2-0', '2-1', '2-2', '3-0']
+        Object.assign(data, {
+          chain,
+          hand,
+          legal,
+          opening: '5-5',
+          turn: data.you,
+          ends: { left: 5, right: 6 },
+        })
+        data.clock.turnEndsAt = data.clock.serverNow + 120_000
+      }
+      ws.send(`42${JSON.stringify([name, data])}`)
+    })
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /Партия с ботом/ }).click()
+  const bone = page.locator('[data-bone="6-5"]')
+  await expect(bone).toBeEnabled()
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    const [name, clock] = [page.locator('.pl .rv').first(), page.locator('.pl .tm').first()]
+    const [a, b] = [await name.boundingBox(), await clock.boundingBox()]
+    expect((a?.x ?? 0) + (a?.width ?? 0)).toBeLessThanOrEqual(b?.x ?? 0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+    for (const end of ['left', 'right']) {
+      if (!(await page.locator('.bone.sel').count())) await bone.click()
+      const spot = await page.locator(`svg:visible [data-end="${end}"]`).boundingBox()
+      if (!spot) throw new Error('Место не видно')
+      // На 20 px в сторону от середины: сам прямоугольник бывает уже.
+      const wide = spot.width > spot.height
+      await page.mouse.click(
+        spot.x + spot.width / 2 + (wide ? 0 : 20) * (end === 'left' ? -1 : 1),
+        spot.y + spot.height / 2 + (wide ? 20 : 0),
+      )
+      await expect.poll(() => played.at(-1)).toBe(end)
+      await expect(bone).toBeEnabled()
+    }
+  }
+  expect(played).toEqual(SIZES.flatMap(() => ['left', 'right']))
+})

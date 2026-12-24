@@ -238,14 +238,19 @@ type ChainProps = {
   children?: ReactNode
 }
 
+const size = (t: Laid): Pair => (t.vertical ? [U, 2 * U] : [2 * U, U])
+const bounds = (laid: Laid[]) =>
+  [
+    Math.min(...laid.map((t) => t.x)),
+    Math.min(...laid.map((t) => t.y)),
+    Math.max(...laid.map((t) => t.x + size(t)[0])),
+    Math.max(...laid.map((t) => t.y + size(t)[1])),
+  ] as const
+
 export function Chain(props: ChainProps) {
   const { chain, className, cols, minWidth, minHeight, ghosts, last, aim, onGhost, decorative } = props
   const laid = place(chain, cols, ghosts)
-  const size = (t: Laid): Pair => (t.vertical ? [U, 2 * U] : [2 * U, U])
-  const x0 = Math.min(...laid.map((t) => t.x))
-  const y0 = Math.min(...laid.map((t) => t.y))
-  const x1 = Math.max(...laid.map((t) => t.x + size(t)[0]))
-  const y1 = Math.max(...laid.map((t) => t.y + size(t)[1]))
+  const [x0, y0, x1, y1] = bounds(laid)
   const w = Math.max(x1 - x0 + 20, minWidth)
   const h = Math.max(y1 - y0 + 20, minHeight)
   const viewBox = `${r1((x0 + x1) / 2 - w / 2)} ${r1((y0 + y1) / 2 - h / 2)} ${r1(w)} ${r1(h)}`
@@ -268,10 +273,10 @@ export function Chain(props: ChainProps) {
             <g
               key={t.key}
               className={`ghost${aim === end ? ' aim' : ''}`}
+              data-end={end}
               role="button"
               tabIndex={0}
               aria-label={end === 'left' ? 'Поставить слева' : 'Поставить справа'}
-              onClick={() => onGhost?.(end)}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' && e.key !== ' ') return
                 e.preventDefault()
@@ -323,8 +328,43 @@ export function Chain(props: ChainProps) {
   )
 }
 
-/** Стол целиком: ряд в 19 половинок на компьютере и 9 на телефоне. Лишний вариант прячет CSS. */
-export function TableChain(props: Omit<ChainProps, 'className' | 'cols' | 'minWidth' | 'minHeight'>) {
+type Area = { width: number; height: number }
+type TableChainProps = Omit<ChainProps, 'className' | 'cols' | 'minWidth' | 'minHeight'> & {
+  area?: Area | null
+}
+
+/** Ниже этой высоты стола обычная раскладка мельчит. */
+const LOW_TABLE = 260
+/** Крупнее кости на низком столе не рисуем. */
+const LOW_SCALE = 0.8
+
+/** Ширина ряда, при которой цепочка на этом столе крупнее всего. */
+function bestCols(chain: ChainData, ghosts: End[] | undefined, { width, height }: Area): number {
+  let best = { cols: 9, scale: 0 }
+  for (const cols of [9, 11, 13, 15, 17, 19, 23, 27]) {
+    const [x0, y0, x1, y1] = bounds(place(chain, cols, ghosts))
+    const scale = Math.min(width / (x1 - x0 + 20), height / (y1 - y0 + 20), LOW_SCALE)
+    if (scale > best.scale) best = { cols, scale }
+  }
+  return best.cols
+}
+
+/**
+ * Стол целиком: ряд в 19 половинок на компьютере и 9 на телефоне. Лишний вариант прячет CSS.
+ * На низком столе ряд подбирается под его размер, чтобы кости оставались крупными.
+ */
+export function TableChain({ area, ...props }: TableChainProps) {
+  if (area && area.width > 0 && area.height > 0 && area.height < LOW_TABLE) {
+    return (
+      <Chain
+        {...props}
+        className="s"
+        cols={bestCols(props.chain, props.ghosts, area)}
+        minWidth={area.width / LOW_SCALE}
+        minHeight={area.height / LOW_SCALE}
+      />
+    )
+  }
   return (
     <>
       <Chain {...props} className="h" cols={19} minWidth={760} minHeight={400} />

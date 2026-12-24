@@ -1,5 +1,13 @@
 import type { DominoView, ErrorCode } from '@domino/contracts'
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useSettings } from '../../../lib/settings.ts'
 import { type End, Pile, TableChain, Tile, tileName, tilePair, toChain } from '../../../ui/domino.tsx'
 import { send } from '../socket.ts'
@@ -17,6 +25,43 @@ import {
 } from '../table.tsx'
 import { useTableMotion } from './motion.ts'
 
+/** Костей в ряду на телефоне: до восьми в один ряд, дальше поровну в два. */
+const inRow = (count: number) => (count > 8 ? Math.max(7, Math.ceil(count / 2)) : Math.max(7, count))
+
+/** Место для кости может быть мельче пальца: ловим нажатия в квадрате с такой стороной. */
+const FINGER = 44
+
+/** Ближайший к нажатию конец цепочки. Зоны двух концов поэтому не пересекаются. */
+function endAt(table: Element, x: number, y: number): End | null {
+  let near: { end: End; distance: number } | null = null
+  for (const el of table.querySelectorAll<SVGGElement>('[data-end]')) {
+    const box = el.getBoundingClientRect()
+    if (!box.width) continue
+    const dx = Math.abs(x - (box.left + box.width / 2))
+    const dy = Math.abs(y - (box.top + box.height / 2))
+    if (dx > Math.max(FINGER, box.width) / 2 || dy > Math.max(FINGER, box.height) / 2) continue
+    const distance = Math.hypot(dx, dy)
+    if (!near || distance < near.distance) near = { end: el.dataset.end as End, distance }
+  }
+  return near?.end ?? null
+}
+
+/** Размер места под цепочку: на низком столе она раскладывается иначе. */
+function useArea() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [area, setArea] = useState<{ width: number; height: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setArea({ width: el.clientWidth, height: el.clientHeight })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return { ref, area }
+}
+
 export function DominoTable(props: TableProps<DominoView>) {
   const { found, view, now, over } = props
   const { matchId, opponent, you } = found
@@ -27,6 +72,7 @@ export function DominoTable(props: TableProps<DominoView>) {
   const [refused, setRefused] = useState(false)
   const [failed, setFailed] = useState<{ version: number; code: ErrorCode } | null>(null)
   const root = useRef<HTMLElement>(null)
+  const { ref: chainRef, area } = useArea()
   useTableMotion(root, view)
 
   const version = view?.version ?? 0
@@ -64,6 +110,14 @@ export function DominoTable(props: TableProps<DominoView>) {
     if (!second) return play(tile, first)
     setAim(null)
     setSelected(selected === tile ? null : tile)
+  }
+  const onTable = (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as Element
+    if (!selected || target.closest('.baz')) return
+    // Программа чтения с экрана нажимает без координат.
+    const own = target.closest<SVGGElement>('[data-end]')?.dataset.end as End | undefined
+    const end = e.detail === 0 && own ? own : endAt(e.currentTarget, e.clientX, e.clientY)
+    if (end) play(selected, end)
   }
   const onHandKey = (e: KeyboardEvent<HTMLElement>) => {
     const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
@@ -106,11 +160,13 @@ export function DominoTable(props: TableProps<DominoView>) {
           </span>
         </RivalBar>
 
-        <section className="tbl" aria-label="Стол">
-          <div className="ch">
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: с клавиатуры место выбирают сами кнопки внутри */}
+        <section className="tbl" aria-label="Стол" onClick={onTable}>
+          <div className="ch" ref={chainRef}>
             {chain ? (
               <TableChain
                 chain={chain}
+                area={area}
                 last={lastPlayed?.type === 'played' ? lastPlayed.tile : null}
                 ghosts={selected ? endsFor(selected) : []}
                 aim={aim}
@@ -159,6 +215,7 @@ export function DominoTable(props: TableProps<DominoView>) {
           role="group"
           aria-label="Ваши кости"
           onKeyDown={onHandKey}
+          style={{ '--row': inRow(view?.hand.length ?? 0) } as CSSProperties}
         >
           {view?.hand.map((tile) => {
             const [a, b] = tilePair(tile)

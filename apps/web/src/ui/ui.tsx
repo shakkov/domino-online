@@ -257,8 +257,18 @@ export function Dialog(props: { label: string; wide?: boolean; onClose?: () => v
   useEffect(() => {
     const el = ref.current
     if (!el?.open) el?.showModal()
-    el?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
-    return () => el?.close()
+    el?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
+    // showModal тоже ставит фокус и прокручивает к нему: на низком экране терялось начало окна.
+    // Safari прокручивает не сразу, а следующей задачей, поэтому возвращаемся к началу дважды.
+    const toTop = () => {
+      if (el) el.scrollTop = 0
+    }
+    toTop()
+    const timer = setTimeout(toTop, 50)
+    return () => {
+      clearTimeout(timer)
+      el?.close()
+    }
   }, [])
   return (
     <dialog

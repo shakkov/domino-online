@@ -57,8 +57,10 @@ export function RivalBar({ table, note, children }: RivalProps) {
   return (
     <section className="pl" aria-label="Соперник">
       {bot ? <BotAvatar /> : <Avatar id={opponent.avatarId} size={48} />}
-      <div>
-        <div className="nm">{opponent.nickname}</div>
+      <div className="rv">
+        <div className="nm" title={opponent.nickname}>
+          {opponent.nickname}
+        </div>
         <div className="sm num">
           {waiting !== null ? 'Нет связи' : (note ?? (bot ? 'Тренировка' : money(opponent.rating ?? 0)))}
         </div>

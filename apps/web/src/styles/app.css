@@ -218,6 +218,17 @@ body:has(.stage, .game) {
     display: none;
   }
 }
+/* На низком экране базар сбоку: цепочке нужна высота. */
+@media (max-height: 600px) {
+  .z .tbl {
+    flex-direction: row;
+  }
+  .z .baz {
+    flex-direction: column;
+    width: 76px;
+    padding: 8px 4px;
+  }
+}
 /* Телефон на боку: стол слева, имена, часы и кнопки справа. */
 @media (max-height: 500px) and (orientation: landscape) {
   .z .game,
@@ -229,11 +240,11 @@ body:has(.stage, .game) {
   }
   .z .gm {
     grid-template-columns: minmax(0, 1fr);
-    padding: 0 16px 8px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
   .z .bcol {
     display: grid;
-    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 232px;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 244px;
     gap: 8px 16px;
   }
   .z .nb,
@@ -282,29 +293,25 @@ body:has(.stage, .game) {
     display: none;
   }
   .z .tbl {
-    flex-direction: row;
     gap: 8px;
     padding: 12px;
-  }
-  .z .baz {
-    flex-direction: column;
-    width: 84px;
-    padding: 8px 4px;
   }
   .z .baz svg {
     display: none;
   }
-  .z .hand,
+  /* Обычная рука стоит под столом, и подсказке справа хватает высоты. Большой нужна вся ширина. */
+  .z .bcol:has(.hand:not(.many)) .pl ~ .pl {
+    grid-row: 2 / 4;
+  }
   .z .hand.many {
     grid-column: 1 / -1;
-    min-height: 84px;
-    gap: 5px;
-    padding-top: 12px;
   }
-  .z .hand .bone svg,
-  .z .hand.many .bone svg {
-    width: 36px;
-    height: 72px;
+  .z .hand,
+  .z .hand.many {
+    flex-wrap: nowrap;
+    min-height: 84px;
+    gap: 4px;
+    padding-top: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -415,4 +422,103 @@ body:has(.stage, .game) {
 /* Safari на телефоне: 100vh выше видимой части, и экран поиска открывался прокрученным */
 .z .stage {
   min-height: 100dvh;
+}
+/* Длинный ник: имя уступает место часам */
+.z .pl .rv {
+  min-width: 0;
+}
+.z .pl .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.z .pl > :not(.rv, .ctl, .na) {
+  flex-shrink: 0;
+}
+.z .ctl {
+  min-width: 0;
+}
+.z .ctl p,
+.z .side li,
+.z .pips span,
+.z .vs h3,
+.z .li b,
+.z .dlg b,
+.z .dlg p,
+.z .dlg h2,
+.z .bnr b,
+.z .main h1,
+.z .main p,
+.z .main li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container z (max-width: 380px) {
+  .z .backs i {
+    width: 11px;
+  }
+}
+/* Рука на телефоне: не больше двух рядов, кости делят ширину поровну */
+@container z (max-width: 720px) {
+  .z .hand .bone {
+    width: min(46px, calc((100% - (var(--row) - 1) * 5px) / var(--row)));
+  }
+  .z .hand.many .bone {
+    width: min(36px, calc((100% - (var(--row) - 1) * 4px) / var(--row)));
+  }
+  .z .hand .bone.sel {
+    transform: translateY(-14px);
+  }
+}
+.z .hand .bone svg,
+.z .hand.many .bone svg {
+  max-width: 100%;
+  height: auto;
+}
+/* Вырез iPhone на боку: фон доходит до края, содержимое нет. Без выреза отступы как в макете. */
+@container z (min-width: 721px) {
+  .z .top,
+  .z .main,
+  .z .band,
+  .z .foot,
+  .z .hero .in2 {
+    padding-right: max(40px, env(safe-area-inset-right));
+    padding-left: max(40px, env(safe-area-inset-left));
+  }
+  .z .gt,
+  .z .gm,
+  .z .ctr,
+  .z .ov {
+    padding-right: max(24px, env(safe-area-inset-right));
+    padding-left: max(24px, env(safe-area-inset-left));
+  }
+  .z .auth .art {
+    padding-left: max(48px, env(safe-area-inset-left));
+  }
+  .z .auth .form {
+    padding-right: max(32px, env(safe-area-inset-right));
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  /* Рука всегда в один ряд: чем больше костей, тем они уже. */
+  .z .hand .bone,
+  .z .hand.many .bone {
+    flex: 0 1 36px;
+    width: auto;
+    min-width: 0;
+  }
+  .z .hand .bone svg,
+  .z .hand.many .bone svg {
+    width: 100%;
+  }
+  .z .gm {
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+}
+/* Safari на боку с панелью вкладок: под страницу остаётся около 290 точек */
+@media (max-height: 340px) and (orientation: landscape) {
+  .z .bcol:has(.hand.many) .ctl p span {
+    display: none;
+  }
 }
