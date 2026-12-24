@@ -92,14 +92,17 @@ test('мелкое место для кости ловит палец рядом
 
 test('вкладки листаются вбок и не сдвигаются по вертикали', async ({ browser }) => {
   const { page } = await newPlayer(browser, { width: 320, height: 568 })
-  for (const path of ['/profile/history', '/profile/backgrounds', '/rules']) {
+  for (const path of ['/profile/history', '/profile/settings', '/rules']) {
     await page.goto(path)
     const tabs = page.locator('.sub').first()
     await expect(tabs).toBeVisible()
     expect(await tabs.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
   }
+  // Три вкладки на 320 помещаются целиком. Листаться они начинают, когда места ещё меньше.
+  await page.setViewportSize({ width: 260, height: 568 })
   await page.goto('/profile/history')
   const tabs = page.locator('.sub').first()
+  expect(await tabs.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
   const box = await tabs.boundingBox()
   if (!box) throw new Error('нет вкладок')
   await page.mouse.move(box.x + 100, box.y + 20)

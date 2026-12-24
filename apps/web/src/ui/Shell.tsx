@@ -10,6 +10,7 @@ import { Avatar, Coin, Count, Logo } from './ui.tsx'
 
 const SECTIONS = [
   { to: '/lobby', icon: 'play', label: 'Играть', id: 'lobby' },
+  { to: '/shop', icon: 'shop', label: 'Магазин', id: 'shop' },
   { to: '/wallet', icon: 'wallet', label: 'Кошелёк', id: 'wallet' },
   { to: '/profile', icon: 'user', label: 'Кабинет', id: 'profile' },
 ] as const

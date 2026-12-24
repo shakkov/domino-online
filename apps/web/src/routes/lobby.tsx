@@ -2,6 +2,7 @@ import { type Me, MIN_STAKE, type Stake } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
+import { ShopStrip, StripWait } from '../features/felts/ShopStrip.tsx'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
@@ -34,6 +35,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
   const matches = useInfiniteQuery(queries.matches())
   const linked = useSearch({ strict: false }).stake
   const [renewing, setRenewing] = useState(false)
+  const unfinished = useUnfinished()
   const balance = me?.balance ?? 0
   const isNew = matches.data?.pages[0]?.items.length === 0
   return (
@@ -70,6 +72,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
           </div>
         </section>
         <div className="main">
+          {!unfinished && balance >= MIN_STAKE && <ShopStrip />}
           <Ways />
           {isNew ? (
             <section className="empty panel" style={{ padding: '32px 24px' }}>
@@ -199,12 +202,18 @@ function Ways() {
   )
 }
 
+/** Партия, из которой игрок вышел, не доиграв. */
+const useUnfinished = () =>
+  useLive((s) =>
+    s.found && live.activeId() === s.found.matchId && !s.finished && !s.cancelled ? s.found : null,
+  )
+
 /** Партия ещё идёт. Время считаем до поражения: остаток хода вместе с запасом. */
 function ReturnBanner() {
-  const { found, view, offset, finished, cancelled } = useLive()
-  const active = found !== null && live.activeId() === found.matchId && !finished && !cancelled
-  const now = useNow(active) + offset
-  if (!active) return null
+  const { view, offset } = useLive()
+  const found = useUnfinished()
+  const now = useNow(found !== null) + offset
+  if (!found) return null
   const { game, opponent, matchId, mode } = found
   const mine = view?.matchId === matchId && view.turn === view.you
   const left = mine ? view.clock.turnEndsAt + view.clock.reserveMs[view.you] - now : null
@@ -263,6 +272,7 @@ export function LobbyLoading() {
           </div>
         </section>
         <div className="main">
+          <StripWait />
           <div className="ways">
             <Skeleton height={104} radius={22} />
             <Skeleton height={104} radius={22} />

@@ -16,7 +16,6 @@ import { Icon } from '../ui/icons.tsx'
 import { Board, MIDDLE } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { Button, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
-import { Tabs } from './profile.tsx'
 
 const CHAIN: ChainData = {
   first: [6, 6],
@@ -43,10 +42,14 @@ const HAND = [
 export function Felts() {
   const shop = useQuery(queries.backgrounds)
   return (
-    <Shell section="profile">
+    <Shell section="shop">
       <main className="main">
-        <h1>Фоны стола</h1>
-        <Tabs at="/profile/backgrounds" />
+        <div className="col" style={{ gap: 8 }}>
+          <h1>Магазин</h1>
+          <h2 className="mute" style={{ fontSize: 20 }}>
+            Фоны стола
+          </h2>
+        </div>
         {shop.data ? (
           <Shop shop={shop.data} />
         ) : shop.isError ? (

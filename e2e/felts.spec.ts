@@ -8,7 +8,7 @@ test('магазин: предпросмотр бесплатный, покуп�
   browser,
 }) => {
   const { page } = await newPlayer(browser)
-  await page.goto('/profile/backgrounds')
+  await page.goto('/shop')
   const preview = page.locator('.fpv')
   await expect(preview).toHaveAttribute('data-felt', 'dusk')
   await card(page, 'Море').click()
@@ -48,7 +48,7 @@ test('магазин: предпросмотр бесплатный, покуп�
 
 test('обрыв и новая цена: пишем только то, что подтвердил сервер', async ({ browser }) => {
   const { page } = await newPlayer(browser)
-  await page.goto('/profile/backgrounds')
+  await page.goto('/shop')
   await card(page, 'Сукно').click()
   await page.getByRole('button', { name: 'Купить за 300' }).click()
 

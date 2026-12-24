@@ -207,9 +207,17 @@ const routes = [
     }),
     createRoute({
       ...inApp,
-      path: '/profile/backgrounds',
+      path: '/shop',
       component: Felts,
-      staticData: { title: 'Фоны стола' },
+      staticData: { title: 'Магазин' },
+    }),
+    createRoute({
+      ...inApp,
+      // Старый адрес: раньше фоны жили в кабинете.
+      path: '/profile/backgrounds',
+      beforeLoad: () => {
+        throw redirect({ to: '/shop', replace: true })
+      },
     }),
     createRoute({
       ...inApp,

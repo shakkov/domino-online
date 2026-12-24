@@ -775,3 +775,29 @@ body:has(.game[data-felt="carpet"]) {
     visibility: hidden;
   }
 }
+/* Полоса магазина, пока список фонов загружается: пустая, но уже нужной высоты */
+.z .pro.wait > * {
+  visibility: hidden;
+}
+/* Планшет и телефон на боку: четыре пункта меню рядом с большим балансом.
+   Кабинет есть в меню, поэтому аватар убираем. */
+@container z (min-width: 721px) and (max-width: 900px) {
+  .z .app > .top {
+    gap: 12px;
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
+  }
+  .z .app > .top .nav {
+    gap: 0;
+  }
+  .z .app > .top .nav a {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .z .app > .top .pf {
+    display: none;
+  }
+  .z .pro .ft + .ft {
+    display: none;
+  }
+}

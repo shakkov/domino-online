@@ -33,7 +33,6 @@ import { MoreButton } from './wallet.tsx'
 const TABS = [
   { to: '/profile', label: 'Обзор' },
   { to: '/profile/history', label: 'Партии' },
-  { to: '/profile/backgrounds', label: 'Фоны' },
   { to: '/profile/settings', label: 'Настройки' },
 ] as const
 
