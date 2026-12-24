@@ -1,10 +1,11 @@
-import type { DominoView } from '@domino/contracts'
+import type { DominoView, ErrorCode } from '@domino/contracts'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useSettings } from '../../../lib/settings.ts'
 import { type End, Pile, TableChain, Tile, tileName, tilePair, toChain } from '../../../ui/domino.tsx'
 import { send } from '../socket.ts'
 import {
   hurry,
+  notSent,
   outside,
   RivalBar,
   SideChat,
@@ -24,6 +25,7 @@ export function DominoTable(props: TableProps<DominoView>) {
   const [aim, setAim] = useState<End | null>(null)
   const [pending, setPending] = useState(false)
   const [refused, setRefused] = useState(false)
+  const [failed, setFailed] = useState<{ version: number; code: ErrorCode } | null>(null)
   const root = useRef<HTMLElement>(null)
   useTableMotion(root, view)
 
@@ -42,10 +44,12 @@ export function DominoTable(props: TableProps<DominoView>) {
     legal.flatMap((c) => (c.type === 'play' && c.tile === tile ? [c.end] : []))
   const canDraw = legal[0]?.type === 'draw' && !pending
 
-  const command = async (run: Promise<unknown>) => {
+  const command = async (run: Promise<ErrorCode | null>) => {
     setPending(true)
-    await run
+    setFailed(null)
+    const code = await run
     setPending(false)
+    if (code) setFailed({ version, code })
   }
   const play = (tile: string, end: End) => {
     if (!view || pending) return
@@ -55,6 +59,7 @@ export function DominoTable(props: TableProps<DominoView>) {
   const pick = (tile: string) => {
     const [first, second] = endsFor(tile)
     setRefused(!first)
+    setFailed(null)
     if (!first) return setSelected(null)
     if (!second) return play(tile, first)
     setAim(null)
@@ -142,7 +147,9 @@ export function DominoTable(props: TableProps<DominoView>) {
         </section>
 
         <section className="pl" aria-label="Вы">
-          <StatusLine {...describe(props, selected, refused)} />
+          <StatusLine
+            {...describe(props, selected, refused, failed?.version === version ? failed.code : null)}
+          />
           <TurnClock view={view} seat={you} now={now} startsAt={found.startsAt} over={over} instead={null} />
         </section>
 
@@ -217,7 +224,12 @@ function MoveLog({ view, opponent }: { view: DominoView | null; opponent: string
   )
 }
 
-function describe(table: TableProps<DominoView>, selected: string | null, refused: boolean): Status {
+function describe(
+  table: TableProps<DominoView>,
+  selected: string | null,
+  refused: boolean,
+  failed: ErrorCode | null,
+): Status {
   const { view, found, now, presence } = table
   if (table.over && table.blocked) return { title: 'Рыба', note: 'Ходов больше нет' }
   const common = outside(table, { dealing: 'Раздаём кости' })
@@ -235,6 +247,7 @@ function describe(table: TableProps<DominoView>, selected: string | null, refuse
   const [move] = view.legal
   if (move?.type === 'pass') return { title: 'Ходить нечем, базар пуст', note: 'Ход переходит сопернику' }
   const left = view.clock.turnEndsAt - now
+  if (failed) return notSent(failed, 'сходите ещё раз')
   if (left > 0 && selected) {
     return {
       title: `Куда поставить ${tileName(selected)}?`,

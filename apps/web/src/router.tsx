@@ -134,8 +134,10 @@ const routes = [
     path: '/rules',
     component: Rules,
     staticData: { title: 'Правила игры' },
-    validateSearch: (s: Record<string, unknown>): { game?: Game } =>
-      s.game === 'nardy' ? { game: 'nardy' } : {},
+    // Роутер дополняет результат исходным адресом, поэтому чужое значение затираем явно.
+    validateSearch: (s: Record<string, unknown>): { game?: 'nardy' | undefined } => ({
+      game: s.game === 'nardy' ? 'nardy' : undefined,
+    }),
     beforeLoad: async () => {
       if (signedIn.get()) await queryClient.ensureQueryData(queries.me).catch(() => null)
     },

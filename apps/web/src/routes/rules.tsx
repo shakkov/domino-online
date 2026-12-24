@@ -93,6 +93,7 @@ export function Rules() {
               to="/rules"
               search={tab.game ? { game: tab.game } : {}}
               className={tab.game === game ? 'on' : ''}
+              activeOptions={{ exact: true, includeSearch: true }}
               activeProps={{}}
               aria-current={tab.game === game ? 'page' : undefined}
             >

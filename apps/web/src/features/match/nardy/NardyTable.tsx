@@ -15,6 +15,7 @@ import { Board, mineOnScreen, positionOf, toBoard } from '../../../ui/nardy.tsx'
 import { send } from '../socket.ts'
 import {
   hurry,
+  notSent,
   outside,
   RivalBar,
   SideChat,
@@ -33,6 +34,7 @@ const AUTO_ROLL = 5000
 const TIE = 1000
 const OPENING = 1500
 const HINT = 3000
+const FAILURE = 6000
 /** Промах мимо подсвеченного пункта, который ещё засчитываем. */
 const MISS = 12
 const DRAG_FROM = 6
@@ -97,7 +99,7 @@ export function NardyTable(props: TableProps<NardyView>) {
   const [draft, setDraft] = useState<Draft>({ version: 0, moves: [], selected: null })
   const [rolled, setRolled] = useState(0)
   const [pending, setPending] = useState(false)
-  const [hint, setHint] = useState<{ status: Status; until: number } | null>(null)
+  const [hint, setHint] = useState<{ version: number; status: Status; until: number } | null>(null)
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
   const press = useRef<{ p: number; x: number; y: number } | null>(null)
   const dragged = useRef(false)
@@ -172,7 +174,7 @@ export function NardyTable(props: TableProps<NardyView>) {
     const exact = rule === 'head' && rest.size === 1
     say(exact ? { ...RULE.head, note: `Сходите ${WITH[die]} другой шашкой` } : RULE[rule])
   }
-  const say = (status: Status) => setHint({ status, until: Date.now() + HINT })
+  const say = (status: Status, time = HINT) => setHint({ version, status, until: Date.now() + time })
   const roll = () => {
     if (!view) return
     land()
@@ -191,6 +193,7 @@ export function NardyTable(props: TableProps<NardyView>) {
     setPending(true)
     const code = await send('match:move', { matchId, version: view.version, moves })
     setPending(false)
+    if (code) say(notSent(code, 'нажмите «Готово» ещё раз'), FAILURE)
     // Сервер ход не принял: доску берём из его снимка. Без связи набранное оставляем.
     if (code && code !== 'INTERNAL' && code !== 'RATE_LIMITED')
       setDraft((d) => (d.version === view.version ? { ...d, moves: [], selected: null } : d))
@@ -358,7 +361,7 @@ export function NardyTable(props: TableProps<NardyView>) {
         note: 'Нужные пункты заняты, ход переходит сопернику',
       }
     }
-    if (hint && hint.until > Date.now()) return hint.status
+    if (hint && hint.version === version && hint.until > Date.now()) return hint.status
     const late = hurry(view.clock.turnEndsAt - now)
     if (late) return late
     if (!revealed) {

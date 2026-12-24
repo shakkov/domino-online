@@ -193,9 +193,118 @@ body:has(.stage, .game) {
     padding-bottom: 32px;
   }
 }
+/* Небольшие экраны: всё, чем ходят, должно помещаться без прокрутки. */
 @media (max-height: 780px) {
   .z .game {
-    min-height: 600px;
+    min-height: 440px;
+  }
+  .z .game:has(.hand) {
+    min-height: 500px;
+  }
+}
+@media (max-width: 340px) {
+  .z .gt {
+    gap: 4px;
+  }
+  .z .gt .bank {
+    flex: none;
+  }
+  .z .gt .tag {
+    padding-inline: 8px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .z .pl .backs {
+    display: none;
+  }
+}
+/* Телефон на боку: стол слева, имена, часы и кнопки справа. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .z .game,
+  .z .game:has(.hand) {
+    min-height: 280px;
+  }
+  .z .gt {
+    height: 44px;
+  }
+  .z .gm {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 16px 8px;
+  }
+  .z .bcol {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 232px;
+    gap: 8px 16px;
+  }
+  .z .nb,
+  .z .tbl {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  .z .bcol .pl {
+    grid-column: 2;
+    padding: 0;
+  }
+  .z .bcol .pl ~ .pl {
+    grid-row: 2;
+    flex-wrap: wrap;
+    align-content: flex-end;
+    justify-content: flex-end;
+  }
+  .z .bcol .ctl {
+    flex: 0 0 100%;
+    min-height: 0;
+  }
+  .z .bcol .ctl p {
+    font-size: 16px;
+  }
+  .z .pl.mine .na {
+    order: 3;
+    flex: 0 0 100%;
+    min-height: 48px;
+  }
+  .z .pl.mine .na .b {
+    flex: 1;
+    gap: 6px;
+    padding-inline: 4px;
+  }
+  .z .tm {
+    padding: 6px 11px;
+    font-size: 19px;
+  }
+  .z .tm small,
+  .z .pl .backs {
+    display: none;
+  }
+  .z .ch .h {
+    display: block;
+  }
+  .z .ch .v {
+    display: none;
+  }
+  .z .tbl {
+    flex-direction: row;
+    gap: 8px;
+    padding: 12px;
+  }
+  .z .baz {
+    flex-direction: column;
+    width: 84px;
+    padding: 8px 4px;
+  }
+  .z .baz svg {
+    display: none;
+  }
+  .z .hand,
+  .z .hand.many {
+    grid-column: 1 / -1;
+    min-height: 84px;
+    gap: 5px;
+    padding-top: 12px;
+  }
+  .z .hand .bone svg,
+  .z .hand.many .bone svg {
+    width: 36px;
+    height: 72px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

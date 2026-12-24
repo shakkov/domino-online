@@ -125,3 +125,38 @@ test('нарды с ботом до конца', async ({ browser }) => {
   await page.getByRole('link', { name: 'Проверить броски' }).click()
   await expect(page.getByRole('heading', { name: 'Броски честные' })).toBeVisible()
 })
+
+test('«Готово» видно на маленьких экранах, отказ сервера виден, а ход не теряется', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  let refuse = true
+  // Первый ход «сервер» отклоняет: 42<номер>["match:move",…] получает ответ 43<номер>[…].
+  await page.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((frame) => {
+      const id = /^42(\d+)\["match:move"/.exec(String(frame))?.[1]
+      if (id && refuse) ws.send(`43${id}[{"ok":false,"code":"RATE_LIMITED"}]`)
+      else server.send(frame)
+    })
+  })
+  await page.reload()
+  await pickNardy(page)
+  await button(page, 'Партия с ботом').click()
+  await expect(page.locator('.nb')).toBeVisible()
+  while (!(await rollIfMine(page))) await expect(button(page, 'Бросить кости')).toBeVisible()
+  const done = button(page, 'Готово')
+  for (const [width, height] of [
+    [320, 568],
+    [844, 390],
+    [667, 331],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(done).toBeInViewport({ ratio: 1 })
+  }
+  while (!(await done.isEnabled())) await nardyStep(page)
+  await done.click()
+  await expect(page.getByText('Слишком много нажатий подряд')).toBeVisible()
+  await expect(done).toBeEnabled()
+  refuse = false
+  await done.click()
+  await expect(done).toBeHidden()
+})

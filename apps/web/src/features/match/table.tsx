@@ -1,4 +1,4 @@
-import type { MatchFound, PlayerView, Presence } from '@domino/contracts'
+import type { ErrorCode, MatchFound, PlayerView, Presence } from '@domino/contracts'
 import type { ReactNode } from 'react'
 import { clock, money } from '../../lib/format.ts'
 import { Avatar, BotAvatar } from '../../ui/ui.tsx'
@@ -121,6 +121,14 @@ export function outside(table: TableProps<PlayerView>, words: { dealing: string 
   if (!view) return { title: words.dealing }
   if (now < found.startsAt) return { title: `Начинаем через ${Math.ceil((found.startsAt - now) / 1000)}` }
   return null
+}
+
+/** Сервер не принял ход. Без этого нажатие выглядело бы так, будто ничего не произошло. */
+export function notSent(code: ErrorCode, again: string): Status {
+  if (code === 'INTERNAL') return { title: 'Ход не отправился', note: `Проверьте связь и ${again}` }
+  if (code === 'RATE_LIMITED')
+    return { title: 'Слишком много нажатий подряд', note: `Подождите немного и ${again}` }
+  return { title: 'Сервер не принял ход', note: 'Посмотрите на стол и сходите заново' }
 }
 
 export const waitingFor = (returnBy: number, now: number): Status => ({

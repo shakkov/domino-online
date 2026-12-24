@@ -107,7 +107,7 @@ export function GameScreen({ found }: { found: MatchFound }) {
           <Link
             className="ib desk"
             to="/rules"
-            search={{ game }}
+            search={game === 'nardy' ? { game } : {}}
             target="_blank"
             aria-label="Правила, откроются в новой вкладке"
           >

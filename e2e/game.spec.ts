@@ -85,6 +85,28 @@ test('обрыв связи: соперник видит отсчёт, игро�
   await expect(b.page.getByText('Нет связи')).toBeHidden()
 })
 
+test('книга из партии в домино открывает правила домино', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  await page.getByRole('button', { name: /Партия с ботом/ }).click()
+  await expect(page.locator('.bone')).toHaveCount(7)
+  const opened = page.context().waitForEvent('page')
+  await page.getByRole('link', { name: /^Правила/ }).click()
+  const rules = await opened
+  const tab = (name: string) => rules.getByRole('link', { name, exact: true })
+  const only = async (active: string, other: string) => {
+    await expect(tab(active)).toHaveAttribute('aria-current', 'page')
+    await expect(tab(other)).not.toHaveAttribute('aria-current', 'page')
+  }
+  await expect(rules.getByRole('heading', { name: 'Базар' })).toBeVisible()
+  await only('Домино', 'Длинные нарды')
+  await rules.goto('/rules?game=domino')
+  await expect(rules.getByRole('heading', { name: 'Базар' })).toBeVisible()
+  await only('Домино', 'Длинные нарды')
+  await tab('Длинные нарды').click()
+  await expect(rules.getByRole('heading', { name: 'Глухой забор' })).toBeVisible()
+  await only('Длинные нарды', 'Домино')
+})
+
 test('партия с ботом до конца', async ({ browser }) => {
   const { page } = await newPlayer(browser)
   await page.getByRole('button', { name: /Партия с ботом/ }).click()
