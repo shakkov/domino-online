@@ -1,0 +1,101 @@
+// Длинные нарды: доска, партия, итоги, проверка бросков. Подключается из screens.js.
+const crypto=require('crypto');const L=require('./lib.js');const{ic,coinI,coin,av,logo,board,boardSVG,die}=L;
+/* Упрощённый движок: нужен только для того, чтобы позиции на макетах были законными */
+const opp=q=>q>12?q-12:q+12;// клетка соперника в нумерации того, кто смотрит
+const legal=(me,op,from,d,head,maxHead)=>{if(!me[from]||from==24&&head>=maxHead)return null;const to=from-d;if(to>0)return op[opp(to)]?null:to;
+for(let p=7;p<=24;p++)if(me[p])return null;if(to<0)for(let p=from+1;p<=6;p++)if(me[p])return null;return 0};
+const wall=(me,op)=>{for(let s=1;s<=19;s++){let k=0;while(k<6&&me[s+k])k++;if(k<6)continue;const o=[0,1,2,3,4,5].map(i=>opp(s+i)),mn=Math.min(...o);if(Math.max(...o)-mn>5)continue;let ahead=0;for(let p=0;p<mn;p++)if(op[p])ahead=1;if(!ahead)return true}return false};
+const seqs=(me,op,dice,first)=>{const mh=first&&dice.length==4&&[3,4,6].includes(dice[0])?2:1;let best=[],n=0;const seen=new Set();
+const go=(m,rest,head,path)=>{const key=m.join()+'|'+rest.join()+'|'+head;if(seen.has(key))return;seen.add(key);let any=0;for(const d of new Set(rest))for(let p=24;p>0;p--){const to=legal(m,op,p,d,head,mh);if(to===null)continue;const x=m.slice();x[p]--;x[to]++;if(wall(x,op))continue;any=1;const r=rest.slice();r.splice(r.indexOf(d),1);go(x,r,head+(p==24),[...path,[p,to,d]])}
+if(!any){if(path.length>n){n=path.length;best=[]}if(path.length==n)best.push([m,path])}};go(me,dice,0,[]);
+if(n==1&&dice.length==2){const mx=Math.max(...best.map(b=>b[1][0][2]));best=best.filter(b=>b[1][0][2]==mx)}return best};
+const split=pos=>{const me=Array(25).fill(0),op=Array(25).fill(0);for(const p in pos)pos[p]>0?me[p]=pos[p]:op[opp(+p)]=-pos[p];return[me,op]};
+const join=(me,op)=>{const r={};for(let p=1;p<25;p++){if(me[p])r[p]=me[p];if(op[p])r[opp(p)]=-op[p]}return r};
+// что подсветить: шашки с законным продолжением и цели выбранной
+const hint=(pos,dice,used,sel,head=0)=>{const[me,op]=split(pos),rest=dice.filter((_,i)=>!used.includes(i)),mv=new Set(),tg=new Set();
+const sq=seqs(me,op,rest,0).filter(([,p])=>!head||!p.some(s=>s[0]==24));
+for(const d of new Set(rest))for(let p=24;p>0;p--){if(p==24&&head)continue;const to=legal(me,op,p,d,0,1);if(to===null)continue;const x=me.slice();x[p]--;x[to]++;if(wall(x,op))continue;const rr=rest.slice();rr.splice(rr.indexOf(d),1);const mx=Math.max(...seqs(me,op,rest,0).map(b=>b[1].length));if(1+Math.max(0,...seqs(x,op,rr,0).map(b=>b[1].length))<mx)continue;mv.add(p);if(p===sel)tg.add(to)}
+return{mv:[...mv],tg:[...tg]}};
+const pips=pos=>{const[a,b]=split(pos);return[a,b].map(m=>m.reduce((s,n,i)=>s+n*i,0))};
+// та же формула, что в архитектуре: раздел «Проверяемые броски»
+const roll=(sec,n1,n2,id,n)=>{const out=[];for(let k=0;out.length<2;k++)for(const b of crypto.createHmac('sha256',Buffer.from(sec,'hex')).update(['nardy-roll-v1',id,n1,n2,n,k].join('|')).digest())if(b<252&&out.length<2)out.push(b%6+1);return out};
+const mid=k=>{const h=crypto.createHash('sha256').update('m'+k).digest('hex');return[h.slice(0,8),h.slice(8,12),'7'+h.slice(13,16),'8'+h.slice(17,20),h.slice(20,32)].join('-')};
+function play(F){for(let k=1;k<400;k++){const id=mid(k);let me=Array(25).fill(0),op=me.slice();me[24]=op[24]=15;const log=[];const st=roll(F.secret,F.n1,F.n2,id,0);if(st[0]<=st[1])continue;let t=0,n=1;const ft=[1,1];let s=k*31;const R=()=>(s=(s*1103515245+12345)%2147483648)/2147483648;
+while(me[0]<15&&op[0]<15&&n<200){const d=roll(F.secret,F.n1,F.n2,id,n++),ds=d[0]==d[1]?[d[0],d[0],d[0],d[0]]:d;const[a,b]=t?[op,me]:[me,op];const o=seqs(a,b,ds,ft[t]);ft[t]=0;
+const sc=([m])=>m[24]*-1.2+m[0]*4+m.reduce((q,c,i)=>q+(c?(i<13&&i>6?1.4:.7):0),0)+R()*.8;let bst=o[0],bs=-1e9;for(const x of o){const v=sc(x);if(v>bs){bs=v;bst=x}}
+log.push([t,d,bst?bst[1].map(p=>[p[0],p[1]]):[]]);if(bst){if(t)op=bst[0];else me=bst[0]}t^=1}
+if(me[0]==15&&op[0]>=5&&op[0]<=10)return{id,st,log,pos:join(me,op),off:[me[0],op[0]]}}throw 'no game'}
+const mvt=(t,m)=>m.map(([a,b])=>{const f=x=>x?t?opp(x):x:'снята';return b?`${f(a)}→${f(b)}`:`${f(a)} снята`});
+const line=([t,d,m],nm='Полина88')=>`${t?nm:'Вы'}: ${d[0]}–${d[1]}, ${m.length?mvt(t,m).join(', '):'хода нет'}`;
+
+module.exports=x=>{const{add,a,app,dlg,FAIR,msgs,again,val,st,stakesBank}=x;
+const GAME=play(FAIR);const HASH=crypto.createHash('sha256').update('nardy-secret-v1|'+GAME.id+'|'+FAIR.secret).digest('hex');
+const N1=t=>t.map(([w,d,m])=>line([w,d,m]));
+const MID={24:5,21:2,19:1,17:2,14:1,10:2,8:1,5:1,12:-4,11:-1,9:-1,7:-2,4:-1,3:-1,2:-1,23:-2,20:-1,16:-1};
+const LOG=['Полина88: 6–5, 22→16, 12→7','Вы: 5–2, 24→19, 10→8','Полина88: 3–1, 7→4, 12→11'];
+const btn=(t,h,c='b',dis)=>dis?`<button class="${c}" disabled>${t}</button>`:h?a(h,t,c):`<button class="${c}">${t}</button>`;
+function NG(o){const op=o.on=='opp',me=o.on=='me',pp=pips(o.pos),b={...o,opp:o.dop};if(o.dice&&me&&o.auto!==0){const h=hint(o.pos,o.dice,o.used||[],o.sel,o.head);b.mv=h.mv;b.tg=h.tg}
+b.label=o.label||'Доска, ваши шашки белые, шашки соперника красные';
+const svg=board(b);return `<div class="game"><header class="gt dark">${logo('Lobby')}<div class="bank">${o.bot?'<span class="tag n">Нарды с ботом, без ставки</span>':`<span style="color:#CFD6FF">Банк</span>${coin('500',24)}`}</div><div class="row" style="gap:0">${o.bot?'':`<a class="ib monly" href="NardyChat.dc.html" aria-label="Чат, 1 новое сообщение">${ic('chat')}</a>`}<a class="ib" href="NardyFairInfo.dc.html" aria-label="Честные броски">${ic('shield')}</a><button class="ib" aria-label="Выключить звук">${ic('sound')}</button><a class="ib desk" href="NardyRules.dc.html" aria-label="Правила">${ic('book')}</a><a class="ib" href="NardyResign.dc.html" aria-label="Сдаться">${ic('flag')}</a></div></header>
+<main class="gm"><div class="bcol"><section class="pl" aria-label="Соперник">${o.bot?`<span style="display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#fff;color:var(--table)">${ic('bot',28)}</span>`:av(1,48)}<div><div class="nm">${o.bot?'Бот':'Полина88'}</div><div class="sm num">${o.os||(o.bot?'Тренировка':'1 507')}</div></div><div class="tm ${op?o.ot?'low':'on':''}">${o.ot||(op?'0:21':'0:30')}<small>запас 2:00</small></div></section>
+<section class="nb" aria-label="Доска"><${o.to?`a href="${o.to}.dc.html" aria-label="Прототип: следующий шаг"`:'div'} class="ch">${svg}</${o.to?'a':'div'}></section>
+<section class="pl mine" aria-label="Вы"><div class="ctl" role="status"><p>${o.msg}${o.sub?`<span>${o.sub}</span>`:''}</p></div><div class="na">${o.act||''}</div><div class="tm ${me?o.low?'low':'on':''}">${o.t||(me?'0:24':'0:30')}<small>запас 2:00</small></div></section></div>
+<aside class="side"><section><h3>Осталось пройти</h3><div class="pips num"><span>Вы</span><b>${pp[0]}</b><span>${o.bot?'Бот':'Полина88'}</span><b>${pp[1]}</b></div></section><section><h3>Ход партии</h3><ol class="col sm num" style="gap:8px">${(o.log||LOG).map(t=>`<li>${o.bot?t.replace('Полина88','Бот'):t}</li>`).join('')}</ol></section>${o.bot?'<section class="chat"><h3>Подсказка</h3><p>Жёлтым обведены шашки, которыми можно пойти. Нажмите на шашку, и доска покажет, куда она встанет.</p></section>':`<section class="chat"><h3>Чат</h3>${msgs}${nq()}</section>`}</aside></main></div>${o.ov||''}`}
+const QT=['Удачи!','Хороший бросок','Хороший ход','Ещё партию?'];
+const nq=()=>`<div class="quick">${QT.map(t=>`<button>${t}</button>`).join('')}</div><div class="send"><input class="in" aria-label="Сообщение" placeholder="Сообщение"><button class="b dk" style="padding:0 14px" aria-label="Отправить">${ic('send')}</button></div>`;
+const g=(id,t,o,mh=844)=>add('nardy',id,t,900,mh,NG({on:'me',pos:MID,msg:'Ваш ход',sub:'Бросьте кости',act:btn(ic('dice',22)+'Бросить кости','NardyMove'),...(o.dice||o.on===''||o.on=='opp'?{act:'',sub:''}:{}),...o}));
+const two=(ready,un)=>btn(ic('undo',20)+'Отменить','NardyMove','b dk',!ready&&!un)+btn('Готово','NardyOpp','b',!ready);
+const M1={...MID,21:1,15:1},M2={...M1,17:3,21:0};delete M2[21];
+g('NardyFirst','Кто ходит первым',{pos:{24:15,12:-15},first:[5,2],msg:'Вы ходите первым',sub:'У вас 5, у соперника 2. Теперь бросьте оба кубика',act:btn(ic('dice',22)+'Бросить кости','NardyMove'),log:['Розыгрыш хода: 3 и 3, поровну','Розыгрыш хода: вы 5, Полина88 2'],auto:0});
+g('NardyRoll','Ваш ход: бросок',{last:[4,11],msg:'Ваш ход',sub:'Последний ход соперника: 7→4, 12→11',act:btn(ic('dice',22)+'Бросить кости','NardyMove')});
+g('NardyMove','Ваш ход: выбрать шашку',{dice:[6,4],msg:'Выпало 6 и 4',sub:'Нажмите на шашку, обведённую жёлтым',act:two(0),to:'NardySelect'});
+g('NardySelect','Ваш ход: выбрать место',{dice:[6,4],sel:21,msg:'Куда поставить шашку?',sub:'Жёлтые пункты свободны. Можно сразу перетащить',act:two(0),to:'NardyHalf'});
+g('NardyHalf','Ваш ход: остался один кубик',{pos:M1,dice:[6,4],used:[0],msg:'Осталась четвёрка',sub:'Сходите ещё раз или отмените первый шаг',act:two(0,1),to:'NardyDone'});
+g('NardyDone','Ваш ход: подтвердить',{pos:M2,dice:[6,4],used:[0,1],msg:'Ход собран',sub:'Проверьте и нажмите «Готово»',act:two(1),auto:0});
+g('NardyDouble','Дубль: четыре хода',{pos:{...MID,24:4,21:3},dice:[3,3,3,3],used:[0],head:1,msg:'Дубль 3–3, осталось три хода',sub:'С головы уже снята шашка, ходите остальными',act:two(0,1)});
+g('NardyHead','Подсказка: вторая шашка с головы',{pos:{24:12,20:1,18:1,14:1,12:-13,7:-1,3:-1},dice:[4,2],used:[0],head:1,msg:'С головы снимают одну шашку за ход',sub:'Сходите двойкой другой шашкой',act:two(0,1),log:['Полина88: 5–4, 12→7, 7→3','Вы: 6–4, 24→18, 24→14'].slice(0,1)});
+g('NardyWall','Подсказка: глухой забор',{pos:{24:3,14:2,8:2,7:2,6:2,5:2,4:2,12:-12,11:-2,10:-1},dice:[5,2],sel:14,msg:'Так получится глухой забор',sub:'Шесть пунктов подряд закрыть нельзя, пока соперник их не прошёл',act:two(0),log:['Полина88: 1–1, 12→11, 11→10','Вы: 6–4, 14→8, 8→4']});
+g('NardyNoMoves','Нет хода: пропуск',{pos:{24:4,23:3,20:4,19:2,8:2,18:-3,17:-3,14:-3,13:-2,2:-2,12:-2},dice:[6,6,6,6],msg:'Ходить некуда',used:[0,1,2,3],sub:'Нужные пункты заняты, ход переходит сопернику',log:['Полина88: 4–2, 18→14, 19→17','Вы: 6–6, хода нет']});
+g('NardyLow','Ваш ход: время на исходе',{dice:[6,4],t:'0:05',low:1,msg:'Поторопитесь',sub:'Потом пойдёт запас времени',act:two(0)});
+const O={pos:M2,on:'opp',log:[...LOG.slice(1),'Вы: 6–4, 21→15, 21→17']};
+g('NardyOpp','Ход соперника',{...O,dice:[5,2],dop:1,msg:'Ходит Полина88',sub:'Выпало 5 и 2'});
+g('NardyOppOffline','Соперник отключился',{...O,dice:[5,2],dop:1,os:'Нет связи',ot:'0:52',msg:'Ждём соперника 0:52',sub:'Не вернётся, и банк ваш'});
+const BE={6:3,5:3,4:2,3:1,2:2,13:-4,14:-3,15:-2,17:-3,18:-1};
+g('NardyBear','Снимаем шашки с доски',{pos:BE,off:[4,2],dice:[5,3],sel:5,msg:'Снимайте шашки',sub:'Лоток справа подсвечен: шашку можно снять',act:two(0),log:['Вы: 6–2, 6 снята, 2 снята','Полина88: 4–1, 16 снята, 14→13']});
+const back=(t,b,l)=>dlg(b,'',l);
+g('NardyReconnect','У вас пропала связь',{on:'',ov:dlg(`<div class="mid col"><span style="color:var(--act)">${ic('wifi',56)}</span><h2>Связь пропала</h2><p class="mute">Возвращаем вас за стол. Осталось 0:49, потом засчитаем поражение.</p></div><button class="b sec big full" disabled><span class="spin"></span>Подключаемся</button>`,'','Связь пропала')});
+g('NardyResign','Сдаться',{ov:dlg(`<div class="mid col"><h2>Сдаться?</h2><p class="mute">Банк 500 монет заберёт Полина88. Вернуться в партию будет нельзя.</p></div><div class="acts"><a class="b out" href="NardyLose.dc.html">Сдаться</a>${a('NardyMove','Играть дальше')}</div>`,'','Сдаться')});
+g('NardyChat','Чат на телефоне',{ov:dlg(`<div class="row sp"><h2>Чат</h2><a class="ib" href="NardyMove.dc.html" aria-label="Закрыть чат">${ic('x')}</a></div><div class="msgs"><p class="ms" style="background:var(--soft)">Привет! Удачи</p><p class="ms me" style="background:var(--table);color:#fff">И вам</p></div><div class="quick">${QT.map(t=>`<button style="background:var(--soft);color:var(--ink)">${t}</button>`).join('')}</div><div class="row" style="gap:8px"><input class="in" aria-label="Сообщение" placeholder="Сообщение"><button class="b" style="padding:0 14px" aria-label="Отправить">${ic('send')}</button></div>`,'','Чат')});
+g('NardyBot','Партия с ботом',{bot:1,dice:[6,4],msg:'Выпало 6 и 4',sub:'Нажмите на шашку, обведённую жёлтым',act:two(0)});
+g('NardyFairInfo','Честные броски: во время партии',{ov:dlg(`<div class="row sp"><h2>Броски уже зафиксированы</h2><a class="ib" href="NardyMove.dc.html" aria-label="Закрыть">${ic('x')}</a></div><p>Каждый бросок считается из секрета сервера, случайных чисел обоих игроков и номера броска. Подобрать кубики по ходу партии нельзя.</p><div class="f"><b class="sm">Отпечаток секрета</b><code class="hash">${HASH}</code></div><p class="mute sm">После партии секрет откроется, и вы сможете пересчитать все броски.</p><button class="b sec full">${ic('copy',20)}Скопировать отпечаток</button>`,'','Честные броски')});
+// ---------- итоги
+const dd=(p,q,w=56)=>`<svg width="${w*2+44}" height="${w+36}" viewBox="-16 -16 ${w*2+44} ${w+36}" role="img" aria-label="Кубики ${p} и ${q}"><rect x="-16" y="-16" width="${w*2+44}" height="${w+36}" rx="22" fill="#1A2FB0"/>${die(0,0,w,p)}${die(w+12,0,w,q,0,1)}</svg>`;
+const cnt=(n,off,red)=>`<div class="row sp" style="padding:12px 0;border-top:1px solid var(--line)"><div><b>${n}</b><svg style="margin-top:8px" width="238" height="16" viewBox="0 0 238 16" role="img" aria-label="Снято ${off} из 15">${[...Array(15)].map((_,i)=>`<circle cx="${8+i*15.8}" cy="8" r="6" fill="${i<off?red?'#CB2E16':'#1A2FB0':'none'}" stroke="${i<off?red?'#CB2E16':'#1A2FB0':'#7F89B8'}" stroke-width="1.500"/>`).join('')}</svg></div><span class="num" style="text-align:right"><span class="d" style="font-size:22px">${off}</span><span class="mute sm"> из 15</span></span></div>`;
+const nz=s=>s.replace(/RematchWait/g,'NardyRematchWait').replace(/RematchDeclined/g,'NardyRematchDeclined').replace(/GameWin/g,'NardyWin').replace(/GameBot/g,'NardyBot').replace(/FairCheck/g,'NardyFairCheck').replace('"Found.','"FoundNardy.').replace(/"Search\./g,'"SearchNardy.').replace('Проверить раздачу','Проверить броски');
+const res=o=>dlg(`<div class="mid col" style="gap:12px">${o.pic||dd(6,6)}<h1>${o.h}</h1><p class="mute">${o.p}</p><div class="row wrap" style="justify-content:center;gap:10px">${o.am?`<span class="tag ${o.c}" style="height:40px;font-size:18px">${coinI(22)}${o.am}</span>`:''}<span class="tag n num" style="height:40px;font-size:15px">${o.r?'Рейтинг '+o.r:o.nr}</span></div></div><div>${cnt('Mikhail_K',o.off[0])}${cnt(o.on||'Полина88',o.off[1],1)}</div>${nz(again(o))}`,'w','Итог партии');
+const E={on:'',msg:'Партия окончена',sub:'',pos:GAME.pos,off:GAME.off,log:N1(GAME.log.slice(-3))};
+const W={h:'Вы выиграли',p:'Все ваши шашки сняты с доски',c:'s',am:'+250',r:'1 534 → 1 550',off:GAME.off};
+const LP={3:2,1:3},LL={pos:LP,off:[10,15],log:['Вы: 5–3, 5 снята, 3 снята','Полина88: 6–2, 18 снята, 14 снята']},X={pic:dd(1,2),h:'В этот раз не вышло',p:'Полина88 первой сняла все шашки',c:'n',am:'−250',r:'1 534 → 1 519',off:[10,15]};
+const e=(id,t,o,r)=>g(id,t,{...E,...o,ov:res(r)},900);
+e('NardyWin','Итог: победа',{},W);
+e('NardyMars','Итог: победа с марсом',{pos:{13:-5,14:-4,15:-3,17:-3},off:[15,0],log:['Полина88: 2–1, 19→17, 16→15','Вы: 6–5, 4 снята, 2 снята']},{...W,off:[15,0],h:'Марс!',p:'Соперник не успел снять ни одной шашки. Банк обычный, марс идёт в статистику'});
+e('NardyLose','Итог: поражение',LL,X);
+e('NardyWinLeft','Итог: соперник не вернулся',{pos:MID,off:[0,0],log:LOG},{...W,rm:'gone',p:'Соперник не вернулся за стол вовремя',off:[0,0]});
+e('NardyLoseTime','Итог: вышло время',{pos:MID,off:[0,0],log:LOG},{...X,h:'Время вышло',p:'Закончились и 30 секунд хода, и запас',off:[0,0]});
+e('NardyDraw','Итог: ничья',{pos:MID,off:[0,0],log:LOG,msg:'Ходов больше нет'},{pic:dd(3,3),h:'Ничья',p:'Ни у кого нет ходов, ставки вернулись',c:'n',am:'0',r:'1 534',off:[0,0]});
+e('NardyWinRoom','Итог: партия в комнате',{},{...W,am:'+100',r:'',nr:'Рейтинг в комнатах не меняется',rm:'room'});
+e('NardyWinBot','Итог: партия с ботом',{bot:1},{...W,am:'',r:'',nr:'Без ставки и рейтинга',on:'Бот',rm:'bot'});
+e('NardyRematchWait','Реванш: ждём ответа',{},{...W,rm:'wait'});
+e('NardyRematchAsk','Реванш: предлагает соперник',LL,{...X,rm:'ask'});
+e('NardyRematchDeclined','Реванш: отказ или время вышло',{},{...W,rm:'no'});
+// ---------- разбор и проверка
+const T=GAME.log.length;const pair=([t,d],i)=>`<li class="rl"><span class="mute num sm">${i+1}</span><svg width="68" height="36" viewBox="0 0 68 36" role="img" aria-label="${t?'Полина88':'Вы'}: ${d[0]} и ${d[1]}">${die(0,0,31,d[0],0,t)}${die(36,0,31,d[1],0,t)}</svg></li>`;
+add('cab','NardyMatchDetail','Кабинет: разбор партии в нарды',1200,1300,app('Profile',`<main class="main"><div class="col" style="gap:8px"><a href="History.dc.html" class="row" style="gap:6px;min-height:44px">${ic('back',20)}Все партии</a><div class="row sp wrap"><h1>Победа</h1><span class="tag s" style="height:40px;font-size:18px">${coinI(22)}+250</span></div><p class="mute">Длинные нарды · соперник Полина88 · сегодня, 14:58 · ставка 250 · рейтинг 1 534 → 1 550</p></div><div class="nb big"><div class="ch">${board({pos:GAME.pos,off:GAME.off,label:'Доска в конце партии'})}</div></div><div class="two"><section class="col"><h2>Ходы</h2><ol class="col" style="gap:10px"><li class="row"><span class="mute num" style="width:28px;flex:none">1</span><span>Розыгрыш хода: вы ${GAME.st[0]}, Полина88 ${GAME.st[1]}</span></li>${GAME.log.slice(0,11).map((l,i)=>`<li class="row" style="align-items:flex-start"><span class="mute num" style="width:28px;flex:none">${i+2}</span><span>${line(l)}</span></li>`).join('')}</ol><button class="b sec" style="align-self:flex-start">Показать все ходы: ${T+1}</button></section><section class="panel"><h2 style="margin-bottom:12px">Снято с доски</h2>${cnt('Mikhail_K',GAME.off[0])}${cnt('Полина88',GAME.off[1],1)}<a class="b sec full" style="margin-top:12px;background:#fff" href="NardyFairCheck.dc.html">${ic('shield',20)}Проверить броски</a></section></div></main>`,'','2 450'));
+const fair=ok=>app('Profile',`<main class="main" style="max-width:920px"><div class="col" style="gap:8px"><a href="NardyMatchDetail.dc.html" class="row" style="gap:6px;min-height:44px">${ic('back',20)}Разбор партии</a><h1>${ok?'Броски честные':'Проверка не сошлась'}</h1><p class="mute">Длинные нарды · соперник Полина88 · сегодня, 14:58</p></div>
+${ok?`<div class="al info" role="status">${ic('check')}<span>Ваш браузер заново посчитал отпечаток и все броски, их ${T+1}. Всё совпало с тем, что было в партии.</span></div>`:`<div class="al" role="alert">${ic('alert')}<span>Отпечаток до игры и отпечаток секрета отличаются: броски могли изменить. Скопируйте данные, чтобы сохранить доказательство.</span></div>`}
+<section class="panel wh col">${val('Отпечаток до игры',HASH)}${val('Отпечаток секрета сейчас',ok?HASH:crypto.createHash('sha256').update('x').digest('hex'))}<span class="tag ${ok?'w':''}" style="align-self:flex-start">${ic(ok?'check':'x',16)}${ok?'Совпадают':'Не совпадают'}</span></section>
+${ok?`<section class="col" style="gap:16px"><h2>Все броски по порядку</h2><p class="mute">Белые кубики ваши, красные Полина88. Бросок 0 решал, кто начинает.</p><ol class="rolls"><li class="rl"><span class="mute num sm">0</span><svg width="68" height="36" viewBox="0 0 68 36" role="img" aria-label="Розыгрыш хода: вы ${GAME.st[0]}, Полина88 ${GAME.st[1]}">${die(0,0,31,GAME.st[0])}${die(36,0,31,GAME.st[1],0,1)}</svg></li>${GAME.log.slice(0,23).map(pair).join('')}</ol><button class="b sec" style="align-self:flex-start">Показать все броски: ${T+1}</button></section>`:''}
+<section class="panel col"><h2>Данные для своей проверки</h2>${val('Секрет сервера',FAIR.secret)}${val('Номер партии',GAME.id)}${val('Ваше число',FAIR.n1)}${val('Число соперника',FAIR.n2)}<button class="b sec" style="align-self:flex-start;background:#fff">${ic('copy',20)}Скопировать всё</button></section></main>`,'','2 450');
+add('cab','NardyFairCheck','Проверка бросков: всё сошлось',1300,1700,fair(1));add('cab','NardyFairCheckFail','Проверка бросков: не сошлось',1000,1200,fair(0));
+return{GAME,MID}};
+module.exports.MID={24:5,21:2,19:1,17:2,14:1,10:2,8:1,5:1,12:-4,11:-1,9:-1,7:-2,4:-1,3:-1,2:-1,23:-2,20:-1,16:-1};

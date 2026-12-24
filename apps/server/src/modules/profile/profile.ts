@@ -1,7 +1,17 @@
-import type { Me, Player, Stats } from '@domino/contracts'
-import { and, eq, gt, ne, or, sql } from 'drizzle-orm'
+import { GAMES, type Game, type Me, type Player, START_RATING, type Stats } from '@domino/contracts'
+import { and, count, eq, gt, ne, or, sql } from 'drizzle-orm'
 import type { Db } from '../../db/index.ts'
-import { account, matchPlayers, profiles, rooms, session, user, verification } from '../../db/schema.ts'
+import {
+  account,
+  matches,
+  matchPlayers,
+  playerStats,
+  profiles,
+  rooms,
+  session,
+  user,
+  verification,
+} from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Auth } from '../auth/auth.ts'
 import type { Wallet } from '../wallet/wallet.ts'
@@ -29,12 +39,9 @@ const isReserved = (name: string) =>
 export type Profile = typeof profiles.$inferSelect
 
 export const BOT: Player = { kind: 'bot', nickname: 'Бот', avatarId: 0, rating: null }
-export const toPlayer = (
-  p: Pick<Profile, 'nickname' | 'avatarId' | 'rating'> | null,
-  rating?: number | null,
-): Player =>
+export const toPlayer = (p: Pick<Profile, 'nickname' | 'avatarId'> | null, rating: number | null): Player =>
   p?.nickname
-    ? { kind: 'human', nickname: p.nickname, avatarId: p.avatarId, rating: rating ?? p.rating }
+    ? { kind: 'human', nickname: p.nickname, avatarId: p.avatarId, rating }
     : { kind: 'deleted', nickname: 'Удалённый игрок', avatarId: 4, rating: null }
 
 export class Profiles {
@@ -68,7 +75,7 @@ export class Profiles {
 
   async me(account: { id: string; email: string }): Promise<Me> {
     const profile = await this.ensure(account.id)
-    const [balance, topupRemaining, [active], [room]] = await Promise.all([
+    const [balance, topupRemaining, [active], [room], stats] = await Promise.all([
       this.wallet.balance(account.id),
       this.wallet.topupRemaining(account.id),
       this.db
@@ -76,17 +83,23 @@ export class Profiles {
         .from(matchPlayers)
         .where(and(eq(matchPlayers.userId, account.id), eq(matchPlayers.active, true))),
       this.db
-        .select({ code: rooms.code, stake: rooms.stake })
+        .select({ code: rooms.code, game: rooms.game, stake: rooms.stake })
         .from(rooms)
         .where(and(eq(rooms.hostId, account.id), eq(rooms.status, 'open'), gt(rooms.expiresAt, new Date()))),
+      this.db.select().from(playerStats).where(eq(playerStats.userId, account.id)),
     ])
+    const ratings = Object.fromEntries(
+      GAMES.map((game) => {
+        const { rating, games } = stats.find((s) => s.game === game) ?? { rating: START_RATING, games: 0 }
+        return [game, { rating, games }]
+      }),
+    ) as Me['ratings']
     return {
       id: account.id,
       email: account.email,
       nickname: profile.nickname,
       avatarId: profile.avatarId,
-      rating: profile.rating,
-      games: profile.games,
+      ratings,
       createdAt: profile.createdAt.toISOString(),
       balance,
       topupRemaining,
@@ -116,9 +129,30 @@ export class Profiles {
     return rows.length === 0
   }
 
-  async stats(userId: string): Promise<Stats> {
-    const { rating, games, wins, losses, draws, bestStreak } = await this.ensure(userId)
-    return { rating, games, wins, losses, draws, bestStreak }
+  async stats(userId: string, game: Game): Promise<Stats> {
+    const [[row], [marsRow]] = await Promise.all([
+      this.db
+        .select()
+        .from(playerStats)
+        .where(and(eq(playerStats.userId, userId), eq(playerStats.game, game))),
+      this.db
+        .select({ count: count() })
+        .from(matchPlayers)
+        .innerJoin(matches, eq(matches.id, matchPlayers.matchId))
+        .where(
+          and(
+            eq(matchPlayers.userId, userId),
+            eq(matches.game, game),
+            ne(matches.mode, 'bot'),
+            eq(matches.winnerSeat, matchPlayers.seat),
+            sql`${matches.state} -> 'result' ->> 'mars' = 'true'`,
+          ),
+        ),
+    ])
+    const mars = marsRow?.count ?? 0
+    if (!row) return { rating: START_RATING, games: 0, wins: 0, losses: 0, draws: 0, bestStreak: 0, mars }
+    const { rating, games, wins, losses, draws, bestStreak } = row
+    return { rating, games, wins, losses, draws, bestStreak, mars }
   }
 
   async checkPassword(auth: Auth, userId: string, password: string): Promise<boolean> {

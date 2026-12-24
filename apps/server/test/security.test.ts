@@ -165,7 +165,7 @@ describe('запросы', () => {
       fetch(`${w.base()}/api/rooms`, {
         method: 'POST',
         headers: { cookie: p.cookie, ...headers },
-        body: JSON.stringify({ stake: 50 }),
+        body: JSON.stringify({ game: 'domino', stake: 50 }),
       }).then((r) => r.status)
     expect(await send({ 'content-type': 'application/json' })).toBe(403)
     expect(await send({ origin: 'null', 'content-type': 'application/json' })).toBe(403)
@@ -213,7 +213,7 @@ describe('сокет', () => {
 describe('партия и комната', () => {
   it('посторонний не видит партию и не может в ней действовать', async () => {
     const [a, b, stranger] = [await w.player(), await w.player(), await w.player()]
-    const { body: room } = await a.http('POST', '/api/rooms', { stake: 50 })
+    const { body: room } = await a.http('POST', '/api/rooms', { game: 'domino', stake: 50 })
     const { body } = await b.http('POST', `/api/rooms/${room.code}/join`, {})
     const { matchId } = body
     const missing = { ok: false, code: 'MATCH_NOT_FOUND' }
@@ -231,7 +231,7 @@ describe('партия и комната', () => {
 
   it('чужую комнату не закрыть, код не подобрать', async () => {
     const [host, other] = [await w.player(), await w.player()]
-    const { body: room } = await host.http('POST', '/api/rooms', { stake: 50 })
+    const { body: room } = await host.http('POST', '/api/rooms', { game: 'domino', stake: 50 })
     expect((await other.http('DELETE', `/api/rooms/${room.code}`)).body.code).toBe('ROOM_NOT_FOUND')
     expect((await host.http('GET', `/api/rooms/${room.code}`)).status).toBe(200)
     const codes: number[] = []
@@ -247,7 +247,7 @@ describe('данные', () => {
     expect((await a.http('POST', '/api/auth/email-otp/verify-email', verify)).status).toBe(400)
     const reset = { token: 'x\u0000y', newPassword: 'new-password' }
     expect((await a.http('POST', '/api/auth/reset-password', reset)).status).toBe(400)
-    const { code } = (await a.http('POST', '/api/rooms', { stake: 50 })).body
+    const { code } = (await a.http('POST', '/api/rooms', { game: 'domino', stake: 50 })).body
     const { matchId } = (await b.http('POST', `/api/rooms/${code}/join`, {})).body
     expect(await a.emit('chat:send', { matchId, text: 'при\u0000вет' })).toEqual({
       ok: false,

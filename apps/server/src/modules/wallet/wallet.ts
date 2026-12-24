@@ -210,7 +210,7 @@ export class Wallet {
     const rows = await this.db
       .select({
         entry: walletEntries,
-        mode: matches.mode,
+        game: matches.game,
         status: matches.status,
         opponent: profiles.nickname,
       })
@@ -234,12 +234,13 @@ export class Wallet {
       .orderBy(desc(walletEntries.id))
       .limit(PAGE + 1)
     const items = rows.slice(0, PAGE).map(
-      ({ entry, mode, status, opponent }): WalletEntry => ({
+      ({ entry, game, status, opponent }): WalletEntry => ({
         id: entry.id,
         kind: entry.kind,
         amount: entry.amount,
         balanceAfter: entry.balanceAfter,
-        opponent: mode ? (opponent ?? DELETED) : null,
+        opponent: game ? (opponent ?? DELETED) : null,
+        game,
         cancelled: status === 'cancelled',
         createdAt: entry.createdAt.toISOString(),
       }),

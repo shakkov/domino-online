@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { ROOM_TTL_MS, type RoomInfo, type Stake } from '@domino/contracts'
+import { type Game, ROOM_TTL_MS, type RoomInfo, type Stake } from '@domino/contracts'
 import { and, desc, eq, lte } from 'drizzle-orm'
 import type { Db } from '../../db/index.ts'
 import { profiles, rooms } from '../../db/schema.ts'
@@ -42,7 +42,7 @@ export class Rooms {
     if (this.timer) clearInterval(this.timer)
   }
 
-  async create(userId: string, stake: Stake): Promise<RoomInfo> {
+  async create(userId: string, game: Game, stake: Stake): Promise<RoomInfo> {
     await this.profiles.ready(userId)
     if (this.matches.isPlaying(userId)) throw new AppError('ALREADY_IN_MATCH')
     if ((await this.wallet.balance(userId)) < stake) throw new AppError('INSUFFICIENT_FUNDS')
@@ -52,7 +52,7 @@ export class Rooms {
       try {
         await this.db
           .insert(rooms)
-          .values({ code, hostId: userId, stake, expiresAt: new Date(Date.now() + ROOM_TTL_MS) })
+          .values({ code, game, hostId: userId, stake, expiresAt: new Date(Date.now() + ROOM_TTL_MS) })
         return await this.info(userId, code)
       } catch (e) {
         if (uniqueViolation(e) === null) throw e
@@ -65,6 +65,7 @@ export class Rooms {
     const { room, host } = await this.find(code)
     return {
       code: room.code,
+      game: room.game,
       stake: room.stake,
       host: { nickname: host.nickname ?? '', avatarId: host.avatarId },
       mine: room.hostId === userId,
@@ -79,6 +80,7 @@ export class Rooms {
     if (this.matches.isPlaying(userId)) throw new AppError('ALREADY_IN_MATCH')
     try {
       const matchId = await this.matches.create({
+        game: room.game,
         mode: 'room',
         stake: room.stake,
         users: [room.hostId, userId],

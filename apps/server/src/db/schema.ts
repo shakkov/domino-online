@@ -1,5 +1,12 @@
-import type { FinishReason, MatchMode, Seat, WalletKind } from '@domino/contracts'
-import type { GameEvent, GameState } from '@domino/engine'
+import {
+  type FinishReason,
+  type Game,
+  type MatchMode,
+  type Seat,
+  START_RATING,
+  type WalletKind,
+} from '@domino/contracts'
+import type { GameEvent, GameState, NardyEvent, NardyState } from '@domino/engine'
 import { type SQL, sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
@@ -105,29 +112,43 @@ export const profiles = pgTable(
     /** Пусто до экрана «Ник и аватар» и после удаления аккаунта. */
     nickname: text('nickname'),
     avatarId: smallint('avatar_id').notNull().default(0),
-    rating: integer('rating').notNull().default(1500),
-    games: integer('games').notNull().default(0),
-    wins: integer('wins').notNull().default(0),
-    losses: integer('losses').notNull().default(0),
-    draws: integer('draws').notNull().default(0),
-    streak: integer('streak').notNull().default(0),
-    bestStreak: integer('best_streak').notNull().default(0),
     createdAt: createdAt(),
     deletedAt: time('deleted_at'),
   },
   (t) => [uniqueIndex('profiles_nickname').on(lower(t.nickname))],
 )
 
+/** Рейтинг и статистика отдельно по каждой игре. Нет строки: игрок в неё ещё не играл. */
+export const playerStats = pgTable(
+  'player_stats',
+  {
+    userId: userRef(),
+    game: text('game').$type<Game>().notNull(),
+    rating: integer('rating').notNull().default(START_RATING),
+    games: integer('games').notNull().default(0),
+    wins: integer('wins').notNull().default(0),
+    losses: integer('losses').notNull().default(0),
+    draws: integer('draws').notNull().default(0),
+    streak: integer('streak').notNull().default(0),
+    bestStreak: integer('best_streak').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.game] }),
+    check('player_stats_game', sql`${t.game} in ('domino', 'nardy')`),
+  ],
+)
+
 export const matches = pgTable(
   'matches',
   {
     id: uuid('id').primaryKey(),
+    game: text('game').$type<Game>().notNull(),
     mode: text('mode').$type<MatchMode>().notNull(),
     status: text('status').$type<'active' | 'finished' | 'cancelled'>().notNull().default('active'),
     stake: integer('stake').notNull(),
     ruleset: text('ruleset').notNull().default('classic-draw'),
-    /** Полное состояние с обеими руками. Наружу выходит только через viewFor. */
-    state: jsonb('state').$type<GameState>(),
+    /** Полное состояние партии своей игры, в домино с обеими руками. Наружу выходит только через viewFor. */
+    state: jsonb('state').$type<GameState | NardyState>(),
     version: integer('version').notNull().default(0),
     dealSecret: text('deal_secret').notNull(),
     dealHash: text('deal_hash').notNull(),
@@ -143,6 +164,7 @@ export const matches = pgTable(
   (t) => [
     uniqueIndex('matches_rematch_of').on(t.rematchOf),
     index('matches_active').on(t.status).where(sql`${t.status} = 'active'`),
+    check('matches_game', sql`${t.game} in ('domino', 'nardy')`),
     check('matches_mode', sql`${t.mode} in ('ranked', 'room', 'bot')`),
     check('matches_status', sql`${t.status} in ('active', 'finished', 'cancelled')`),
     check('matches_stake', sql`${t.stake} >= 0`),
@@ -182,7 +204,7 @@ export const matchEvents = pgTable(
     seq: integer('seq').notNull(),
     seat: smallint('seat').$type<Seat>().notNull(),
     type: text('type').notNull(),
-    payload: jsonb('payload').$type<GameEvent>().notNull(),
+    payload: jsonb('payload').$type<GameEvent | NardyEvent>().notNull(),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.matchId, t.seq] })],
@@ -193,6 +215,7 @@ export const rooms = pgTable(
   {
     id: id(),
     code: text('code').notNull(),
+    game: text('game').$type<Game>().notNull(),
     hostId: uuid('host_id')
       .notNull()
       .references(() => user.id),
@@ -206,6 +229,7 @@ export const rooms = pgTable(
     uniqueIndex('rooms_open_code').on(t.code).where(sql`${t.status} = 'open'`),
     uniqueIndex('rooms_open_host').on(t.hostId).where(sql`${t.status} = 'open'`),
     index('rooms_code').on(t.code, t.createdAt),
+    check('rooms_game', sql`${t.game} in ('domino', 'nardy')`),
   ],
 )
 

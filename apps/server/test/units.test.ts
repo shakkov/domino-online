@@ -1,8 +1,15 @@
+import type { Game } from '@domino/contracts'
 import { describe, expect, it } from 'vitest'
 import { nextRating } from '../src/modules/match/rating.ts'
 import { pairUp, spread } from '../src/modules/matchmaking/matchmaking.ts'
 
-const entry = (id: string, rating: number, since: number, stake = 100) => ({ id, rating, since, stake })
+const entry = (id: string, rating: number, since: number, stake = 100, game: Game = 'domino') => ({
+  id,
+  rating,
+  since,
+  stake,
+  game,
+})
 const ids = (pairs: { id: string }[][]) => pairs.map((p) => p.map((e) => e.id).join(''))
 
 describe('подбор', () => {
@@ -16,6 +23,10 @@ describe('подбор', () => {
   it('разные ставки не встречаются, дольше ждущий выбирает первым', () => {
     const list = [entry('c', 1500, 3), entry('a', 1500, 1), entry('b', 1510, 2), entry('d', 1500, 0, 50)]
     expect(ids(pairUp(list, 10))).toEqual(['ac'])
+  })
+  it('домино и нарды не встречаются', () => {
+    const list = [entry('a', 1500, 0), entry('b', 1500, 0, 100, 'nardy'), entry('c', 1500, 1, 100, 'nardy')]
+    expect(ids(pairUp(list, 10))).toEqual(['bc'])
   })
 })
 

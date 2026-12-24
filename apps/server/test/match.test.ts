@@ -13,9 +13,9 @@ describe('партия из подбора', () => {
   it('раздача, ходы, выплата, рейтинг, история и проверка раздачи', async () => {
     const [a, b] = [await w.player(), await w.player()]
     const seedA = 'a1'.repeat(16)
-    await a.emit('queue:join', { stake: 250 })
+    await a.emit('queue:join', { game: 'domino', stake: 250 })
     expect((await a.wait('queue:status')).range).toEqual([1400, 1600])
-    await b.emit('queue:join', { stake: 250 })
+    await b.emit('queue:join', { game: 'domino', stake: 250 })
     const found = await a.wait('match:found')
     expect(found).toMatchObject({
       stake: 250,
@@ -38,7 +38,8 @@ describe('партия из подбора', () => {
     for (const tile of rows[0].deal_tiles.slice(hidden, hidden + 7)) expect(open).not.toContain(`"${tile}"`)
 
     const [fa, fb] = await w.playOut(matchId, [a, b])
-    expect(fa?.hands).toEqual(fb?.hands)
+    if (fa?.game !== 'domino' || fb?.game !== 'domino') throw new Error('Не та игра')
+    expect(fa.hands).toEqual(fb.hands)
     expect((fa?.delta ?? 0) + (fb?.delta ?? 0)).toBe(0)
     expect(await zeroSum(matchId)).toBe(0)
     expect(await w.balance(a)).toBe(1000 + (fa?.delta ?? 0))
@@ -58,7 +59,7 @@ describe('партия из подбора', () => {
     expect((await (await w.player()).http('GET', `/api/matches/${matchId}`)).status).toBe(404)
     const list = (await b.http('GET', `/api/me/matches?result=${fb?.outcome}`)).body
     expect(list.items).toHaveLength(1)
-    expect((await a.http('GET', '/api/me/stats')).body.games).toBe(1)
+    expect((await a.http('GET', '/api/me/stats?game=domino')).body.games).toBe(1)
     const entries = (await a.http('GET', '/api/wallet/entries?kind=match')).body.items
     expect(entries.at(-1)).toMatchObject({ kind: 'stake_hold', amount: -250, opponent: b.nickname })
   })
@@ -66,9 +67,9 @@ describe('партия из подбора', () => {
   it('чужой ход, старая версия и повтор отклоняются', async () => {
     const [a, b] = [await w.player(), await w.player()]
     const matchId = await w.pair(50, a, b)
-    const mover = a.last('match:state')?.legal.length ? a : b
+    const mover = a.domino()?.legal.length ? a : b
     const waiter = mover === a ? b : a
-    const state = mover.last('match:state')
+    const state = mover.domino()
     const move = state?.legal[0]
     if (move?.type !== 'play' || !state) throw new Error('Нет первого хода')
     const cmd = { matchId, version: state.version, tile: move.tile, end: move.end }
@@ -81,7 +82,7 @@ describe('партия из подбора', () => {
     expect(both).toEqual([{ ok: true }, { ok: false, code: 'VERSION_CONFLICT' }])
     const stranger = await w.player()
     expect((await stranger.emit('match:resign', { matchId })).ok).toBe(false)
-    expect((await a.emit('queue:join', { stake: 50 })).ok).toBe(false)
+    expect((await a.emit('queue:join', { game: 'domino', stake: 50 })).ok).toBe(false)
     expect((await a.http('DELETE', '/api/me', { password: 'dominodomino' })).body.code).toBe(
       'ALREADY_IN_MATCH',
     )
@@ -97,9 +98,9 @@ describe('партия из подбора', () => {
 
   it('кому не хватило монет, выходит из очереди, второй остаётся', async () => {
     const [a, b] = [await w.player(), await w.player()]
-    await a.emit('queue:join', { stake: 1000 })
+    await a.emit('queue:join', { game: 'domino', stake: 1000 })
     await w.pool.query('update wallets set balance = 10 where user_id = $1', [a.me.id])
-    await b.emit('queue:join', { stake: 1000 })
+    await b.emit('queue:join', { game: 'domino', stake: 1000 })
     expect(await a.wait('queue:status', (s) => s.state === 'left')).toMatchObject({
       code: 'INSUFFICIENT_FUNDS',
     })
@@ -161,7 +162,7 @@ describe('реванш', () => {
 describe('комнаты', () => {
   it('вход по коду начинает партию, рейтинг не меняется', async () => {
     const [a, b] = [await w.player(), await w.player()]
-    const room = (await a.http('POST', '/api/rooms', { stake: 100 })).body
+    const room = (await a.http('POST', '/api/rooms', { game: 'domino', stake: 100 })).body
     expect(room).toMatchObject({ stake: 100, mine: true })
     expect((await b.http('GET', `/api/rooms/${room.code.toLowerCase()}`)).body).toMatchObject({
       mine: false,
@@ -182,8 +183,8 @@ describe('комнаты', () => {
 
   it('пока хозяин не в сети, гость за стол не садится, а код остаётся рабочим', async () => {
     const [a, b] = [await w.player(), await w.player()]
-    const { code } = (await a.http('POST', '/api/rooms', { stake: 100 })).body
-    expect((await a.http('GET', '/api/me')).body.openRoom).toEqual({ code, stake: 100 })
+    const { code } = (await a.http('POST', '/api/rooms', { game: 'domino', stake: 100 })).body
+    expect((await a.http('GET', '/api/me')).body.openRoom).toEqual({ code, game: 'domino', stake: 100 })
     a.disconnect()
     const join = () => b.http('POST', `/api/rooms/${code}/join`, {})
     await expect.poll(async () => (await join()).body.code, { interval: 100 }).toBe('ROOM_HOST_AWAY')
@@ -196,15 +197,21 @@ describe('комнаты', () => {
   it('поиск сначала проверяет монеты, и только потом занятость', async () => {
     const a = await w.player()
     await w.pool.query('update wallets set balance = 60 where user_id = $1', [a.me.id])
-    expect((await a.http('POST', '/api/matches/bot', {})).status).toBe(200)
-    expect(await a.emit('queue:join', { stake: 100 })).toEqual({ ok: false, code: 'INSUFFICIENT_FUNDS' })
-    expect(await a.emit('queue:join', { stake: 50 })).toEqual({ ok: false, code: 'ALREADY_IN_MATCH' })
+    expect((await a.http('POST', '/api/matches/bot', { game: 'domino' })).status).toBe(200)
+    expect(await a.emit('queue:join', { game: 'domino', stake: 100 })).toEqual({
+      ok: false,
+      code: 'INSUFFICIENT_FUNDS',
+    })
+    expect(await a.emit('queue:join', { game: 'domino', stake: 50 })).toEqual({
+      ok: false,
+      code: 'ALREADY_IN_MATCH',
+    })
     await w.pool.query('update wallets set balance = 1000 where user_id = $1', [a.me.id])
   })
 
   it('закрытая, просроченная и чужая комнаты', async () => {
     const [a, b] = [await w.player(), await w.player()]
-    const open = async () => (await a.http('POST', '/api/rooms', { stake: 50 })).body.code
+    const open = async () => (await a.http('POST', '/api/rooms', { game: 'domino', stake: 50 })).body.code
     const first = await open()
     const second = await open()
     expect((await b.http('GET', `/api/rooms/${first}`)).body.code).toBe('ROOM_NOT_FOUND')
@@ -220,11 +227,11 @@ describe('комнаты', () => {
 
 it('партия с ботом идёт до конца без монет и статистики', async () => {
   const p = await w.player()
-  const { matchId } = (await p.http('POST', '/api/matches/bot', {})).body
+  const { matchId } = (await p.http('POST', '/api/matches/bot', { game: 'domino' })).body
   await w.ready(matchId, p)
   await w.playOut(matchId, [p])
   expect(await w.balance(p)).toBe(1000)
-  expect((await p.http('GET', '/api/me/stats')).body.games).toBe(0)
+  expect((await p.http('GET', '/api/me/stats?game=domino')).body.games).toBe(0)
   expect((await p.http('GET', '/api/me/matches')).body.items[0]).toMatchObject({
     mode: 'bot',
     opponent: { kind: 'bot' },
@@ -238,7 +245,7 @@ it('много партий подряд сохраняют сумму моне�
   )
   await Promise.all(
     pairs.map(async ([a, b]) => {
-      const { code } = (await a.http('POST', '/api/rooms', { stake: 50 })).body
+      const { code } = (await a.http('POST', '/api/rooms', { game: 'domino', stake: 50 })).body
       const { matchId } = (await b.http('POST', `/api/rooms/${code}/join`, {})).body
       await w.ready(matchId, a, b)
       await w.playOut(matchId, [a, b])

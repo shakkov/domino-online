@@ -94,10 +94,10 @@ export class Rematches {
   }
 
   private async start(offer: Offer) {
-    const { id, mode, stake, users } = offer.match
+    const { id, game, mode, stake, users } = offer.match
     offer.status = 'starting'
     try {
-      await this.matches.create({ mode, stake, users, rematchOf: id })
+      await this.matches.create({ game, mode, stake, users, rematchOf: id })
       this.close(id, 'started')
     } catch (e) {
       if (!(e instanceof AppError)) this.log.error({ err: e, matchId: id }, 'rematch failed')

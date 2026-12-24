@@ -124,3 +124,116 @@ function replay(order: string[], moves: DealMove[], finalHands: [string[], strin
     return hand.length === expected.size && hand.every((tile) => expected.has(tile))
   })
 }
+
+// ---- нарды
+
+type Dice = [number, number]
+/** seat: чей ход. null у розыгрыша первого хода: там первый кубик места 0, второй места 1. */
+export type NardyRoll = { n: number; seat: 0 | 1 | null; dice: Dice }
+export type NardyProof = { hash: string; secret: string; seeds: [string, string]; rolls: NardyRoll[] }
+
+export async function nardyHash(matchId: string, secret: string): Promise<string> {
+  const data = utf8.encode(`nardy-secret-v1|${matchId}|${secret}`)
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', data)))
+}
+
+/** Бросок номер n. Байты от 252 пропускаются, иначе младшие числа выпадали бы чаще. */
+export async function nardyRoll(
+  matchId: string,
+  secret: string,
+  seeds: [string, string],
+  n: number,
+): Promise<Dice> {
+  const algorithm = { name: 'HMAC', hash: 'SHA-256' }
+  const key = await crypto.subtle.importKey('raw', fromHex(secret), algorithm, false, ['sign'])
+  const dice: number[] = []
+  for (let block = 0; ; block++) {
+    const message = `nardy-roll-v1|${matchId}|${seeds[0]}|${seeds[1]}|${n}|${block}`
+    for (const byte of new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(message)))) {
+      if (byte < 252) dice.push((byte % 6) + 1)
+      const [first, second] = dice
+      if (first && second) return [first, second]
+    }
+  }
+}
+
+export type NardyMove =
+  | { type: 'opened' | 'rolled'; seat: 0 | 1; n: number; dice: Dice }
+  | { type: 'moved'; seat: 0 | 1; moves: { from: number; die: number }[] }
+  | { type: 'passed'; seat: 0 | 1 }
+
+export async function verifyNardy(input: {
+  matchId: string
+  proof: NardyProof
+  you: 0 | 1
+  saved: SavedDeal | null
+  moves: NardyMove[]
+  final: { points: [number[], number[]]; off: [number, number] }
+}): Promise<DealCheck> {
+  const { matchId, proof, you, saved, moves, final } = input
+  const computedHash = await nardyHash(matchId, proof.secret)
+  const hashOk = computedHash === (saved?.hash ?? proof.hash) && proof.hash === computedHash
+  const received = proof.seeds[you]
+  const ownSeedOk = saved?.seed ? received === saved.seed || (!saved.accepted && received === '') : null
+  const expected = await Promise.all(
+    proof.rolls.map((_, n) => nardyRoll(matchId, proof.secret, proof.seeds, n)),
+  )
+  const orderOk =
+    proof.rolls.length > 0 && proof.rolls.every((r, n) => r.n === n && r.dice.join() === expected[n]?.join())
+  const movesOk = replayNardy(proof.rolls, moves, final)
+  return {
+    ok: hashOk && ownSeedOk !== false && orderOk && movesOk,
+    computedHash,
+    hashOk,
+    ownSeedOk,
+    orderOk,
+    movesOk,
+    full: saved !== null,
+  }
+}
+
+/** Партия сыграна именно этими бросками: по одному на ход, по очереди, и доска в конце сходится. */
+function replayNardy(
+  rolls: NardyRoll[],
+  moves: NardyMove[],
+  final: { points: [number[], number[]]; off: [number, number] },
+): boolean {
+  const start = () => [15, ...Array<number>(23).fill(0)]
+  const points = [start(), start()] as const
+  const off = [0, 0]
+  let turn: 0 | 1 | null = null
+  /** Кубики текущего хода. null: ход сделан, нужен новый бросок. */
+  let dice: number[] | null = null
+  let n = 0
+  for (const move of moves) {
+    if (move.type === 'opened' || move.type === 'rolled') {
+      const opening = move.type === 'opened'
+      const roll = rolls[n]
+      const same = roll?.n === move.n && move.n === n && roll.dice.join() === move.dice.join()
+      if (!same || roll.seat !== (opening ? null : move.seat)) return false
+      n++
+      const [a, b] = move.dice
+      if (opening) {
+        if (turn !== null) return false
+        if (a !== b) turn = a > b ? 0 : 1
+      } else {
+        if (dice || move.seat !== turn) return false
+        dice = a === b ? [a, a, a, a] : [a, b]
+      }
+      continue
+    }
+    if (!dice || move.seat !== turn) return false
+    const mine = points[move.seat]
+    for (const { from, die } of move.type === 'moved' ? move.moves : []) {
+      const at = dice.indexOf(die)
+      if (at === -1 || !mine[from]) return false
+      dice.splice(at, 1)
+      mine[from]--
+      if (from + die < 24) mine[from + die] = (mine[from + die] ?? 0) + 1
+      else off[move.seat] = (off[move.seat] ?? 0) + 1
+    }
+    dice = null
+    turn = turn === 0 ? 1 : 0
+  }
+  return n === rolls.length && points.join('|') === final.points.join('|') && off.join() === final.off.join()
+}

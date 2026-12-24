@@ -4,10 +4,14 @@ import type {
   ClientEvents,
   CommandData,
   CommandName,
+  DominoView,
+  Game,
   Me,
-  PlayerView,
+  NardyStep,
+  NardyView,
   ServerEvents,
 } from '@domino/contracts'
+import { nextSteps } from '@domino/engine'
 import pg from 'pg'
 import { io, type Socket } from 'socket.io-client'
 import { afterAll } from 'vitest'
@@ -165,6 +169,36 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
       return (this.seen[event] as Events[E][] | undefined)?.at(-1)
     }
 
+    /** Последний снимок стола домино. */
+    domino() {
+      const view = this.last('match:state')
+      return view?.game === 'domino' ? (view as DominoView) : undefined
+    }
+
+    /** Последний снимок доски нард. */
+    nardy() {
+      const view = this.last('match:state')
+      return view?.game === 'nardy' ? (view as NardyView) : undefined
+    }
+
+    /** Первый попавшийся законный ход. null: ходит соперник или ходить нечем. */
+    async playAny() {
+      const s = this.last('match:state')
+      if (!s) return null
+      const ref = { matchId: s.matchId, version: s.version }
+      if (s.game === 'nardy') {
+        if (s.turn !== s.you || !s.canMove) return null
+        const moves: NardyStep[] = []
+        for (let next = nextSteps(s, moves); next[0]; next = nextSteps(s, moves)) moves.push(next[0])
+        return this.emit('match:move', { ...ref, moves })
+      }
+      const move = s.legal[0]
+      if (!move || move.type === 'pass') return null
+      return move.type === 'play'
+        ? this.emit('match:play', { ...ref, tile: move.tile, end: move.end })
+        : this.emit('match:draw', ref)
+    }
+
     /** Ждёт событие, которое подходит под условие. Уже полученные тоже считаются. */
     async wait<E extends keyof Events>(event: E, match: (e: Events[E]) => boolean = () => true, ms = 5_000) {
       const find = () => (this.seen[event] as Events[E][] | undefined)?.findLast(match)
@@ -205,33 +239,22 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
       const version = Math.max(...sides.map((p) => p.last('match:state')?.version ?? 0))
       await Promise.all(sides.map((p) => reach(p, version)))
       if (ended()) break
-      const mover = sides.find((p) => {
-        const first = p.last('match:state')?.legal[0]
-        return first && first.type !== 'pass'
-      })
-      if (mover) {
-        const s = mover.last('match:state') as PlayerView
-        const move = s.legal[0]
-        const ref = { matchId, version: s.version }
-        const ack =
-          move?.type === 'play'
-            ? await mover.emit('match:play', { ...ref, tile: move.tile, end: move.end })
-            : await mover.emit('match:draw', ref)
-        // Тест ходит быстрее человека и иногда упирается в предел команд: тогда ждём, как ждал бы клиент.
-        if (!ack.ok && ack.code === 'RATE_LIMITED') {
-          await new Promise((r) => setTimeout(r, 250))
-          continue
-        }
-        if (!ack.ok) throw new Error(`Ход отклонён: ${ack.code}`)
+      let ack: Ack | null = null
+      for (const p of sides) ack ??= await p.playAny()
+      // Тест ходит быстрее человека и иногда упирается в предел команд: тогда ждём, как ждал бы клиент.
+      if (ack && !ack.ok) {
+        if (ack.code !== 'RATE_LIMITED') throw new Error(`Ход отклонён: ${ack.code}`)
+        await new Promise((r) => setTimeout(r, 250))
+        continue
       }
       await Promise.all(sides.map((p) => reach(p, version + 1)))
     }
     return Promise.all(sides.map((p) => p.wait('match:finished', (f) => f.matchId === matchId)))
   }
 
-  async function pair(stake: 50 | 100 | 250 | 500 | 1000, a: Player, b: Player) {
-    await a.emit('queue:join', { stake })
-    await b.emit('queue:join', { stake })
+  async function pair(stake: 50 | 100 | 250 | 500 | 1000, a: Player, b: Player, game: Game = 'domino') {
+    await a.emit('queue:join', { game, stake })
+    await b.emit('queue:join', { game, stake })
     const found = await a.wait(
       'match:found',
       (m) => m.stake === stake && !a.seen['match:finished']?.some((f) => f.matchId === m.matchId),

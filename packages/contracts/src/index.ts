@@ -1,6 +1,9 @@
 import { z } from 'zod'
 
 export const APP_NAME = 'Дубль'
+export const GAMES = ['domino', 'nardy'] as const
+export type Game = (typeof GAMES)[number]
+export const START_RATING = 1500
 export const STAKES = [50, 100, 250, 500, 1000] as const
 export const MIN_STAKE = STAKES[0]
 export const AVATAR_COUNT = 6
@@ -48,6 +51,7 @@ export type ApiError = { code: ErrorCode; message: string; fields?: Record<strin
 
 // ---- входные данные
 
+export const gameSchema = z.enum(GAMES)
 export const stakeSchema = z.union(STAKES.map((s) => z.literal(s)))
 export type Stake = z.infer<typeof stakeSchema>
 export const nicknameSchema = z
@@ -74,14 +78,15 @@ export const topupSchema = z.strictObject({
   clientKey: z.uuid(),
   simulate: z.literal('fail').optional(),
 })
-export const createRoomSchema = z.strictObject({ stake: stakeSchema })
+export const createRoomSchema = z.strictObject({ game: gameSchema, stake: stakeSchema })
+export const botMatchSchema = z.strictObject({ game: gameSchema })
 export const matchResultFilter = z.enum(['win', 'loss', 'draw'])
 export const walletKindFilter = z.enum(['match', 'topup'])
 
 const tileSchema = z.string().regex(/^[0-6]-[0-6]$/)
 const matchRef = z.strictObject({ matchId: z.uuid() })
 export const socketCommands = {
-  'queue:join': z.strictObject({ stake: stakeSchema }),
+  'queue:join': z.strictObject({ game: gameSchema, stake: stakeSchema }),
   'queue:leave': z.strictObject({}),
   'match:seed': matchRef.extend({ seed: z.string().regex(/^[0-9a-f]{32}$/) }),
   'match:play': matchRef.extend({
@@ -90,6 +95,13 @@ export const socketCommands = {
     end: z.enum(['left', 'right']),
   }),
   'match:draw': matchRef.extend({ version: z.number().int() }),
+  'match:move': matchRef.extend({
+    version: z.number().int(),
+    moves: z
+      .array(z.strictObject({ from: z.number().int().min(0).max(23), die: z.number().int().min(1).max(6) }))
+      .min(1)
+      .max(4),
+  }),
   'match:resign': matchRef,
   'rematch:offer': matchRef,
   'rematch:cancel': matchRef,
@@ -119,14 +131,13 @@ export type Me = {
   email: string
   nickname: string | null
   avatarId: number
-  rating: number
-  games: number
+  ratings: Record<Game, { rating: number; games: number }>
   createdAt: string
   balance: number
   topupRemaining: number
   activeMatchId: string | null
   /** Комната, которую игрок открыл и в которой ждёт друга. */
-  openRoom: { code: string; stake: number } | null
+  openRoom: { code: string; game: Game; stake: number } | null
 }
 export type Stats = {
   rating: number
@@ -135,6 +146,8 @@ export type Stats = {
   losses: number
   draws: number
   bestStreak: number
+  /** Победы с марсом. В домино всегда 0. */
+  mars: number
 }
 export type Player = {
   kind: 'human' | 'bot' | 'deleted'
@@ -144,32 +157,56 @@ export type Player = {
 }
 export type MatchSummary = {
   id: string
+  game: Game
   mode: MatchMode
   opponent: Player
   stake: number
   outcome: Outcome
   reason: FinishReason
   delta: number
+  /** Нарды: проигравший не выбросил ни одной шашки. */
+  mars: boolean
   finishedAt: string
 }
-export type MatchMove =
+export type DominoMove =
   | { type: 'played'; seat: Seat; tile: string; end: 'left' | 'right' }
   | { type: 'drew'; seat: Seat; count: number; tiles: string[] }
   | { type: 'passed'; seat: Seat }
 export type PlacedTile = { tile: string; left: number; right: number; seat: Seat }
-export type MatchDetail = MatchSummary & {
+export type Dice = [number, number]
+export type NardyStep = { from: number; die: number }
+export type NardyMove =
+  | { type: 'opened' | 'rolled'; seat: Seat; n: number; dice: Dice }
+  | { type: 'moved'; seat: Seat; moves: NardyStep[] }
+  | { type: 'passed'; seat: Seat }
+type DetailBase = {
   you: Seat
   players: [Player, Player]
-  chain: PlacedTile[]
-  opening: string | null
-  moves: MatchMove[]
-  hands: [string[], string[]]
-  pips: [number, number]
   ratingBefore: number | null
   ratingAfter: number | null
-  /** null: партия закончилась до раздачи. */
-  deal: { hash: string; secret: string; seeds: [string, string]; tiles: string[] } | null
 }
+type Proof = { hash: string; secret: string; seeds: [string, string] }
+export type DominoDetail = MatchSummary &
+  DetailBase & {
+    game: 'domino'
+    chain: PlacedTile[]
+    opening: string | null
+    moves: DominoMove[]
+    hands: [string[], string[]]
+    pips: [number, number]
+    /** null: партия закончилась до раздачи. */
+    deal: (Proof & { tiles: string[] }) | null
+  }
+export type NardyDetail = MatchSummary &
+  DetailBase & {
+    game: 'nardy'
+    points: [number[], number[]]
+    off: [number, number]
+    moves: NardyMove[]
+    /** null: партия закончилась до первого броска. seat пуст у розыгрыша первого хода. */
+    deal: (Proof & { rolls: { n: number; seat: Seat | null; dice: Dice }[] }) | null
+  }
+export type MatchDetail = DominoDetail | NardyDetail
 export type WalletKind = 'signup_bonus' | 'topup' | 'stake_hold' | 'payout' | 'refund'
 export type WalletEntry = {
   id: string
@@ -177,12 +214,15 @@ export type WalletEntry = {
   amount: number
   balanceAfter: number
   opponent: string | null
+  /** Игра, за которую удержана или выплачена ставка. */
+  game: Game | null
   cancelled: boolean
   createdAt: string
 }
 export type TopupResult = { balance: number; amount: number; topupRemaining: number }
 export type RoomInfo = {
   code: string
+  game: Game
   stake: number
   host: { nickname: string; avatarId: number }
   mine: boolean
@@ -198,24 +238,41 @@ export type PublicEvent =
   | { type: 'drew'; seat: Seat; count: number; tiles?: string[] }
   | { type: 'passed'; seat: Seat }
 export type Clock = { serverNow: number; turnEndsAt: number; reserveMs: [number, number] }
-export type PlayerView = {
+type ViewBase = {
   matchId: string
   version: number
   stake: number
   you: Seat
+  turn: Seat
+  clock: Clock
+}
+export type DominoView = ViewBase & {
+  game: 'domino'
   chain: PlacedTile[]
   hand: string[]
   ends: null | { left: number; right: number }
   opening: string | null
   opponentCount: number
   boneyardCount: number
-  turn: Seat
   legal: TableCommand[]
   lastEvents: PublicEvent[]
   /** Все события партии глазами игрока: список ходов и подсветка последней кости. */
   log: PublicEvent[]
-  clock: Clock
 }
+export type NardyView = ViewBase & {
+  game: 'nardy'
+  /** Сколько шашек на каждом пункте, у каждого по своему пути: 0 — голова, 18–23 — дом. */
+  points: [number[], number[]]
+  off: [number, number]
+  dice: Dice
+  rollNo: number
+  firstTurn: [boolean, boolean]
+  /** false: ходить нечем, сервер пропустит ход сам. */
+  canMove: boolean
+  lastEvents: NardyMove[]
+  log: NardyMove[]
+}
+export type PlayerView = DominoView | NardyView
 export type Presence = {
   matchId: string
   seat: Seat
@@ -225,6 +282,7 @@ export type Presence = {
 }
 export type MatchFound = {
   matchId: string
+  game: Game
   mode: MatchMode
   opponent: Player
   yourRating: number
@@ -235,19 +293,24 @@ export type MatchFound = {
   startsAt: number
   serverNow: number
 }
-export type MatchFinished = {
+type FinishedBase = {
   matchId: string
   mode: MatchMode
   stake: number
   you: Seat
   outcome: Outcome
   reason: FinishReason
-  hands: [string[], string[]]
-  pips: [number, number]
   delta: number
   ratingBefore: number | null
   ratingAfter: number | null
 }
+export type DominoFinished = FinishedBase & {
+  game: 'domino'
+  hands: [string[], string[]]
+  pips: [number, number]
+}
+export type NardyFinished = FinishedBase & { game: 'nardy'; off: [number, number]; mars: boolean }
+export type MatchFinished = DominoFinished | NardyFinished
 export type RematchCloseReason = 'declined' | 'expired' | 'own_funds' | 'opponent_unavailable' | 'started'
 export type RematchState = {
   matchId: string
@@ -259,6 +322,7 @@ export type RematchState = {
 }
 export type QueueStatus = {
   state: 'waiting' | 'slow' | 'left'
+  game: Game
   stake: number
   waitedMs: number
   /** null: ограничения по рейтингу уже нет. */

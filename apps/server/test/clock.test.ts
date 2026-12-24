@@ -9,7 +9,7 @@ it('время хода и запас вышли: поражение timeout', a
   const f = await a.wait('match:finished')
   expect(f).toMatchObject({ matchId, reason: 'timeout' })
   const slow = f.outcome === 'loss' ? a : b
-  expect(slow.last('match:state')?.legal.length).toBeGreaterThan(0)
+  expect(slow.domino()?.legal.length).toBeGreaterThan(0)
   expect((await w.balance(a)) + (await w.balance(b))).toBe(2000)
 })
 
@@ -37,17 +37,18 @@ it('перезапуск посреди партии: состояние на м
   await w.restart({ ...FAST, returnBy: 5_000 })
   const [a, b] = [await w.player(), await w.player()]
   const matchId = await w.pair(250, a, b)
-  const mover = a.last('match:state')?.legal.length ? a : b
-  const move = mover.last('match:state')?.legal[0]
+  const mover = a.domino()?.legal.length ? a : b
+  const move = mover.domino()?.legal[0]
   if (move?.type !== 'play') throw new Error('Нет первого хода')
   await mover.emit('match:play', { matchId, version: 1, tile: move.tile, end: move.end })
-  const before = await a.wait('match:state', (s) => s.version === 2)
+  await a.wait('match:state', (s) => s.version === 2)
+  const before = a.domino()
   await w.restart({ ...FAST, returnBy: 5_000 })
   for (const p of [a, b]) for (const key of Object.keys(p.seen)) delete p.seen[key as keyof typeof p.seen]
   await Promise.all([a.connect(), b.connect()])
   const after = await a.wait('match:state')
   await b.wait('match:state')
-  expect(after).toMatchObject({ version: 2, chain: before.chain, hand: before.hand, log: before.log })
+  expect(after).toMatchObject({ version: 2, chain: before?.chain, hand: before?.hand, log: before?.log })
   await w.playOut(matchId, [a, b])
   expect((await w.balance(a)) + (await w.balance(b))).toBe(2000)
 })
@@ -78,7 +79,10 @@ it('после перезапуска не вернулся никто: парт
   await a.connect()
   expect(await a.wait('match:cancelled')).toEqual({ matchId, refund: 100 })
   for (const p of [a, b])
-    expect((await p.http('GET', '/api/me')).body).toMatchObject({ balance: 1000, rating: 1500, games: 0 })
+    expect((await p.http('GET', '/api/me')).body).toMatchObject({
+      balance: 1000,
+      ratings: { domino: { rating: 1500, games: 0 } },
+    })
 })
 
 it('после перезапуска вернулся один: второй проигрывает как обычно', async () => {

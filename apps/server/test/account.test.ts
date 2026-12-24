@@ -19,7 +19,9 @@ describe('вход', () => {
     const ok = await p.http('POST', '/api/auth/email-otp/verify-email', { email: p.email, otp: p.code() })
     expect(ok.status).toBe(200)
     const me = await p.http('GET', '/api/me')
-    expect(me.body).toMatchObject({ nickname: null, balance: 1000, rating: 1500, topupRemaining: 10000 })
+    expect(me.body).toMatchObject({ nickname: null, balance: 1000, topupRemaining: 10000 })
+    const fresh = { rating: 1500, games: 0 }
+    expect(me.body.ratings).toEqual({ domino: fresh, nardy: fresh })
     const again = await w.newPlayer().http('POST', '/api/auth/sign-up/email', {
       name: 'x',
       email: p.email,

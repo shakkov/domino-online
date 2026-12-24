@@ -9,8 +9,8 @@ fs.writeFileSync(`project/${s.id}-m.dc.html`,dc(s.title+', телефон',b.rep
 fs.writeFileSync(`html/${s.id}.html`,`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${s.title}</title>${FONT}<link rel="stylesheet" href="ui.css"><style>body{margin:0}</style></head><body>${b.replace(/(\w+)\.dc\.html/g,'$1.html')}</body></html>`)}
 if(bad.length)console.log('BAD LINKS',bad);console.log(S.length);
 
-const PG=[['flow','Путь игрока'],['sys0','Дизайн-система'],['auth','Вход'],['lobby','Лобби и поиск'],['game','Партия'],['money','Кошелёк'],['cab','Кабинет'],['sys','Правила и ошибки']];
+const PG=[['flow','Путь игрока'],['sys0','Дизайн-система'],['auth','Вход'],['lobby','Лобби и поиск'],['game','Партия: домино'],['nardy','Партия: нарды'],['money','Кошелёк'],['cab','Кабинет'],['sys','Правила и ошибки']];
 const boards={},order=[],live=/href="\w/;for(const [pid] of PG){let x=0,y=0,rh=0,n=0;for(const s of S.filter(s=>s.page==pid)){const it=live.test(s.body)&&!s.single;if(n&&n%3==0){x=0;y+=rh+200;rh=0}
 const put=(f,t,w,h,fill)=>{boards[f]={x,y,w,h,title:t,page:pid,...(fill?{expand:'fill'}:{}),...(it?{is_interactive:true}:{})};order.push(f);x+=w+80;rh=Math.max(rh,h)};
 put(s.id+'.dc.html',s.title,s.w||1440,s.h,s.id!='Flow');if(!s.single)put(s.id+'-m.dc.html',s.title+', телефон',390,s.mh);x+=80;n++}}
-fs.writeFileSync('project/canvas.json',JSON.stringify({v:3,createdOnFiles:{v:1,at:new Date().toISOString().slice(0,19)+'Z'},title:'Дизайн онлайн-домино',launch:{view:'canvas',page:'game'},pages:PG.map(([id,name])=>({id,name})),boards,order,notes:{},designSystems:[]}));
+fs.writeFileSync('project/canvas.json',JSON.stringify({v:3,createdOnFiles:{v:1,at:new Date().toISOString().slice(0,19)+'Z'},title:'Дизайн: домино и нарды онлайн',launch:{view:'canvas',page:'nardy'},pages:PG.map(([id,name])=>({id,name})),boards,order,notes:{},designSystems:[]}));

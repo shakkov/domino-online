@@ -1,5 +1,6 @@
 import type {
   FinishReason,
+  Game,
   MatchFinished,
   MatchMode,
   Outcome,
@@ -7,29 +8,19 @@ import type {
   PlayerView,
   Seat,
 } from '@domino/contracts'
-import {
-  type Command,
-  type End,
-  FULL_SET,
-  type GameEvent,
-  type GameState,
-  IllegalMoveError,
-  other,
-  pips,
-  publicEvent,
-  classicDraw as rules,
-} from '@domino/engine'
-import { createSecret, dealHash, shuffle } from '@domino/fair'
+import { IllegalMoveError, other } from '@domino/engine'
+import { createSecret } from '@domino/fair'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
-import { matchEvents, matches, matchPlayers, profiles } from '../../db/schema.ts'
+import { matchEvents, matches, matchPlayers, playerStats, profiles } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
-import { chooseBotMove } from '../bot/bot.ts'
 import { BOT, toPlayer } from '../profile/profile.ts'
+import { lockStats, openStats, ratingOf } from '../profile/stats.ts'
 import type { Wallet } from '../wallet/wallet.ts'
+import { type AnyCommand, type AnyEvent, type AnyModule, type AnyState, games } from './games/index.ts'
 import { nextRating } from './rating.ts'
 import type { Timing } from './timing.ts'
 
@@ -47,12 +38,13 @@ type LiveSeat = {
 }
 type Live = {
   id: string
+  rules: AnyModule
   mode: MatchMode
   stake: number
   version: number
-  state: GameState | null
-  lastEvents: GameEvent[]
-  log: GameEvent[]
+  state: AnyState | null
+  lastEvents: AnyEvent[]
+  log: AnyEvent[]
   seats: [LiveSeat, LiveSeat]
   secret: string
   hash: string
@@ -67,6 +59,7 @@ type Live = {
 
 export type FinishedMatch = {
   id: string
+  game: Game
   mode: MatchMode
   stake: number
   users: [string | null, string | null]
@@ -77,6 +70,7 @@ export type MatchHooks = {
   onFinished(match: FinishedMatch): void
 }
 type CreateInput = {
+  game: Game
   mode: MatchMode
   stake: number
   users: [string, string | null]
@@ -119,14 +113,16 @@ export class Matches {
   // ---- создание
 
   async create(input: CreateInput): Promise<string> {
-    const { mode, stake, users, rematchOf, within } = input
+    const { game, mode, stake, users, rematchOf, within } = input
+    const rules = games[game]
     const id = uuidv7()
     const secret = createSecret()
-    const hash = await dealHash(id, secret)
+    const hash = await rules.hash(id, secret)
     const humans = users.filter((u) => u !== null)
     let startsAt = 0
     let balances = new Map<string, number>()
     let found: (typeof profiles.$inferSelect)[] = []
+    let ratings = new Map<string, number>()
     try {
       await this.db.transaction(async (tx) => {
         startsAt = Date.now() + this.timing.startDelay
@@ -138,8 +134,11 @@ export class Matches {
           .orderBy(asc(profiles.userId))
           .for('share')
         if (found.filter((p) => p.nickname).length !== humans.length) throw new AppError('NOT_FOUND')
+        ratings = await openStats(tx, game, humans)
         await tx.insert(matches).values({
           id,
+          game,
+          ruleset: rules.ruleset,
           mode,
           stake,
           dealSecret: secret,
@@ -153,7 +152,7 @@ export class Matches {
             seat,
             userId: users[seat],
             reserveMs: this.timing.reserve,
-            ratingBefore: mode === 'ranked' ? found.find((p) => p.userId === users[seat])?.rating : null,
+            ratingBefore: mode === 'ranked' ? ratings.get(users[seat] ?? '') : null,
           })),
         )
         if (stake > 0) balances = await this.wallet.holdStakes(tx, id, stake, humans)
@@ -172,7 +171,10 @@ export class Matches {
       const userId = users[i]
       return {
         userId,
-        player: userId === null ? BOT : toPlayer(found.find((p) => p.userId === userId) ?? null),
+        player:
+          userId === null
+            ? BOT
+            : toPlayer(found.find((p) => p.userId === userId) ?? null, ratings.get(userId) ?? null),
         seed: userId === null ? '' : null,
         reserveMs: this.timing.reserve,
         online: true,
@@ -183,6 +185,7 @@ export class Matches {
     }
     const live: Live = {
       id,
+      rules,
       mode,
       stake,
       version: 0,
@@ -273,29 +276,56 @@ export class Matches {
     })
   }
 
+  private fairInput(live: Live) {
+    const seeds: [string, string] = [live.seats[0].seed ?? '', live.seats[1].seed ?? '']
+    return { matchId: live.id, secret: live.secret, seeds }
+  }
+
   private async deal(live: Live) {
     if (live.state) return
-    const seeds: [string, string] = [live.seats[0].seed ?? '', live.seats[1].seed ?? '']
-    const tiles = await shuffle(live.id, live.secret, seeds)
-    const state = rules.deal(tiles)
+    const { state, events, dealTiles } = await live.rules.start(this.fairInput(live))
     const turnEndsAt = Math.max(Date.now(), live.startsAt) + this.timing.turn
-    await this.db
-      .update(matches)
-      .set({ state, dealTiles: tiles, version: 1, turnEndsAt: new Date(turnEndsAt) })
-      .where(eq(matches.id, live.id))
-    Object.assign(live, { state, version: 1, turnEndsAt })
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(matches)
+        .set({ state, dealTiles, version: 1, turnEndsAt: new Date(turnEndsAt) })
+        .where(eq(matches.id, live.id))
+      await this.saveEvents(tx, live, events)
+    })
+    live.log.push(...events)
+    Object.assign(live, { state, version: 1, turnEndsAt, lastEvents: events })
     this.broadcast(live)
     this.schedule(live)
   }
 
-  // ---- ходы
-
-  play(userId: string, matchId: string, version: number, tile: string, end: End) {
-    return this.command(userId, matchId, version, { type: 'play', tile, end })
+  private async saveEvents(tx: Tx, live: Live, events: AnyEvent[]) {
+    if (!events.length) return
+    await tx.insert(matchEvents).values(
+      events.map((event, i) => ({
+        matchId: live.id,
+        seq: live.log.length + 1 + i,
+        seat: event.seat,
+        type: event.type,
+        payload: event,
+      })),
+    )
   }
 
-  draw(userId: string, matchId: string, version: number) {
-    return this.command(userId, matchId, version, { type: 'draw' })
+  // ---- ходы
+
+  /** Команда игрока. Команда чужой игры для этой партии всё равно что ход не по правилам. */
+  async command(userId: string, matchId: string, version: number, game: Game, cmd: AnyCommand) {
+    const { live, seat } = this.seatOf(userId, matchId)
+    await this.run(live, async () => {
+      if (live.closed) throw new AppError('MATCH_NOT_FOUND')
+      if (live.rules.game !== game) throw new AppError('ILLEGAL_MOVE')
+      if (version !== live.version) {
+        this.sendState(live, seat)
+        throw new AppError('VERSION_CONFLICT')
+      }
+      if (Date.now() < live.startsAt) throw new AppError('ILLEGAL_MOVE')
+      await this.applyCommand(live, seat, cmd)
+    })
   }
 
   async resign(userId: string, matchId: string) {
@@ -307,40 +337,32 @@ export class Matches {
     })
   }
 
-  private async command(userId: string, matchId: string, version: number, cmd: Command) {
-    const { live, seat } = this.seatOf(userId, matchId)
-    await this.run(live, async () => {
-      if (live.closed) throw new AppError('MATCH_NOT_FOUND')
-      if (version !== live.version) {
-        this.sendState(live, seat)
-        throw new AppError('VERSION_CONFLICT')
-      }
-      if (Date.now() < live.startsAt) throw new AppError('ILLEGAL_MOVE')
-      await this.applyCommand(live, seat, cmd)
-    })
-  }
-
-  private async applyCommand(live: Live, seat: Seat, cmd: Command) {
+  private async applyCommand(live: Live, seat: Seat, cmd: AnyCommand) {
     const now = Date.now()
     if (!live.state) throw new AppError('ILLEGAL_MOVE')
-    let next: ReturnType<typeof rules.apply>
+    const { rules } = live
+    let moved: ReturnType<typeof rules.apply>
     try {
-      next = rules.apply(live.state, seat, cmd)
+      moved = rules.apply(live.state, seat, cmd)
     } catch (e) {
       if (e instanceof IllegalMoveError) throw new AppError(e.code)
       throw e
     }
-    const { state, events } = next
     const reserveMs = live.seats[seat].reserveMs - Math.max(0, now - live.turnEndsAt)
     // Таймер мог опоздать на долю секунды: ход после исчерпанного запаса не засчитываем.
     if (reserveMs <= 0) return this.finish(live, 'timeout', other(seat))
+
+    // Следующий бросок уже определён секретом, поэтому сохраняем его вместе с ходом.
+    const passedOn = !moved.state.result && moved.state.turn !== seat
+    const next = passedOn ? await rules.next(moved.state, this.fairInput(live)) : null
+    const state = next?.state ?? moved.state
+    const events = [...moved.events, ...(next?.events ?? [])]
 
     let turnEndsAt = live.turnEndsAt
     if (state.turn !== seat) turnEndsAt = now + this.timing.turn
     // Перерасход уже списан, поэтому после добора отсчёт запаса продолжается с этого момента.
     else if (now > turnEndsAt) turnEndsAt = now
-    if (rules.legal(state, state.turn)[0]?.type === 'pass')
-      turnEndsAt = Math.max(turnEndsAt, now + this.timing.pass * 2)
+    if (rules.mustPass(state)) turnEndsAt = Math.max(turnEndsAt, now + this.timing.pass * 2)
 
     const version = live.version + 1
     const settled = await this.db.transaction(async (tx) => {
@@ -348,19 +370,9 @@ export class Matches {
         .update(matches)
         .set({ state, version, turnEndsAt: new Date(turnEndsAt) })
         .where(eq(matches.id, live.id))
-      await tx.insert(matchEvents).values(
-        events.map((event, i) => ({
-          matchId: live.id,
-          seq: live.log.length + 1 + i,
-          seat: event.seat,
-          type: event.type,
-          payload: event,
-        })),
-      )
+      await this.saveEvents(tx, live, events)
       await tx.update(matchPlayers).set({ reserveMs }).where(this.seatRow(live.id, seat))
-      return state.result
-        ? this.settle(tx, live, state, state.result.reason, state.result.winner, state.result.pips)
-        : null
+      return state.result ? this.settle(tx, live, state, state.result.reason, state.result.winner) : null
     })
     live.seats[seat].reserveMs = reserveMs
     live.log.push(...events)
@@ -374,12 +386,11 @@ export class Matches {
   private schedule(live: Live) {
     for (const t of live.timers) clearTimeout(t)
     live.timers.clear()
-    const { state } = live
+    const { state, rules } = live
     if (!state || state.result || live.closed) return
     const seat = state.turn
     const now = Date.now()
     const from = Math.max(now, live.startsAt)
-    const moves = rules.legal(state, seat)
     const mine = live.seats[seat]
     const { version } = live
     // Пока таймер ждал очереди, игрок мог успеть походить: тогда он уже не нужен.
@@ -387,11 +398,11 @@ export class Matches {
       this.later(live, delay, async () => {
         if (live.version === version) await job()
       })
-    if (moves[0]?.type === 'pass') {
+    if (rules.mustPass(state)) {
       after(from - now + this.timing.pass, () => this.applyCommand(live, seat, { type: 'pass' }))
     } else if (mine.userId === null) {
       after(from - now + this.timing.bot(), async () => {
-        const move = chooseBotMove(rules.viewFor(state, seat))
+        const move = rules.chooseBot(rules.viewFor(state, seat))
         if (move) await this.applyCommand(live, seat, move)
       })
     }
@@ -408,19 +419,16 @@ export class Matches {
       this.remove(live)
       return
     }
-    const { state } = live
-    const totals: [number, number] = state ? [pips(state.hands[0]), pips(state.hands[1])] : [0, 0]
-    const settled = await this.db.transaction((tx) => this.settle(tx, live, state, reason, winner, totals))
+    const settled = await this.db.transaction((tx) => this.settle(tx, live, live.state, reason, winner))
     this.announce(live, settled, reason)
   }
 
   private async settle(
     tx: Tx,
     live: Live,
-    state: GameState | null,
+    state: AnyState | null,
     reason: FinishReason,
     winner: Seat | null,
-    totals: [number, number],
   ): Promise<Settled> {
     const closed = await tx
       .update(matches)
@@ -444,12 +452,7 @@ export class Matches {
       [null, null],
     ]
     if (live.mode !== 'bot') {
-      const rows = await tx
-        .select()
-        .from(profiles)
-        .where(inArray(profiles.userId, humans))
-        .orderBy(asc(profiles.userId))
-        .for('update')
+      const rows = await lockStats(tx, live.rules.game, humans)
       for (const seat of SEATS) {
         const me = rows.find((r) => r.userId === users[seat])
         const rival = rows.find((r) => r.userId === users[other(seat)])
@@ -460,7 +463,7 @@ export class Matches {
         const streak = score === 1 ? me.streak + 1 : 0
         if (live.mode === 'ranked') ratings[seat] = [me.rating, rating]
         await tx
-          .update(profiles)
+          .update(playerStats)
           .set({
             rating,
             games: me.games + 1,
@@ -470,15 +473,16 @@ export class Matches {
             streak,
             bestStreak: Math.max(me.bestStreak, streak),
           })
-          .where(eq(profiles.userId, me.userId))
+          .where(and(eq(playerStats.userId, me.userId), eq(playerStats.game, me.game)))
       }
     }
+    const pips = live.rules.pips(state)
     for (const seat of SEATS) {
       await tx
         .update(matchPlayers)
         .set({
           active: false,
-          pips: totals[seat],
+          pips: pips?.[seat],
           ratingBefore: ratings[seat][0],
           ratingAfter: ratings[seat][1],
         })
@@ -488,14 +492,13 @@ export class Matches {
     const result = (seat: Seat): MatchFinished => {
       const outcome: Outcome = winner === null ? 'draw' : winner === seat ? 'win' : 'loss'
       return {
+        ...live.rules.summary(state),
         matchId: live.id,
         mode: live.mode,
         stake: live.stake,
         you: seat,
         outcome,
         reason,
-        hands: state?.hands ?? [[], []],
-        pips: totals,
         delta: outcome === 'win' ? live.stake : outcome === 'loss' ? -live.stake : 0,
         ratingBefore: ratings[seat][0],
         ratingAfter: ratings[seat][1],
@@ -515,6 +518,7 @@ export class Matches {
     }
     this.hooks.onFinished({
       id: live.id,
+      game: live.rules.game,
       mode: live.mode,
       stake: live.stake,
       users: [live.seats[0].userId, live.seats[1].userId],
@@ -582,6 +586,7 @@ export class Matches {
     if (!userId) return
     this.rt.send(userId, 'match:found', {
       matchId: live.id,
+      game: live.rules.game,
       mode: live.mode,
       opponent: live.seats[other(seat)].player,
       yourRating: player.rating ?? 0,
@@ -605,20 +610,24 @@ export class Matches {
   }
 
   private viewFor(live: Live, seat: Seat): PlayerView | null {
-    if (!live.state) return null
-    return {
-      ...rules.viewFor(live.state, seat),
+    const { state, rules } = live
+    if (!state) return null
+    const view = {
+      ...rules.viewFor(state, seat),
+      game: rules.game,
       matchId: live.id,
       version: live.version,
       stake: live.stake,
-      lastEvents: live.lastEvents.map((e) => publicEvent(e, seat)),
-      log: live.log.map((e) => publicEvent(e, seat)),
+      lastEvents: live.lastEvents.map((e) => rules.publicEvent(e, seat)),
+      log: live.log.map((e) => rules.publicEvent(e, seat)),
       clock: {
         serverNow: Date.now(),
         turnEndsAt: live.turnEndsAt,
         reserveMs: [live.seats[0].reserveMs, live.seats[1].reserveMs],
       },
     }
+    // Стол и события одной игры: их отдал один и тот же модуль.
+    return view as unknown as PlayerView
   }
 
   /** Место игрока в идущей партии. Чужой матч неотличим от несуществующего. */
@@ -648,6 +657,7 @@ export class Matches {
   async restore() {
     const rows = await this.db.select().from(matches).where(eq(matches.status, 'active'))
     for (const row of rows) {
+      const rules = games[row.game]
       const players = await this.db
         .select({ seat: matchPlayers, profile: profiles })
         .from(matchPlayers)
@@ -655,7 +665,7 @@ export class Matches {
         .where(eq(matchPlayers.matchId, row.id))
         .orderBy(asc(matchPlayers.seat))
       const [first, second] = players
-      if (!first || !second || (row.state && !isSound(row.state))) {
+      if (!first || !second || (row.state && !rules.isSound(row.state))) {
         await this.cancel(
           row.id,
           row.stake,
@@ -668,11 +678,14 @@ export class Matches {
         .from(matchEvents)
         .where(eq(matchEvents.matchId, row.id))
         .orderBy(asc(matchEvents.seq))
+      const ratings = await Promise.all(
+        [first, second].map((p) => (p.seat.userId ? ratingOf(this.db, p.seat.userId, row.game) : null)),
+      )
       const now = Date.now()
       const startsAt = Math.max(now, row.startsAt.getTime())
       const seat = (p: typeof first): LiveSeat => ({
         userId: p.seat.userId,
-        player: p.seat.userId ? toPlayer(p.profile) : BOT,
+        player: p.seat.userId ? toPlayer(p.profile, ratings[p.seat.seat] ?? null) : BOT,
         seed: p.seat.userId ? p.seat.seed : '',
         reserveMs: p.seat.reserveMs,
         online: true,
@@ -683,6 +696,7 @@ export class Matches {
       const log = events.map((e) => e.payload)
       const live: Live = {
         id: row.id,
+        rules,
         mode: row.mode,
         stake: row.stake,
         version: row.version,
@@ -736,15 +750,5 @@ export class Matches {
     const pending = [...this.live.values()]
     for (const live of pending) this.remove(live)
     await Promise.all(pending.map((l) => l.queue))
-  }
-}
-
-/** Состояние из базы пригодно для игры: все 28 костей на месте. */
-function isSound(state: GameState): boolean {
-  try {
-    const all = [...state.chain.map((p) => p.tile), ...state.hands[0], ...state.hands[1], ...state.boneyard]
-    return all.length === 28 && FULL_SET.every((t) => all.includes(t)) && !state.result
-  } catch {
-    return false
   }
 }

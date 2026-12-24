@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
+  botMatchSchema,
   createRoomSchema,
   deleteAccountSchema,
+  gameSchema,
   matchResultFilter,
   nicknameSchema,
   profilePatchSchema,
@@ -67,7 +69,7 @@ export async function buildApp(config: Config, options: Options = {}) {
   const timing = { ...defaultTiming, ...options.timing }
   const matches = new Matches(db, wallet, rt, log, timing)
   const rematches = new Rematches(matches, wallet, rt, log, timing)
-  const queue = new Matchmaking(matches, profiles, wallet, rt, log)
+  const queue = new Matchmaking(db, matches, profiles, wallet, rt, log)
   const rooms = new Rooms(db, matches, profiles, wallet, rt, log)
   const history = new History(db)
   const chat = new Chat(db, matches, rt)
@@ -205,11 +207,14 @@ export async function buildApp(config: Config, options: Options = {}) {
     chat.forget(me.id)
     return { ok: true }
   })
-  app.get('/api/me/stats', async (req) => profiles.stats((await account(req)).id))
+  app.get('/api/me/stats', async (req) => {
+    const me = await account(req)
+    return profiles.stats(me.id, parse(z.object({ game: gameSchema }), req.query).game)
+  })
   app.get('/api/me/matches', async (req) => {
     const me = await account(req)
-    const q = parse(pageQuery.extend({ result: matchResultFilter.optional() }), req.query)
-    return history.list(me.id, q.result, q.cursor)
+    const filters = { game: gameSchema.optional(), result: matchResultFilter.optional() }
+    return history.list(me.id, parse(pageQuery.extend(filters), req.query))
   })
   app.get('/api/nicknames/check', perMinute(30), async (req) => {
     const me = await account(req)
@@ -224,8 +229,9 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   app.post('/api/matches/bot', perMinute(20), async (req) => {
     const me = await account(req)
+    const { game } = parse(botMatchSchema, req.body)
     await profiles.ready(me.id)
-    return { matchId: await matches.create({ mode: 'bot', stake: 0, users: [me.id, null] }) }
+    return { matchId: await matches.create({ game, mode: 'bot', stake: 0, users: [me.id, null] }) }
   })
   app.get('/api/wallet/entries', async (req) => {
     const me = await account(req)
@@ -243,8 +249,8 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   app.post('/api/rooms', perMinute(20), async (req) => {
     const me = await account(req)
-    const { stake } = parse(createRoomSchema, req.body)
-    const room = await rooms.create(me.id, stake)
+    const { game, stake } = parse(createRoomSchema, req.body)
+    const room = await rooms.create(me.id, game, stake)
     queue.leave(me.id)
     rematches.leave(me.id)
     return room
@@ -307,15 +313,19 @@ export async function buildApp(config: Config, options: Options = {}) {
       chat.forget(userId)
     },
     handlers: {
-      async 'queue:join'(userId, { stake }) {
-        await queue.join(userId, stake)
+      async 'queue:join'(userId, { game, stake }) {
+        await queue.join(userId, game, stake)
         rematches.leave(userId)
         await rooms.closeOwn(userId)
       },
       'queue:leave': (userId) => queue.leave(userId),
       'match:seed': (userId, d) => matches.seed(userId, d.matchId, d.seed),
-      'match:play': (userId, d) => matches.play(userId, d.matchId, d.version, d.tile, d.end),
-      'match:draw': (userId, d) => matches.draw(userId, d.matchId, d.version),
+      'match:play': (userId, { matchId, version, tile, end }) =>
+        matches.command(userId, matchId, version, 'domino', { type: 'play', tile, end }),
+      'match:draw': (userId, { matchId, version }) =>
+        matches.command(userId, matchId, version, 'domino', { type: 'draw' }),
+      'match:move': (userId, { matchId, version, moves }) =>
+        matches.command(userId, matchId, version, 'nardy', { type: 'move', moves }),
       'match:resign': (userId, d) => matches.resign(userId, d.matchId),
       'rematch:offer': (userId, d) => rematches.offer(userId, d.matchId),
       'rematch:cancel': (userId, d) => rematches.cancel(userId, d.matchId),
