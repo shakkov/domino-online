@@ -10,8 +10,9 @@ import { seeking } from '../../lib/session.ts'
 import { type Pair, Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { BorneOff, DicePlate } from '../../ui/nardy.tsx'
-import { Alert, Button, CoinIcon, Dialog } from '../../ui/ui.tsx'
+import { Alert, Button, CoinIcon, Dialog, Nick } from '../../ui/ui.tsx'
 import { type Goal, showAd, usePreparedAd } from '../ads/ads.ts'
+import { useAnalysis } from '../plus/plus.ts'
 import { Earned } from '../progress/Earned.tsx'
 import { EarnButton } from '../progress/relief.tsx'
 import { affordable } from '../stake/stake.ts'
@@ -79,12 +80,12 @@ export function ResultDialog({ result, opponent, ends, waited }: Props) {
         {result.game === 'nardy' ? (
           <>
             <BorneOff name={me?.nickname ?? 'Вы'} off={result.off[you]} />
-            <BorneOff name={opponent.nickname} off={result.off[rival]} rival />
+            <BorneOff name={<Nick of={opponent} />} off={result.off[rival]} rival />
           </>
         ) : (
           <>
             <Remains name={me?.nickname ?? 'Вы'} tiles={result.hands[you]} pips={result.pips[you]} />
-            <Remains name={opponent.nickname} tiles={result.hands[rival]} pips={result.pips[rival]} />
+            <Remains name={<Nick of={opponent} />} tiles={result.hands[rival]} pips={result.pips[rival]} />
           </>
         )}
       </div>
@@ -103,8 +104,25 @@ export function ResultDialog({ result, opponent, ends, waited }: Props) {
           <Icon name="shield" size={20} />
           {nardy ? 'Проверить броски' : 'Проверить раздачу'}
         </Link>
+        <AnalysisLink id={result.matchId} />
       </div>
     </Dialog>
+  )
+}
+
+function AnalysisLink({ id }: { id: string }) {
+  const analysis = useAnalysis(id)
+  return (
+    <button
+      type="button"
+      className="link row"
+      style={{ gap: 8, justifyContent: 'center', minHeight: 44 }}
+      disabled={analysis.isPending}
+      onClick={() => analysis.mutate()}
+    >
+      <Icon name="chart" size={20} />
+      Разобрать партию
+    </button>
   )
 }
 

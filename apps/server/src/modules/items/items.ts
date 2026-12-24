@@ -104,6 +104,19 @@ export class Items {
     })
   }
 
+  /** Ставит сохранённый набор целиком. */
+  async equipAll(userId: string, look: Equipped): Promise<{ equipped: Equipped }> {
+    return this.db.transaction(async (tx) => {
+      await this.lock(tx, userId)
+      const owns = await this.ownership(tx, userId)
+      for (const [kind, id] of Object.entries(look)) {
+        const item = findItem(kind, id)
+        if (item && owns(item)) await this.put(tx, userId, item)
+      }
+      return { equipped: (await equippedOf(tx, [userId]))(userId) }
+    })
+  }
+
   /** Отмечает предмет, на который игрок копит. */
   async setGoal(
     userId: string,

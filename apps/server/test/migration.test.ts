@@ -174,3 +174,29 @@ it('купленные фоны, опыт и старые партии пере�
     })
     expect((await wallet.entries(id(1), undefined)).items.map((e) => e.item?.id)).toEqual(['felt', 'walnut'])
   }))
+
+it('покупка фона на прежнем сервере и обновление не блокируют друг друга', () =>
+  withDatabase(async (db, pool) => {
+    await migrateFirst(db, 5)
+    await pool.query(
+      `insert into "user" (id, name, email) values ('${id(1)}', '', '1@x.test');
+       insert into profiles (user_id, nickname) values ('${id(1)}', 'один'); insert into wallets values ('${id(1)}', 700)`,
+    )
+    const old = await pool.connect()
+    await old.query('begin')
+    await old.query(
+      `insert into user_backgrounds (user_id, background_id, price) values ('${id(1)}', 'walnut', 600)`,
+    )
+    const update = runMigrations(db)
+    const waits = `select 1 from pg_locks l join pg_database d on d.oid = l.database
+      where d.datname = current_database() and not l.granted`
+    await expect.poll(async () => (await pool.query(waits)).rowCount, { timeout: 5000 }).toBe(1)
+    await old.query(
+      `insert into wallet_entries (id, user_id, kind, amount, balance_after, background_id, idempotency_key)
+       values ('${id(31)}', '${id(1)}', 'purchase', -600, 100, 'walnut', 'background:${id(1)}:walnut')`,
+    )
+    await old.query('commit')
+    old.release()
+    await update
+    expect((await pool.query('select item_id from user_items')).rows).toEqual([{ item_id: 'walnut' }])
+  }))

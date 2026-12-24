@@ -14,9 +14,10 @@ import { type GameState, type NardyEvent, type NardyState, startPoints } from '@
 import { and, asc, desc, eq, isNotNull, isNull, lt, ne, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Db } from '../../db/index.ts'
-import { matchEvents, matches, matchPlayers, profiles } from '../../db/schema.ts'
+import { matchEvents, matches, matchPlayers, plusAccess, profiles } from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
 import { PLAIN_LOOK } from '../items/catalog.ts'
+import { plusBadge } from '../plus/access.ts'
 import { BOT, toPlayer } from '../profile/profile.ts'
 
 const PAGE = 20
@@ -25,6 +26,7 @@ type Row = {
   mine: typeof matchPlayers.$inferSelect
   rival: typeof matchPlayers.$inferSelect
   profile: typeof profiles.$inferSelect | null
+  plus: boolean
 }
 
 const outcomeOf = (winner: Seat | null, seat: Seat): Outcome =>
@@ -32,13 +34,13 @@ const outcomeOf = (winner: Seat | null, seat: Seat): Outcome =>
 const nardyState = (match: Row['match']) =>
   match.game === 'nardy' ? (match.state as NardyState | null) : null
 
-function summary({ match, mine, rival, profile }: Row): MatchSummary {
+function summary({ match, mine, rival, profile, plus }: Row): MatchSummary {
   const outcome = outcomeOf(match.winnerSeat, mine.seat)
   return {
     id: match.id,
     game: match.game,
     mode: match.mode,
-    opponent: rival.userId ? toPlayer(profile, rival.ratingBefore) : BOT,
+    opponent: rival.userId ? toPlayer(profile, rival.ratingBefore, plus) : BOT,
     stake: match.stake,
     outcome,
     reason: match.reason ?? 'out',
@@ -57,11 +59,12 @@ export class History {
   private rows(userId: string, where: SQL | undefined, limit: number): Promise<Row[]> {
     const rival = alias(matchPlayers, 'rival')
     return this.db
-      .select({ match: matches, mine: matchPlayers, rival, profile: profiles })
+      .select({ match: matches, mine: matchPlayers, rival, profile: profiles, plus: plusBadge })
       .from(matchPlayers)
       .innerJoin(matches, eq(matches.id, matchPlayers.matchId))
       .innerJoin(rival, and(eq(rival.matchId, matches.id), ne(rival.seat, matchPlayers.seat)))
       .leftJoin(profiles, eq(profiles.userId, rival.userId))
+      .leftJoin(plusAccess, eq(plusAccess.userId, rival.userId))
       .where(and(eq(matchPlayers.userId, userId), eq(matches.status, 'finished'), where))
       .orderBy(desc(matches.id))
       .limit(limit)
@@ -100,10 +103,14 @@ export class History {
         .from(matchEvents)
         .where(eq(matchEvents.matchId, matchId))
         .orderBy(asc(matchEvents.seq)),
-      this.db.select().from(profiles).where(eq(profiles.userId, userId)),
+      this.db
+        .select({ profile: profiles, plus: plusBadge })
+        .from(profiles)
+        .leftJoin(plusAccess, eq(plusAccess.userId, profiles.userId))
+        .where(eq(profiles.userId, userId)),
     ])
     const base = summary(row)
-    const self = toPlayer(me ?? null, mine.ratingBefore)
+    const self = toPlayer(me?.profile ?? null, mine.ratingBefore, me?.plus ?? false)
     const inSeatOrder = <T>(own: T, theirs: T): [T, T] => (mine.seat === 0 ? [own, theirs] : [theirs, own])
     const common = {
       ...base,

@@ -10,7 +10,7 @@ import { patchProgress } from '../progress/relief.tsx'
 const patchShop = (patch: (shop: Shop) => Shop) =>
   queryClient.setQueryData(queries.shop.queryKey, (shop) => shop && patch(shop))
 
-function wear(equipped: Equipped) {
+export function worn(equipped: Equipped) {
   patchMe({ equipped })
   patchShop((shop) => ({ ...shop, equipped }))
 }
@@ -70,7 +70,7 @@ export const useEquip = () =>
     },
     onMutate: ({ kind, id }) => {
       const me = queryClient.getQueryData(queries.me.queryKey)
-      if (me) wear({ ...me.equipped, [kind]: id })
+      if (me) worn({ ...me.equipped, [kind]: id })
     },
   })
 

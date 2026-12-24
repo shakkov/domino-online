@@ -1,4 +1,6 @@
 -- Опыт, задания, достижения, предметы. Прежние user_backgrounds и profiles.background_id остаются до следующего обновления.
+-- Прежний сервер ещё работает. Таблицы берём в том порядке, в котором их берёт он, иначе они заблокируют друг друга.
+LOCK TABLE "user_backgrounds", "matches", "match_players", "topups", "wallet_entries";--> statement-breakpoint
 CREATE TABLE "match_rewards" (
 	"match_id" uuid NOT NULL,
 	"user_id" uuid NOT NULL,

@@ -7,6 +7,7 @@ import { NamedTile, Remains } from '../features/match/domino/Hands.tsx'
 import { boardSkins, tileSkins, useLooks } from '../features/match/looks.ts'
 import { nardyLines } from '../features/match/nardy/lines.ts'
 import { GAME_FULL, resultLabel } from '../features/match/texts.ts'
+import { useAnalysis } from '../features/plus/plus.ts'
 import { failureOf, queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, plural, signed, when } from '../lib/format.ts'
@@ -16,7 +17,7 @@ import { Icon } from '../ui/icons.tsx'
 import { feltOf } from '../ui/items.tsx'
 import { Board, BorneOff, positionOf, RollItem } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Alert, BackLink, CoinIcon, CopyButton, LoadError, Skeleton } from '../ui/ui.tsx'
+import { Alert, BackLink, Button, CoinIcon, CopyButton, LoadError, Nick, Skeleton } from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
 const detailRoute = getRouteApi('/app/profile/history/$id')
@@ -61,11 +62,10 @@ export function MatchReview() {
           )}
         </div>
         {m ? (
-          m.game === 'nardy' ? (
-            <NardyReview m={m} />
-          ) : (
-            <DominoReview m={m} />
-          )
+          <>
+            {m.game === 'nardy' ? <NardyReview m={m} /> : <DominoReview m={m} />}
+            <ToAnalysis id={m.id} />
+          </>
         ) : query.isError ? (
           <LoadError text={textOf(query.error)} onRetry={() => query.refetch()} />
         ) : (
@@ -73,6 +73,38 @@ export function MatchReview() {
         )}
       </main>
     </Shell>
+  )
+}
+
+/** Вход в разбор партии: заказать, посмотреть, как идёт, или открыть готовый. */
+function ToAnalysis({ id }: { id: string }) {
+  const state = useQuery(queries.analysis(id)).data
+  const order = useAnalysis(id)
+  if (!state) return null
+  const { quota, status } = state
+  const left =
+    quota.per === 'week'
+      ? '1 разбор в неделю бесплатно.'
+      : `Сегодня осталось ${quota.left} из ${quota.limit}.`
+  return (
+    <section className="panel row sp wrap">
+      <span>
+        <b>Разбор партии</b>
+        <br />
+        <span className="mute">
+          Где вы выбрали лучший ход, а где был ход сильнее.{status !== 'ready' && ` ${left}`}
+        </span>
+      </span>
+      {status === 'ready' || status === 'running' ? (
+        <Link className="b" to="/profile/history/$id/analysis" params={{ id }}>
+          {status === 'ready' ? 'Открыть разбор' : 'Разбираем'}
+        </Link>
+      ) : (
+        <Button busy={order.isPending} busyLabel="Начинаем" onClick={() => order.mutate()}>
+          Разобрать
+        </Button>
+      )}
+    </section>
   )
 }
 
@@ -120,7 +152,7 @@ function DominoReview({ m }: { m: DominoDetail }) {
         <section className="panel">
           <h2>Остались на руках</h2>
           <Remains name={m.players[m.you].nickname} tiles={m.hands[m.you]} pips={m.pips[m.you]} />
-          <Remains name={m.opponent.nickname} tiles={m.hands[rivalOf(m)]} pips={m.pips[rivalOf(m)]} />
+          <Remains name={<Nick of={m.opponent} />} tiles={m.hands[rivalOf(m)]} pips={m.pips[rivalOf(m)]} />
           <ToFair id={m.id}>Проверить раздачу</ToFair>
         </section>
       </div>
@@ -175,7 +207,7 @@ function NardyReview({ m }: { m: NardyDetail }) {
         <section className="panel">
           <h2 style={{ marginBottom: 12 }}>Снято с доски</h2>
           <BorneOff name={m.players[m.you].nickname} off={m.off[m.you]} />
-          <BorneOff name={m.opponent.nickname} off={m.off[rival]} rival />
+          <BorneOff name={<Nick of={m.opponent} />} off={m.off[rival]} rival />
           <ToFair id={m.id}>Проверить броски</ToFair>
         </section>
       </div>
@@ -240,7 +272,7 @@ export function FairCheck() {
         <div className="col" style={{ gap: 8 }}>
           <Link to="/profile/history/$id" params={{ id }} className="row" style={{ gap: 6, minHeight: 44 }}>
             <Icon name="back" size={20} />
-            Разбор партии
+            {m ? `Партия с ${m.mode === 'bot' ? 'ботом' : m.opponent.nickname}` : 'К партии'}
           </Link>
           <h1>{title}</h1>
           {m && <p className="mute">{lead(m)}</p>}

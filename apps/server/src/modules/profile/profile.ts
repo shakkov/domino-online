@@ -14,6 +14,8 @@ import {
   account,
   adViews,
   chests,
+  lookSets,
+  matchAnalysis,
   matches,
   matchPlayers,
   matchRewards,
@@ -25,6 +27,7 @@ import {
   playerQuests,
   playerSeason,
   playerStats,
+  plusAccess,
   profiles,
   recoveryCodes,
   rooms,
@@ -38,6 +41,7 @@ import {
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Ads } from '../ads/ads.ts'
 import { equippedOf } from '../items/items.ts'
+import type { Plus } from '../plus/plus.ts'
 import { badgesOf } from '../seasons/seasons.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 
@@ -68,19 +72,25 @@ const credential = (userId: string) => and(eq(account.userId, userId), eq(accoun
 
 export type Profile = typeof profiles.$inferSelect
 
-export const BOT: Player = { kind: 'bot', nickname: 'Бот', avatarId: 0, rating: null }
-export const toPlayer = (p: Pick<Profile, 'nickname' | 'avatarId'> | null, rating: number | null): Player =>
+export const BOT: Player = { kind: 'bot', nickname: 'Бот', avatarId: 0, rating: null, plus: false }
+export const toPlayer = (
+  p: Pick<Profile, 'nickname' | 'avatarId'> | null,
+  rating: number | null,
+  plus: boolean,
+): Player =>
   p?.nickname
-    ? { kind: 'human', nickname: p.nickname, avatarId: p.avatarId, rating }
-    : { kind: 'deleted', nickname: 'Удалённый игрок', avatarId: 4, rating: null }
+    ? { kind: 'human', nickname: p.nickname, avatarId: p.avatarId, rating, plus }
+    : { kind: 'deleted', nickname: 'Удалённый игрок', avatarId: 4, rating: null, plus: false }
 
 export class Profiles {
   private readonly db: Db
   private readonly wallet: Wallet
   private readonly ads: Ads
+  private readonly plus: Plus
   private readonly topupEnabled: boolean
-  constructor(db: Db, wallet: Wallet, ads: Ads, topupEnabled: boolean) {
+  constructor(db: Db, wallet: Wallet, ads: Ads, plus: Plus, topupEnabled: boolean) {
     this.ads = ads
+    this.plus = plus
     this.topupEnabled = topupEnabled
     this.db = db
     this.wallet = wallet
@@ -109,33 +119,43 @@ export class Profiles {
 
   async me(account: { id: string }): Promise<Me> {
     const profile = await this.ensure(account.id)
-    const [balance, topupRemaining, [active], [room], stats, [recovery], equipped, [progress], badges, ads] =
-      await Promise.all([
-        this.wallet.balance(account.id),
-        this.wallet.topupRemaining(account.id),
-        this.db
-          .select({ id: matchPlayers.matchId })
-          .from(matchPlayers)
-          .where(and(eq(matchPlayers.userId, account.id), eq(matchPlayers.active, true))),
-        this.db
-          .select({ code: rooms.code, game: rooms.game, stake: rooms.stake })
-          .from(rooms)
-          .where(
-            and(eq(rooms.hostId, account.id), eq(rooms.status, 'open'), gt(rooms.expiresAt, new Date())),
-          ),
-        this.db.select().from(playerStats).where(eq(playerStats.userId, account.id)),
-        this.db
-          .select({ confirmedAt: recoveryCodes.confirmedAt })
-          .from(recoveryCodes)
-          .where(eq(recoveryCodes.userId, account.id)),
-        equippedOf(this.db, [account.id]),
-        this.db
-          .select({ level: playerProgress.level })
-          .from(playerProgress)
-          .where(eq(playerProgress.userId, account.id)),
-        badgesOf(this.db, account.id),
-        this.ads.infoFor(account.id),
-      ])
+    const [
+      balance,
+      topupRemaining,
+      [active],
+      [room],
+      stats,
+      [recovery],
+      equipped,
+      [progress],
+      badges,
+      ads,
+      plus,
+    ] = await Promise.all([
+      this.wallet.balance(account.id),
+      this.wallet.topupRemaining(account.id),
+      this.db
+        .select({ id: matchPlayers.matchId })
+        .from(matchPlayers)
+        .where(and(eq(matchPlayers.userId, account.id), eq(matchPlayers.active, true))),
+      this.db
+        .select({ code: rooms.code, game: rooms.game, stake: rooms.stake })
+        .from(rooms)
+        .where(and(eq(rooms.hostId, account.id), eq(rooms.status, 'open'), gt(rooms.expiresAt, new Date()))),
+      this.db.select().from(playerStats).where(eq(playerStats.userId, account.id)),
+      this.db
+        .select({ confirmedAt: recoveryCodes.confirmedAt })
+        .from(recoveryCodes)
+        .where(eq(recoveryCodes.userId, account.id)),
+      equippedOf(this.db, [account.id]),
+      this.db
+        .select({ level: playerProgress.level })
+        .from(playerProgress)
+        .where(eq(playerProgress.userId, account.id)),
+      badgesOf(this.db, account.id),
+      this.ads.infoFor(account.id),
+      this.plus.me(account.id),
+    ])
     const ratings = Object.fromEntries(
       GAMES.map((game) => {
         const { rating, games } = stats.find((s) => s.game === game) ?? { rating: START_RATING, games: 0 }
@@ -158,6 +178,7 @@ export class Profiles {
       badges,
       topupEnabled: this.topupEnabled,
       ads,
+      plus,
     }
   }
 
@@ -369,6 +390,8 @@ export class Profiles {
         userEquipped,
         chests,
         adViews,
+        plusAccess,
+        lookSets,
         playerSeason,
         seasonRatings,
         matchRewards,
@@ -382,6 +405,11 @@ export class Profiles {
         await tx.delete(table).where(eq(table.userId, userId))
       await tx.delete(playerOpponents).where(eq(playerOpponents.opponentId, userId))
       await tx.update(matchRewards).set({ opponentId: null }).where(eq(matchRewards.opponentId, userId))
+      const seats = tx
+        .select({ matchId: matchPlayers.matchId, seat: matchPlayers.seat })
+        .from(matchPlayers)
+        .where(eq(matchPlayers.userId, userId))
+      await tx.delete(matchAnalysis).where(sql`(${matchAnalysis.matchId}, ${matchAnalysis.seat}) in ${seats}`)
       await tx.update(matchPlayers).set({ look: null }).where(eq(matchPlayers.userId, userId))
       await tx
         .update(user)

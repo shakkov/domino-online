@@ -31,11 +31,11 @@ function tierNotice({ achievements }: ProgressUpdate): Notice[] {
 }
 
 /** «Шаг 10 сезона: кубики «Льдинки»», «Шаги 9–10 сезона: +40 монет, кубики «Льдинки»». */
-function seasonNotice({ seasonSteps }: ProgressUpdate): Notice[] {
+function seasonNotice({ seasonSteps, plusItems }: ProgressUpdate): Notice[] {
   const [first] = seasonSteps
   const last = seasonSteps.at(-1)
   if (!first || !last) return []
-  const items = seasonSteps.flatMap((s) => ('item' in s ? [s.item] : []))
+  const items = [...seasonSteps.flatMap((s) => ('item' in s ? [s.item] : [])), ...plusItems]
   const sum = seasonSteps.reduce((all, s) => all + ('coins' in s ? s.coins : 0), 0)
   const what = [...(sum ? [`+${coins(sum)}`] : []), ...items.map((i) => lowerFirst(fullName(i)))]
   const steps = first === last ? `Шаг ${first.n}` : `Шаги ${first.n}–${last.n}`

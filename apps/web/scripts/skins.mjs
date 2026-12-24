@@ -16,18 +16,9 @@ const { BONES, CHECK, DICE } = design('skins.js')
 const { F, defs, css } = design('felts.js')
 const out = (name, text) => writeFileSync(new URL(`../src/ui/${name}`, import.meta.url), text)
 
-/** Предметы подписки появятся вместе с ней. */
-const LATER = ['plus', 'month']
-const map = (all, of) =>
-  Object.fromEntries(
-    Object.entries(all)
-      .filter(([, k]) => !LATER.some((field) => field in k))
-      .map(([id, k]) => [id, of(k)]),
-  )
+const map = (all, of) => Object.fromEntries(Object.entries(all).map(([id, k]) => [id, of(k)]))
 const skins = {
-  felts: Object.fromEntries(
-    F.filter(([, , , , o = {}]) => !LATER.some((f) => f in o)).map(([id, name]) => [id, name]),
-  ),
+  felts: Object.fromEntries(F.map(([id, name]) => [id, name])),
   tile: map(BONES, (k) => ({
     name: k.n,
     face: k.face,

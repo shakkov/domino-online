@@ -540,7 +540,7 @@ export class Progress {
     for (const { series, tier } of rows) taken.set(series, Math.max(tier, taken.get(series) ?? 0))
 
     const { season } = earned
-    const won = season ? itemsIn(season.taken).length : 0
+    const won = season ? itemsIn(season.taken).length + season.plusItems.length : 0
     if (won) values.set('it', (values.get('it') ?? 0) + won)
 
     const done: TierDone[] = []
@@ -620,6 +620,7 @@ export class Progress {
         seasonPoints: season?.points ?? null,
         seasonStep: season?.step ?? null,
         seasonSteps: season?.taken ?? [],
+        plusItems: season?.plusItems ?? [],
         chests: closed?.n ?? 0,
       },
     }

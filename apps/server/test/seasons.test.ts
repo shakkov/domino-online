@@ -366,7 +366,7 @@ describe('таблица и конец сезона', () => {
     expect(mine.leaders).toHaveLength(101)
     expect(mine.leaders[0]).toEqual({
       ...{ place: 1, nickname: 'row_1', avatarId: 0, frame: 'none', level: 1, rating: 1999 },
-      ...{ league: 'diamond', mine: false },
+      ...{ league: 'diamond', mine: false, plus: false },
     })
     expect(mine.leaders.at(-1)).toMatchObject({ place: 105, league: 'bronze', mine: true })
     expect(mine.me).toEqual({ games: 5, rating: 1200, league: 'bronze', place: 105 })

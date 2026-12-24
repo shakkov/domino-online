@@ -46,6 +46,16 @@ export function usePreparedAd() {
   }, [])
 }
 
+/** Второе нажатие подряд на «Закрыть» иначе попадёт в то, что оказалось под рекламой. */
+function skipSecondClick() {
+  const skip = (e: Event) => {
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  document.addEventListener('click', skip, true)
+  setTimeout(() => document.removeEventListener('click', skip, true), 500)
+}
+
 let runs = 0
 /** Показывает рекламу, если она положена, и отвечает, когда можно идти дальше. Ошибок наружу не бывает. */
 export async function showAd(matchId: string, goal: Goal): Promise<Outcome> {
@@ -68,13 +78,18 @@ export async function showAd(matchId: string, goal: Goal): Promise<Outcome> {
   }
   go('asking')
   const until = Date.now() + LOAD_MS
-  const answer = await api.nextAd(matchId, LOAD_MS).catch(() => null)
+  // Запрос обрывается и тогда, когда игрок уходит со страницы. Такая страница паузу не переживёт
+  // и не скажет за него, что он вернулся к реваншу.
+  const answer = await api
+    .nextAd(matchId, LOAD_MS)
+    .catch(() => new Promise<null>((resolve) => setTimeout(() => resolve(null), 300)))
   if (stopped() || !answer) return end('go')
   if (!answer.show) return end('taken')
   go('opening')
   if ((await nextSignal(Math.max(0, until - Date.now()))) !== 'shown' || stopped()) return end('go')
   go('shown')
   await nextSignal()
+  skipSecondClick()
   return end('go')
 }
 

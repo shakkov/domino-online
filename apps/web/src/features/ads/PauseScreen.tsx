@@ -8,7 +8,7 @@ import { useNow } from '../../lib/hooks.ts'
 import { seeking } from '../../lib/session.ts'
 import { useSettings } from '../../lib/settings.ts'
 import { FramedAvatar, Stage } from '../../ui/ui.tsx'
-import { send } from '../match/socket.ts'
+import { comeBack, loseRematch, send } from '../match/socket.ts'
 import { live, useLive } from '../match/store.ts'
 import { affordable } from '../stake/stake.ts'
 import { FullDialog } from './FullDialog.tsx'
@@ -17,6 +17,9 @@ const LOST: Partial<Record<RematchCloseReason, [title: string, note: string]>> =
   own_late: ['Реванш не начался', 'Время на возвращение вышло.'],
   own_funds: ['Реванш не начался', 'На ставку уже не хватает монет.'],
 }
+
+/** Столько после срока ждём ответ сервера, прежде чем решить сами. */
+const LATE_MS = 2_000
 
 /** Реванш согласован, реклама закрыта: ждём соперника или говорим, что он не вернулся. */
 export function PauseScreen() {
@@ -60,6 +63,11 @@ type WaitingProps = { matchId: string; stake: number; until: number; ready: bool
 function Waiting({ matchId, stake, until, ready, toLobby }: WaitingProps) {
   const now = useNow() + useLive((s) => s.offset)
   const left = clock(until - now)
+  // Ответ сервера мог потеряться вместе со связью: после срока ждать уже нечего.
+  const over = now > until + LATE_MS
+  useEffect(() => {
+    if (over) loseRematch(matchId)
+  }, [over, matchId])
   return (
     <>
       <Rival />
@@ -73,7 +81,7 @@ function Waiting({ matchId, stake, until, ready, toLobby }: WaitingProps) {
         Оба согласны на реванш, ставка {money(stake)}. Монеты спишутся, когда начнётся партия.
       </p>
       {!ready && (
-        <button type="button" className="b big" onClick={() => send('rematch:ready', { matchId })}>
+        <button type="button" className="b big" onClick={() => void comeBack(matchId)}>
           Я готов
         </button>
       )}

@@ -14,6 +14,8 @@ const statuses: Partial<Record<ErrorCode, number>> = {
   NOT_FOUND: 404,
   MATCH_NOT_FOUND: 404,
   FORBIDDEN: 403,
+  PLUS_REQUIRED: 403,
+  BILLING_UNAVAILABLE: 502,
   RATE_LIMITED: 429,
   INTERNAL: 500,
 }

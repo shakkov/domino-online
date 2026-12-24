@@ -21,7 +21,7 @@ import { Icon } from '../ui/icons.tsx'
 import { ItemPicture, KIND } from '../ui/items.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { LeagueBadge, leagueName, leagueRange, seasonName } from '../ui/season.tsx'
-import { Bar, Coin, FramedAvatar, Level, LoadError, Skeleton, SubTabs } from '../ui/ui.tsx'
+import { Bar, Coin, FramedAvatar, Level, LoadError, PlusMark, Skeleton, SubTabs } from '../ui/ui.tsx'
 
 const TABS = [
   { to: '/season', label: 'Сезон' },
@@ -53,7 +53,7 @@ export function Season() {
 }
 
 function Track({ season }: { season: SeasonData }) {
-  const { id, number, points, step, steps, endsAt } = season
+  const { id, number, points, step, steps, plusSteps, endsAt } = season
   const name = seasonName({ id, number })
   const items = steps.flatMap((s) => ('item' in s ? [s.item] : []))
   const all = step === steps.length
@@ -103,9 +103,50 @@ function Track({ season }: { season: SeasonData }) {
             ))}
           </ol>
         ))}
+        {plusSteps.length > 0 && <PlusTrack steps={plusSteps} />}
         <p className="mute">Уровень, рейтинг и всё полученное остаются у вас и после конца сезона.</p>
       </section>
     </>
+  )
+}
+
+/** Вторая дорожка на тех же шагах. Полученное остаётся и после конца подписки. */
+function PlusTrack({ steps }: { steps: SeasonData['plusSteps'] }) {
+  const open = useQuery(queries.me).data?.plus.active ?? false
+  return (
+    <section className={`ptr ${open ? 'on' : ''}`}>
+      <div className="row sp wrap">
+        <h2>
+          <PlusMark size={28} plain /> Вторая дорожка
+        </h2>
+        {open ? (
+          <span className="tag w">Открыта</span>
+        ) : (
+          <Link className="b" to="/plus">
+            Открыть с «Дубль+»
+          </Link>
+        )}
+      </div>
+      <p>
+        {open
+          ? 'Награды приходят сами на тех же шагах.'
+          : `Ещё ${steps.length} ${plural(steps.length, 'скин', 'скина', 'скинов')} на тех же шагах. Если подписаться позже, пройденные шаги тоже откроются.`}
+      </p>
+      <ol>
+        {steps.map(({ n, item, owned }) => (
+          <li key={n} className={owned ? 'got' : ''}>
+            <small>{n}</small>
+            <ItemPicture {...item} />
+            <b>{KIND[item.kind].name(item.id)}</b>
+            {owned && (
+              <i>
+                <Icon name="check" size={14} label="Получено" />
+              </i>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 
@@ -223,13 +264,14 @@ function Rows({ leaders, me }: Leaderboard) {
   )
 }
 
-const Row = ({ place, nickname, avatarId, frame, level, rating, league, mine }: Leader) => (
+const Row = ({ place, nickname, avatarId, frame, level, rating, league, mine, plus }: Leader) => (
   <li className={mine ? 'me' : ''} aria-current={mine || undefined}>
     <b className="num pl0">{place}</b>
     <FramedAvatar id={avatarId} frame={frame} />
     <span className="ln">
       <b>{nickname}</b>
       <Level n={level} size={22} />
+      {plus && <PlusMark size={18} />}
     </span>
     <span className="lgn">
       <LeagueBadge league={league} size={24} />

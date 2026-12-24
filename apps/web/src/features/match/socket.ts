@@ -14,6 +14,7 @@ import { patchMe, queries, queryClient, refreshAccount } from '../../lib/api.ts'
 import { nav } from '../../lib/nav.ts'
 import { savedFair } from '../../lib/session.ts'
 import { stopAds, watchInPause } from '../ads/ads.ts'
+import { plusChanged } from '../plus/plus.ts'
 import { announce } from '../progress/rewards.ts'
 import { live } from './store.ts'
 
@@ -110,7 +111,7 @@ export function connect() {
     // Лобби в соседней вкладке паузы не касается. Зашли заново сразу в лобби: это уход, его заметит PauseScreen.
     if (location.pathname === '/lobby' && !pause.again) return
     live.set({ pause: { ...pause, lost: null } })
-    void watchInPause(pause, () => void send('rematch:ready', { matchId: pause.matchId }))
+    void watchInPause(pause, () => void comeBack(pause.matchId))
   })
   s.on('chat:message', (message) => {
     const { chat, view, unread } = live.get()
@@ -121,11 +122,13 @@ export function connect() {
   s.on('progress:updated', (progress) => {
     if (progress.matchId) live.set({ progress })
     patchMe({ level: Math.min(MAX_LEVEL, progress.levelAfter) })
-    const items = progress.items.length || progress.seasonSteps.some((s) => 'item' in s)
+    const items =
+      progress.items.length || progress.plusItems.length || progress.seasonSteps.some((s) => 'item' in s)
     const keys = ['progress', 'achievements', 'entries', 'season', 'chests', ...(items ? ['shop'] : [])]
     for (const key of keys) void queryClient.invalidateQueries({ queryKey: [key] })
     announce(progress)
   })
+  s.on('plus:updated', () => void plusChanged())
   s.on('wallet:balance', ({ balance }) => patchMe({ balance }))
   s.on('room:updated', (room) => {
     live.set({ room })
@@ -152,6 +155,17 @@ export async function send<K extends CommandName>(name: K, data: CommandData<K>)
   } catch {
     return 'INTERNAL'
   }
+}
+
+/** Игрок вернулся после рекламы. Сервер мог уже забыть о реванше: тогда говорим, что он не начался. */
+export async function comeBack(matchId: string) {
+  if ((await send('rematch:ready', { matchId })) !== 'REMATCH_UNAVAILABLE') return
+  // Так же он отвечает, когда партия уже создаётся. Даём ей секунду.
+  setTimeout(() => loseRematch(matchId), 1_000)
+}
+export function loseRematch(matchId: string) {
+  const { pause } = live.get()
+  if (pause?.matchId === matchId && !pause.lost) live.set({ pause: { ...pause, lost: 'own_late' } })
 }
 
 /** Отпечаток и своё число сохраняем до раздачи: без них полная проверка невозможна. */

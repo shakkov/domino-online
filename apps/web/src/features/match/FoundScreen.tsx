@@ -7,7 +7,8 @@ import { Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { SetPicture } from '../../ui/nardy.tsx'
 import { titleOf } from '../../ui/skins.ts'
-import { BotAvatar, Coin, FramedAvatar, Level, Stage } from '../../ui/ui.tsx'
+import { BotAvatar, Coin, FramedAvatar, Level, Nick, Stage } from '../../ui/ui.tsx'
+import { badged } from '../plus/plus.ts'
 import { useLooks } from './looks.ts'
 import { useLive } from './store.ts'
 import { GAME_FULL } from './texts.ts'
@@ -42,7 +43,7 @@ export function FoundScreen({
       <div className="vs">
         <div>
           <FramedAvatar id={me?.avatarId ?? 0} frame={mine.frame} size={112} />
-          <h3>{me?.nickname}</h3>
+          <h3>{me?.nickname && <Nick of={{ nickname: me.nickname, plus: badged(me) }} size={22} />}</h3>
           <Rank look={mine} />
           <span className="mute num">{money(found.yourRating)}</span>
           {set(mine, false)}
@@ -56,7 +57,9 @@ export function FoundScreen({
           ) : (
             <FramedAvatar id={opponent.avatarId} frame={rival.frame} size={112} />
           )}
-          <h3>{opponent.nickname}</h3>
+          <h3>
+            <Nick of={opponent} size={22} />
+          </h3>
           <Rank look={rival} />
           <span className="mute num">{opponent.rating === null ? 'Тренировка' : money(opponent.rating)}</span>
           {set(rival, true)}

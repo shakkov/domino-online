@@ -33,8 +33,11 @@ import { Limiter, networkOf } from './limiter.ts'
 import { loggerOptions } from './log.ts'
 import { Ads } from './modules/ads/ads.ts'
 import { adsHost } from './modules/ads/frame.ts'
+import { Analyses } from './modules/analysis/analyses.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
 import { authRoutes } from './modules/auth/routes.ts'
+import { Billing } from './modules/billing/billing.ts'
+import { TestBilling } from './modules/billing/test.ts'
 import { Chat } from './modules/chat/chat.ts'
 import { Chests } from './modules/chests/chests.ts'
 import { Items } from './modules/items/items.ts'
@@ -43,6 +46,9 @@ import { Matches } from './modules/match/match.ts'
 import { Rematches } from './modules/match/rematch.ts'
 import { defaultTiming, type Timing } from './modules/match/timing.ts'
 import { Matchmaking } from './modules/matchmaking/matchmaking.ts'
+import { Looks } from './modules/plus/looks.ts'
+import { Plus } from './modules/plus/plus.ts'
+import { plusRoutes, testBillingRoutes, WEBHOOK_PATH } from './modules/plus/routes.ts'
 import { Profiles } from './modules/profile/profile.ts'
 import { Progress } from './modules/progress/progress.ts'
 import { Rooms } from './modules/rooms/rooms.ts'
@@ -57,6 +63,8 @@ type Options = {
   sessionCheckMs?: number
   leaseCheckMs?: number
   rewardCheckMs?: number
+  /** Предел времени на разбор партии. */
+  analysisMs?: number
 }
 
 declare module 'fastify' {
@@ -99,10 +107,15 @@ export async function buildApp(config: Config, options: Options = {}) {
   const auth = createAuth(config, db, (ended) => rt.endSession(ended.id))
   const wallet = new Wallet(db)
   const ads = new Ads(db, config)
-  const profiles = new Profiles(db, wallet, ads, config.TOPUP_ENABLED)
   const seasons = new Seasons(db)
   const progress = new Progress(db, wallet, seasons, rt, log)
+  const plus = new Plus(db, progress, wallet, seasons)
+  const testBilling = config.BILLING_PROVIDER === 'test' ? new TestBilling(db, config) : null
+  const billing = new Billing(db, plus, testBilling, rt, log)
+  const profiles = new Profiles(db, wallet, ads, plus, config.TOPUP_ENABLED)
   const items = new Items(db, wallet, progress)
+  const looks = new Looks(db, items)
+  const analyses = new Analyses(db, log, options.analysisMs)
   const chests = new Chests(db, wallet, progress)
   const timing = { ...defaultTiming, ...options.timing }
   const lease = new Lease(db, () => {
@@ -180,6 +193,8 @@ export async function buildApp(config: Config, options: Options = {}) {
     return reply.status(500).send({ code: 'INTERNAL', message: 'Внутренняя ошибка' })
   })
   app.addHook('onRequest', async (req, reply) => {
+    // Платёжный сервис подтверждает себя подписью.
+    if (req.routeOptions.url === WEBHOOK_PATH) return
     if (
       secure &&
       config.TRUSTED_PROXIES.length &&
@@ -259,12 +274,15 @@ export async function buildApp(config: Config, options: Options = {}) {
     const { password } = parse(deleteAccountSchema, req.body)
     if (matches.isPlaying(me.id)) throw new AppError('ALREADY_IN_MATCH')
     const known = await confirm(me.id, password)
+    // Сначала останавливаем списания. Если сервис оплаты не ответил, аккаунт остаётся.
+    await billing.cancel(me.id)
     queue.leave(me.id)
     rematches.leave(me.id)
     await rooms.closeOwn(me.id)
     await profiles.remove(me.id, known)
     rt.endUser(me.id)
     chat.forget(me.id)
+    analyses.forget(me.id)
     return { ok: true }
   })
   // Предел общий для бонуса, помощи, покупки и выбора предмета.
@@ -404,6 +422,9 @@ export async function buildApp(config: Config, options: Options = {}) {
     return { ok: true }
   })
 
+  await plusRoutes({ app, db, plus, billing, analyses, looks, seasons, parse, player, changing })
+  if (testBilling) await testBillingRoutes(app, testBilling)
+
   // ---- клиент
 
   const hasWeb = existsSync(WEB_ROOT)
@@ -522,6 +543,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     rematches.stop()
     await matches.stop()
     await progress.stop()
+    await analyses.stop()
     await rt.close()
   })
   app.addHook('onClose', async () => {

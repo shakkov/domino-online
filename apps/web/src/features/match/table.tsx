@@ -1,7 +1,7 @@
 import type { ErrorCode, MatchFound, PlayerView, Presence } from '@domino/contracts'
 import type { ReactNode } from 'react'
 import { clock, money } from '../../lib/format.ts'
-import { BotAvatar, FramedAvatar, Level } from '../../ui/ui.tsx'
+import { BotAvatar, FramedAvatar, Level, PlusMark } from '../../ui/ui.tsx'
 import { Chat } from './Chat.tsx'
 
 export const LOW_MS = 10_000
@@ -62,6 +62,7 @@ export function RivalBar({ table, note, children }: RivalProps) {
         <div className="nm" title={opponent.nickname}>
           <span>{opponent.nickname}</span>
           {level && <Level n={level} size={24} />}
+          {opponent.plus && <PlusMark size={20} />}
         </div>
         <div className="sm num">
           {waiting !== null ? 'Нет связи' : (note ?? (bot ? 'Тренировка' : money(opponent.rating ?? 0)))}

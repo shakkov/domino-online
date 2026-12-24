@@ -25,6 +25,7 @@ import {
   DialogHead,
   Field,
   focusInvalid,
+  Nick,
   Stage,
 } from '../ui/ui.tsx'
 import { Lobby } from './lobby.tsx'
@@ -225,7 +226,9 @@ function RoomConfirm({ room }: { room: RoomInfo }) {
     <Dialog label="Подтвердить ставку" onClose={close}>
       <div className="mid col">
         <Avatar id={host.avatarId} size={88} />
-        <h2>Стол {host.nickname}</h2>
+        <h2>
+          Стол <Nick of={host} size={22} />
+        </h2>
         <p className="row" style={{ gap: 8, fontWeight: 600 }}>
           <Icon name={game === 'nardy' ? 'dice' : 'tile'} />
           {GAME_FULL[game]}

@@ -1148,3 +1148,95 @@ body:has(.game[data-felt="carpet"]) {
     font-size: 15px;
   }
 }
+/* Подписка: заголовок экрана без панели, стрелка вперёд и график для узкого экрана */
+.z .empty .h2 {
+  font-size: 28px;
+}
+.z .flip {
+  display: grid;
+  transform: scaleX(-1);
+}
+.z .ast [aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+.z .fg .slim {
+  display: none;
+}
+.z .empty .bar {
+  width: min(320px, 100%);
+}
+/* Safari считает высоту legend дважды. Плавающий legend для него обычный блок */
+.z .ppl fieldset {
+  display: block;
+}
+.z .ppl legend {
+  float: left;
+  width: 100%;
+}
+.z .ppl fieldset > :nth-child(2) {
+  clear: both;
+}
+.z .ppl fieldset > :last-child {
+  margin-top: 10px;
+}
+/* Нажимается вся карточка, а не только слова посередине */
+.z .lks .new button {
+  flex: 1;
+  align-self: stretch;
+  justify-content: center;
+}
+/* Подписи графика читаются и там, где их пересекает линия */
+.z .fg .halo {
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 4px;
+}
+/* Планшет: в узких колонках слова не помещались */
+@container z (max-width: 1000px) {
+  .z .alay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .z .asum {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .z .asum .hot {
+    grid-column: 1 / -1;
+  }
+  .z .lks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .z .ptr ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container z (max-width: 720px) {
+  .z .asum {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .z .lks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .z .op {
+    table-layout: fixed;
+    font-size: 15px;
+  }
+  .z .op th,
+  .z .op td {
+    padding-inline: 4px;
+  }
+  .z .op th:first-child {
+    width: 36%;
+    overflow-wrap: anywhere;
+  }
+  .z .ppl .b.big {
+    font-size: 17px;
+    padding-inline: 10px;
+  }
+  .z .fg .slim {
+    display: block;
+  }
+  .z .fg .wide {
+    display: none;
+  }
+}

@@ -1,11 +1,11 @@
 import type { Shop, ShopItem } from '@domino/contracts'
 import { Link } from '@tanstack/react-router'
 import type { Ref } from 'react'
-import { lowerFirst, money } from '../../lib/format.ts'
+import { lowerFirst, money, monthName } from '../../lib/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { ItemThumb, isSet, KIND, type ShopKind } from '../../ui/items.tsx'
 import { RARITY, themeOf } from '../../ui/season.tsx'
-import { Coin, FramedAvatar } from '../../ui/ui.tsx'
+import { Coin, FramedAvatar, PlusMark } from '../../ui/ui.tsx'
 import { sameItem } from './purchase.ts'
 
 type Props = {
@@ -15,10 +15,17 @@ type Props = {
   onPick: (id: string) => void
 }
 
-const note = ({ price, level, step, rarity, owned }: ShopItem) => {
+const note = ({ price, level, step, rarity, owned, plus, month }: ShopItem) => {
   if (price === 0) return 'Бесплатно'
   if (owned) return price === null ? 'Получен' : 'Куплен'
   if (price !== null) return <Coin size={16}>{money(price)}</Coin>
+  if (month || plus)
+    return (
+      <>
+        <PlusMark size={16} plain />
+        {month ? monthName(month) : `Шаг ${step}`}
+      </>
+    )
   return (
     <>
       <Icon name="lock" size={15} />
@@ -71,7 +78,8 @@ const GROUPS: [string, (item: ShopItem) => boolean][] = [
   ['Эксклюзивные', (i) => isSet(i.id)],
   ['Новинки сезона', (i) => i.price !== null && i.season !== null],
   ['За уровень', (i) => i.level !== null],
-  ['Сезон', (i) => i.step !== null],
+  ['Сезон', (i) => i.step !== null && !i.plus],
+  ['С подпиской «Дубль+»', (i) => i.plus || i.month !== null],
   ['Из сундука', (i) => i.rarity !== null],
 ]
 /** Пока все предметы полки из одного сезона, называем его. */

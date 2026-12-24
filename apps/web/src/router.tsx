@@ -18,6 +18,7 @@ import { returnTo, seeking, signedIn } from './lib/session.ts'
 import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
 import { AdSettings } from './routes/ads.tsx'
+import { Analysis } from './routes/analysis.tsx'
 import { Forgot, Login, Onboard, SaveCode, SignUp } from './routes/auth.tsx'
 import { Chest } from './routes/chest.tsx'
 import { NotFound, ServerError } from './routes/errors.tsx'
@@ -25,7 +26,9 @@ import { FairCheck, MatchReview } from './routes/history.tsx'
 import { Landing } from './routes/landing.tsx'
 import { Levels } from './routes/levels.tsx'
 import { Lobby, LobbyLoading } from './routes/lobby.tsx'
+import { Looks } from './routes/looks.tsx'
 import { Match } from './routes/match.tsx'
+import { Plus } from './routes/plus.tsx'
 import { History, Profile, Settings } from './routes/profile.tsx'
 import { AchievementList, Quests } from './routes/quests.tsx'
 import { Room, RoomJoin, RoomNew } from './routes/rooms.tsx'
@@ -33,6 +36,7 @@ import { Rules } from './routes/rules.tsx'
 import { Search } from './routes/search.tsx'
 import { Leaders, Season } from './routes/season.tsx'
 import { SetPage, Sets, Shop } from './routes/shop.tsx'
+import { Stats } from './routes/stats.tsx'
 import { Wallet } from './routes/wallet.tsx'
 import { Icon } from './ui/icons.tsx'
 import { FeltPatterns } from './ui/items.tsx'
@@ -224,11 +228,33 @@ const routes = [
     }),
     createRoute({ ...inApp, path: '/profile', component: Profile, staticData: { title: 'Кабинет' } }),
     createRoute({ ...inApp, path: '/profile/levels', component: Levels, staticData: { title: 'Уровни' } }),
+    createRoute({
+      ...inApp,
+      path: '/profile/stats',
+      component: Stats,
+      staticData: { title: 'Подробная статистика' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/plus',
+      component: Plus,
+      staticData: { title: 'Дубль+' },
+      // С этим возвращает страница оплаты. Включать подписку адрес не может.
+      validateSearch: (s: Record<string, unknown>): { payment?: 'done' | 'failed' | undefined } => ({
+        payment: (['done', 'failed'] as const).find((x) => x === s.payment),
+      }),
+    }),
     createRoute({ ...inApp, path: '/profile/history', component: History, staticData: { title: 'Партии' } }),
     createRoute({
       ...inApp,
       path: '/profile/history/$id',
       component: MatchReview,
+      staticData: { title: 'Партия' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/profile/history/$id/analysis',
+      component: Analysis,
       staticData: { title: 'Разбор партии' },
     }),
     createRoute({
@@ -265,6 +291,7 @@ const routes = [
       validateSearch: shownItem,
       staticData: { title: 'Магазин: кубики' },
     }),
+    createRoute({ ...inApp, path: '/shop/looks', component: Looks, staticData: { title: 'Мои наборы' } }),
     createRoute({ ...inApp, path: '/shop/sets', component: Sets, staticData: { title: 'Комплекты' } }),
     createRoute({ ...inApp, path: '/shop/sets/$id', component: SetPage, staticData: { title: 'Комплект' } }),
     createRoute({

@@ -16,12 +16,13 @@ import { alias } from 'drizzle-orm/pg-core'
 import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
 import type { Lease } from '../../db/lease.ts'
-import { matchEvents, matches, matchPlayers, playerStats, profiles } from '../../db/schema.ts'
+import { matchEvents, matches, matchPlayers, playerStats, plusAccess, profiles } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
 import { PLAIN_LOOK } from '../items/catalog.ts'
 import { looksOf } from '../items/items.ts'
+import { badgedOf, plusBadge } from '../plus/access.ts'
 import { BOT, toPlayer } from '../profile/profile.ts'
 import { lockStats, openStats, ratingOf } from '../profile/stats.ts'
 import { dayOf } from '../progress/quests.ts'
@@ -154,6 +155,7 @@ export class Matches {
     let found: (typeof profiles.$inferSelect)[] = []
     let ratings = new Map<string, number>()
     let looks = new Map<string, Look>()
+    let badged = new Set<string>()
     try {
       await this.write(async (tx) => {
         startsAt = Date.now() + this.timing.startDelay
@@ -167,6 +169,7 @@ export class Matches {
         if (found.filter((p) => p.nickname).length !== humans.length) throw new AppError('NOT_FOUND')
         ratings = await openStats(tx, game, humans)
         looks = await looksOf(tx, humans)
+        badged = await badgedOf(tx, humans)
         await tx.insert(matches).values({
           id,
           game,
@@ -207,7 +210,11 @@ export class Matches {
         player:
           userId === null
             ? BOT
-            : toPlayer(found.find((p) => p.userId === userId) ?? null, ratings.get(userId) ?? null),
+            : toPlayer(
+                found.find((p) => p.userId === userId) ?? null,
+                ratings.get(userId) ?? null,
+                badged.has(userId),
+              ),
         look: looks.get(userId ?? '') ?? PLAIN_LOOK,
         seed: userId === null ? '' : null,
         reserveMs: this.timing.reserve,
@@ -722,9 +729,10 @@ export class Matches {
     for (const row of rows) {
       const rules = games[row.game]
       const players = await this.db
-        .select({ seat: matchPlayers, profile: profiles })
+        .select({ seat: matchPlayers, profile: profiles, plus: plusBadge })
         .from(matchPlayers)
         .leftJoin(profiles, eq(profiles.userId, matchPlayers.userId))
+        .leftJoin(plusAccess, eq(plusAccess.userId, matchPlayers.userId))
         .where(eq(matchPlayers.matchId, row.id))
         .orderBy(asc(matchPlayers.seat))
       const [first, second] = players
@@ -748,7 +756,7 @@ export class Matches {
       const startsAt = Math.max(now, row.startsAt.getTime())
       const seat = (p: typeof first): LiveSeat => ({
         userId: p.seat.userId,
-        player: p.seat.userId ? toPlayer(p.profile, ratings[p.seat.seat] ?? null) : BOT,
+        player: p.seat.userId ? toPlayer(p.profile, ratings[p.seat.seat] ?? null, p.plus) : BOT,
         look: p.seat.look ?? PLAIN_LOOK,
         seed: p.seat.userId ? p.seat.seed : '',
         reserveMs: p.seat.reserveMs,

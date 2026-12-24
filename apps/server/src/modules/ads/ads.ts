@@ -3,6 +3,7 @@ import { and, desc, eq } from 'drizzle-orm'
 import type { Config } from '../../config.ts'
 import type { Db } from '../../db/index.ts'
 import { adViews, matches, matchPlayers } from '../../db/schema.ts'
+import { hasPlus } from '../plus/access.ts'
 
 /** Кому и когда положена реклама. Саму её показывает браузер в кадре с другого адреса. */
 export class Ads {
@@ -16,14 +17,14 @@ export class Ads {
   }
 
   async infoFor(userId: string): Promise<AdsInfo | null> {
-    if (!this.frame) return null
+    if (!this.frame || (await hasPlus(this.db, userId))) return null
     const played = await this.recent(userId)
     return { frame: this.frame, free: Math.max(0, AD_FREE_MATCHES - played.length) }
   }
 
   /** Положена ли реклама после этой партии: она последняя, не из первых трёх, и показа за неё не было. */
   async due(userId: string, matchId: string): Promise<boolean> {
-    if (!this.frame) return false
+    if (!this.frame || (await hasPlus(this.db, userId))) return false
     const played = await this.recent(userId)
     if (played.length <= AD_FREE_MATCHES || played[0] !== matchId) return false
     const shown = await this.db

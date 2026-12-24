@@ -180,7 +180,7 @@ describe('адрес рекламного кадра', () => {
     expect(page.body).toContain('frame.js')
     expect(page.headers['content-security-policy']).toContain('frame-ancestors http://domino.test')
     expect(page.headers['x-frame-options']).toBeUndefined()
-    for (const path of ['/', '/api/me', '/../package.json', '/constructor'])
+    for (const path of ['/', '/api/me', '/../package.json', '/constructor', '/health', '/health/ready'])
       expect((await ask('ads.test', path)).status, path).toBe(404)
     const game = await ask('domino.test', '/health/live')
     expect(game.status).toBe(200)

@@ -181,11 +181,62 @@ test('реванш: ставки списываются, когда вернул
   await b.page.getByRole('button', { name: 'Сдаться' }).click()
   await b.page.getByRole('dialog').getByRole('button', { name: 'Сдаться' }).click()
   await b.page.getByRole('button', { name: /^Реванш/ }).click()
+  // Уходит, пока сервер ещё не ответил про рекламу: оборванный запрос не значит «я вернулся».
+  await a.page.route('**/api/ads/next', () => new Promise(() => {}))
+  const asked = a.page.waitForRequest('**/api/ads/next')
   await a.page.getByRole('button', { name: 'Играть реванш' }).click()
-  await expect(b.page.getByRole('heading', { name: 'Соперник скоро вернётся' })).toBeVisible()
+  await asked
   await a.page.goto('/lobby')
   await expect(b.page.getByRole('heading', { name: 'Соперник не вернулся' })).toBeVisible({ timeout: 45_000 })
   await expect(b.page.getByText(/Ставка не списана, на счёте/)).toBeVisible()
   await b.page.getByRole('button', { name: 'В лобби' }).click()
   await expect(b.page).toHaveURL(/\/lobby$/)
+})
+
+test('связь пропала на паузе перед реваншем и вернулась позже срока: ждать не остаётся', async ({
+  browser,
+}) => {
+  const [a, b] = await Promise.all([newPlayer(browser).then(veteran), newPlayer(browser)])
+  await answer(a.page, 'Разрешить')
+  let cut = false
+  const open = new Set<() => void>()
+  await b.page.routeWebSocket(/socket\.io/, (ws) => {
+    if (cut) return void ws.close()
+    ws.connectToServer()
+    open.add(() => void ws.close())
+  })
+  await a.page.goto('/room/new')
+  await a.page.getByRole('button', { name: 'Открыть комнату' }).click()
+  await expect(a.page.getByRole('heading', { name: 'Ждём друга' })).toBeVisible()
+  await b.page.goto(new URL(a.page.url()).pathname)
+  await b.page.getByRole('button', { name: 'Сесть за стол' }).click()
+  for (const { page } of [a, b]) await expect(page.locator('.bone')).toHaveCount(7)
+  await expect(a.page.getByRole('status').getByText('Начинаем через')).toBeHidden()
+  await a.page.getByRole('button', { name: 'Сдаться' }).click()
+  await a.page.getByRole('dialog').getByRole('button', { name: 'Сдаться' }).click()
+  await a.page.getByRole('button', { name: /^Реванш/ }).click()
+  await b.page.getByRole('button', { name: 'Играть реванш' }).click()
+  await expect(b.page.getByRole('heading', { name: 'Соперник скоро вернётся' })).toBeVisible()
+  cut = true
+  for (const close of open) close()
+  await a.page.goto('/lobby')
+  await b.page.waitForTimeout(36_000)
+  cut = false
+  await expect(b.page.getByText(/Ставка не списана, на счёте/)).toBeVisible()
+  await b.page.getByRole('button', { name: 'В лобби' }).click()
+  await expect(b.page).toHaveURL(/\/lobby$/)
+})
+
+test('двойное нажатие на «Закрыть» не нажимает ничего под рекламой', async ({ browser }) => {
+  const { page } = await veteran(await newPlayer(browser, { width: 390, height: 844 }))
+  await answer(page, 'Разрешить')
+  await botGame(page)
+  await page.waitForTimeout(500)
+  await toLobby(page)
+  await expect(demo(page)).toBeVisible()
+  await expect(closeAd(page)).toBeEnabled()
+  await closeAd(page).dblclick()
+  await expect(adOf(page)).toBeHidden()
+  await page.waitForTimeout(700)
+  await expect(page).toHaveURL(/\/lobby$/)
 })

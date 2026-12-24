@@ -6,6 +6,8 @@ const w: World = await startWorld()
 type P = Awaited<ReturnType<World['player']>>
 
 type Item = {
+  month: string | null
+  plus: boolean
   kind: string
   id: string
   price: number | null
@@ -69,7 +71,7 @@ describe('магазин', () => {
     expect((await me(p)).equipped).toEqual(PLAIN)
     const list = (kind: string) =>
       items
-        .filter((i) => i.kind === kind && !i.season && !i.rarity)
+        .filter((i) => i.kind === kind && !i.season && !i.rarity && !i.month)
         .map((i) => `${i.id} ${i.price ?? `L${i.level}`}`)
     expect(list('background').join()).toBe(
       'dusk 0,cobalt 0,felt 4000,asphalt 4000,walnut 7000,plum 7000,sea 20000,carpet 20000,jade 30000,amber 50000,living 80000,royal 150000,fire 250000,dawn L35,forest L75,harbor L115,observatory L155,legend L195',
@@ -94,12 +96,18 @@ describe('магазин', () => {
       ...['background/blizzard 30000', 'tile/gingerbread 7000', 'tile/spruce 20000'],
       ...['checkers/pine 4000', 'checkers/lantern 12000', 'dice/bow 7000'],
       ...['dice/ice 10', 'checkers/snow 20', 'tile/frost 30'],
+      ...['dice/tree 5', 'checkers/bell 10', 'tile/mandarin 15'],
+      ...['dice/berry 20', 'checkers/wreath 25', 'tile/garland 30'],
       ...['tile/peach common', 'tile/lilac common', 'tile/lemon common'],
       ...['tile/forest rare', 'tile/cherry rare', 'tile/malachite special'],
       ...['checkers/dots common', 'checkers/wheel common', 'checkers/square common'],
       ...['checkers/clover rare', 'checkers/spiral rare', 'checkers/cup special'],
       ...['dice/plus common', 'dice/tri common', 'dice/six common'],
       ...['dice/moon rare', 'dice/drop rare', 'dice/gem special'],
+    ])
+    expect(items.filter((i) => i.plus).map((i) => i.step)).toEqual([5, 10, 15, 20, 25, 30])
+    expect(items.filter((i) => i.month).map((i) => `${i.kind}/${i.id} ${i.month}`)).toEqual([
+      'tile/jan 2027-01',
     ])
     expect(items.filter((i) => i.owned).every((i) => i.price === 0)).toBe(true)
     expect((await select(p, 'cobalt')).body).toEqual({ equipped: { ...PLAIN, background: 'cobalt' } })

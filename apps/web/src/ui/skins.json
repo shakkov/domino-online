@@ -139,6 +139,38 @@
         "svg": "<path d=\"M0 0L14 14M0 9L9 9M9 0V9M60 60L46 46M60 51H51M51 60V51M60 0L48 12M0 60L12 48\" fill=\"none\" stroke=\"#8DB8E8\" stroke-opacity=\"0.45\" stroke-width=\"1.6\"/>"
       }
     },
+    "mandarin": {
+      "name": "Мандарин",
+      "face": "#FFF0D6",
+      "edge": "#F2A541",
+      "line": "#EE8F1F",
+      "texture": {
+        "size": 60,
+        "svg": "<g fill=\"none\" stroke=\"#F2A541\" stroke-opacity=\".5\" stroke-width=\"1.5\"><circle cx=\"0\" cy=\"0\" r=\"9\"/><circle cx=\"60\" cy=\"0\" r=\"9\"/><circle cx=\"0\" cy=\"60\" r=\"9\"/><circle cx=\"60\" cy=\"60\" r=\"9\"/><path d=\"M0 0L9 0M0 0L5 7.500M60 0L51 0M60 0L55 7.500M0 60H9M60 60H51\"/></g>"
+      }
+    },
+    "garland": {
+      "name": "Гирлянда",
+      "face": "#1F2F5C",
+      "edge": "#0B142F",
+      "line": "#E0B65A",
+      "pips": ["", "#FF9C8A", "#7FE0D6", "#FFC861", "#A9B9FF", "#E6A8F2", "#FFFFFF"],
+      "rim": "#E0B65A",
+      "texture": {
+        "size": 60,
+        "svg": "<path d=\"M0 27Q15 37 30 27T60 27\" fill=\"none\" stroke=\"#7F92CF\" stroke-opacity=\".6\"/><g fill-opacity=\".55\"><circle cx=\"8\" cy=\"32\" r=\"2\" fill=\"#FF9C8A\"/><circle cx=\"52\" cy=\"24\" r=\"2\" fill=\"#7FE0D6\"/><circle cx=\"30\" cy=\"28\" r=\"2\" fill=\"#FFC861\"/></g>"
+      }
+    },
+    "jan": {
+      "name": "Январское утро",
+      "face": "#FFF1F3",
+      "edge": "#E7A9BC",
+      "line": "#D58AA2",
+      "texture": {
+        "size": 60,
+        "svg": "<path d=\"M-5 34C10 20 22 28 32 22S52 14 65 24M-5 42C10 30 24 36 34 30S52 24 65 32\" fill=\"none\" stroke=\"#F0B9C8\" stroke-opacity=\"0.5\" stroke-width=\"1.8\"/>"
+      }
+    },
     "wave": {
       "name": "Волна",
       "face": "#E4F2FB",
@@ -318,6 +350,16 @@
       "mine": "<g fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"9\" stroke-linecap=\"round\"><g transform=\"rotate(0)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(60)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(120)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(180)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(240)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(300)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g></g>",
       "rival": "<g fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"9\" stroke-linecap=\"round\"><g transform=\"rotate(0)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(60)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(120)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(180)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(240)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(300)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g></g>"
     },
+    "bell": {
+      "name": "Колокольчик",
+      "mine": "<circle r=\"82\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"7\"/><path d=\"M-38 26C-26 10 -30 -46 0 -46C30 -46 26 10 38 26Z\" fill=\"#B4BBDD\"/><circle cy=\"40\" r=\"10\" fill=\"#B4BBDD\"/><path d=\"M0 -46V-58\" stroke=\"#B4BBDD\" stroke-width=\"9\"/>",
+      "rival": "<circle r=\"82\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"7\"/><path d=\"M-38 26C-26 10 -30 -46 0 -46C30 -46 26 10 38 26Z\" fill=\"#8F1B0A\"/><circle cy=\"40\" r=\"10\" fill=\"#8F1B0A\"/><path d=\"M0 -46V-58\" stroke=\"#8F1B0A\" stroke-width=\"9\"/>"
+    },
+    "wreath": {
+      "name": "Венок",
+      "mine": "<circle r=\"60\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"5\"/><g transform=\"rotate(0)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(30)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(60)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(90)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(120)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(150)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(180)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(210)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(240)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(270)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(300)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(330)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#B4BBDD\"/></g><path d=\"M-20 50L0 60L20 50V74L0 62L-20 74Z\" fill=\"#E0A62E\"/>",
+      "rival": "<circle r=\"60\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"5\"/><g transform=\"rotate(0)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(30)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(60)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(90)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(120)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(150)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(180)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(210)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(240)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(270)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(300)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(330)\"><ellipse cy=\"-60\" cx=\"4\" rx=\"9\" ry=\"20\" transform=\"rotate(38 0 -60)\" fill=\"#8F1B0A\"/></g><path d=\"M-20 50L0 60L20 50V74L0 62L-20 74Z\" fill=\"#E0A62E\"/>"
+    },
     "leaf": {
       "name": "Лист",
       "mine": "<circle r=\"82\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"7\"/><path d=\"M0 -58C40 -34 40 20 0 50C-40 20 -40 -34 0 -58Z\" fill=\"#B4BBDD\"/>",
@@ -447,6 +489,17 @@
       "rim": "#8AB0DC",
       "mine": "<path transform=\"scale(.05)\" d=\"M0.0 -26.0L6.5 -11.3L22.5 -13.0L13.0 0.0L22.5 13.0L6.5 11.3L0.0 26.0L-6.5 11.3L-22.5 13.0L-13.0 0.0L-22.5 -13.0L-6.5 -11.3Z\" fill=\"#23538F\"/>",
       "rival": "<path transform=\"scale(.05)\" d=\"M0.0 -26.0L6.5 -11.3L22.5 -13.0L13.0 0.0L22.5 13.0L6.5 11.3L0.0 26.0L-6.5 11.3L-22.5 13.0L-13.0 0.0L-22.5 -13.0L-6.5 -11.3Z\" fill=\"#fff\"/>"
+    },
+    "tree": {
+      "name": "Ёлочки",
+      "mine": "<path d=\"M0 -1.350L.8 -.25H.4L1.150 .8H.2V1.250H-.2V.8H-1.150L-.4 -.25H-.8Z\" fill=\"#0E1747\"/>",
+      "rival": "<path d=\"M0 -1.350L.8 -.25H.4L1.150 .8H.2V1.250H-.2V.8H-1.150L-.4 -.25H-.8Z\" fill=\"#fff\"/>"
+    },
+    "berry": {
+      "name": "Ягоды",
+      "rim": "#2E9E5B",
+      "mine": "<circle cy=\".2\" r=\".95\" fill=\"#B3122F\"/><path d=\"M-.75 -.95Q0 -1.5 0 -.6Q0 -1.5 .75 -.95Q.3 -.4 0 -.6Q-.3 -.4 -.75 -.95Z\" fill=\"#1C7A43\"/>",
+      "rival": "<circle cy=\".2\" r=\".95\" fill=\"#fff\"/><path d=\"M-.75 -.95Q0 -1.5 0 -.6Q0 -1.5 .75 -.95Q.3 -.4 0 -.6Q-.3 -.4 -.75 -.95Z\" fill=\"#BFF5D3\"/>"
     },
     "comet": {
       "name": "Кометы",

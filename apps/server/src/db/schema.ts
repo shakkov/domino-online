@@ -1,5 +1,7 @@
 import {
+  type Analysis,
   type ChestResult,
+  type Equipped,
   type FinishReason,
   type Game,
   type ItemKind,
@@ -8,6 +10,7 @@ import {
   type MatchMode,
   type NoRewardReason,
   type Period,
+  type PlusPlanId,
   type Seat,
   START_RATING,
   type WalletKind,
@@ -233,7 +236,7 @@ export const userItems = pgTable(
     userId: userRef(),
     kind: text('kind').$type<ItemKind>().notNull(),
     itemId: text('item_id').notNull(),
-    source: text('source').$type<'purchase' | 'season' | 'chest'>().notNull(),
+    source: text('source').$type<'purchase' | 'season' | 'chest' | 'plus'>().notNull(),
     price: integer('price').notNull(),
     createdAt: createdAt(),
   },
@@ -335,6 +338,82 @@ export const adViews = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.matchId] })],
+)
+
+/** До какого времени открыт «Дубль+». Право по этой строке проверяет только hasPlus. */
+export const plusAccess = pgTable('plus_access', {
+  userId: userRef().primaryKey(),
+  validUntil: time('valid_until').notNull(),
+  source: text('source').$type<'subscription' | 'manual'>().notNull(),
+  showBadge: boolean('show_badge').notNull().default(true),
+  /** Для какого срока игрок уже видел окно «Подписка закончилась». */
+  endSeen: time('end_seen'),
+  /** За какой месяц игрок уже видел окно со скином. */
+  monthSeen: text('month_seen'),
+})
+
+/** Номер, который знает платёжный сервис вместо игрока. */
+export const billingCheckouts = pgTable('billing_checkouts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userRef(),
+  plan: text('plan').$type<PlusPlanId>().notNull(),
+  createdAt: createdAt(),
+})
+
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    provider: text('provider').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: userRef(),
+    plan: text('plan').$type<PlusPlanId>().notNull(),
+    status: text('status').$type<'active' | 'past_due' | 'cancelled' | 'refunded'>().notNull(),
+    periodEnd: time('period_end').notNull(),
+    /** Время последнего учтённого события у сервиса. Более ранние уже ничего не меняют. */
+    lastEventAt: time('last_event_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.providerId] }), index('subscriptions_user').on(t.userId)],
+)
+
+/** Учтённые уведомления сервиса: повтор ничего не меняет. */
+export const billingEvents = pgTable(
+  'billing_events',
+  {
+    provider: text('provider').notNull(),
+    eventId: text('event_id').notNull(),
+    type: text('type').notNull(),
+    occurredAt: time('occurred_at').notNull(),
+    processedAt: time('processed_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.eventId] })],
+)
+
+/** Готовые разборы партий. По ним же считается, сколько игрок уже разобрал. */
+export const matchAnalysis = pgTable(
+  'match_analysis',
+  {
+    matchId: uuid('match_id')
+      .notNull()
+      .references(() => matches.id),
+    seat: smallint('seat').$type<Seat>().notNull(),
+    engineVersion: smallint('engine_version').notNull(),
+    result: jsonb('result').$type<Analysis>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.matchId, t.seat, t.engineVersion] })],
+)
+
+/** Сохранённые наборы вида. */
+export const lookSets = pgTable(
+  'look_sets',
+  {
+    id: id(),
+    userId: userRef(),
+    name: text('name').notNull(),
+    items: jsonb('items').$type<Equipped>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('look_sets_user').on(t.userId, t.createdAt)],
 )
 
 /** Рейтинг и статистика отдельно по каждой игре. Нет строки: игрок в неё ещё не играл. */

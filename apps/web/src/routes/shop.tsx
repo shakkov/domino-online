@@ -7,7 +7,7 @@ import { Shelves } from '../features/shop/ItemCards.tsx'
 import { sameItem, setFrame, setItems, useEquip, useGoal } from '../features/shop/purchase.ts'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
-import { coins, coinsLack, lowerFirst, money, reducedMotion } from '../lib/format.ts'
+import { coins, coinsLack, lowerFirst, money, monthName, reducedMotion } from '../lib/format.ts'
 import { useSettings } from '../lib/settings.ts'
 import { type ChainData, TableChain, Tile } from '../ui/domino.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
@@ -27,7 +27,18 @@ import {
 import { Board, MIDDLE } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { RARITY, seasonName, themeOf } from '../ui/season.tsx'
-import { Bar, Button, Coin, FramedAvatar, Level, LoadError, Skeleton, Steps, SubTabs } from '../ui/ui.tsx'
+import {
+  Bar,
+  Button,
+  Coin,
+  FramedAvatar,
+  Level,
+  LoadError,
+  PlusMark,
+  Skeleton,
+  Steps,
+  SubTabs,
+} from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
 const TABS = [
@@ -78,7 +89,13 @@ function Page({
   return (
     <Shell section="shop">
       <main className="main">
-        <h1>Магазин</h1>
+        <div className="row sp wrap">
+          <h1>Магазин</h1>
+          <Link className="b sec" to="/shop/looks">
+            <Icon name="felt" size={20} />
+            Мои наборы
+          </Link>
+        </div>
         <SubTabs label="Разделы магазина" at={at} tabs={TABS} />
         <Loaded>{children}</Loaded>
       </main>
@@ -129,6 +146,7 @@ function Section({ shop, kind, first }: Section) {
     if (i.id === equipped) return 'equipped'
     if (i.owned) return 'owned'
     if (i.rarity) return 'chest'
+    if (i.plus || i.month) return 'plus'
     if (i.step) return 'season'
     if (i.price === null) return 'level'
     if (balance >= i.price) return 'buy'
@@ -185,7 +203,7 @@ function Section({ shop, kind, first }: Section) {
   )
 }
 
-type FactState = 'equipped' | 'owned' | 'buy' | 'short' | 'goal' | 'level' | 'season' | 'chest'
+type FactState = 'equipped' | 'owned' | 'buy' | 'short' | 'goal' | 'level' | 'season' | 'chest' | 'plus'
 type FactProps = { item: ShopItem; state: FactState; balance: number; level: number; onBuy?: () => void }
 
 /** Что можно сделать с предметом: поставить, купить, копить или дорасти до него. */
@@ -252,6 +270,7 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
         </>
       )}
       {state === 'season' && <SeasonGift item={item} />}
+      {state === 'plus' && <p>{plusText(item)}</p>}
       {state === 'chest' && item.rarity && (
         <p>
           Этот скин не продаётся. Это {lowerFirst(RARITY[item.rarity])} скин из бесплатного сундука, сундук
@@ -309,6 +328,11 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
             К сезону
           </Link>
         )}
+        {state === 'plus' && (
+          <Link className="b sec white big full" to="/plus">
+            О подписке
+          </Link>
+        )}
         {state === 'chest' &&
           (chest ? (
             <Link className="b big full" to="/chest">
@@ -328,6 +352,13 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
       </div>
     </>
   )
+}
+
+function plusText({ step, month }: ShopItem) {
+  const keep = 'После окончания подписки остаётся у вас.'
+  if (!month) return `Награда второй дорожки сезона, шаг ${step}. Она открыта с подпиской. ${keep}`
+  const name = lowerFirst(monthName(month))
+  return `Скин месяца, ${name}. Его получают все, у кого в этом месяце есть подписка. ${keep}`
 }
 
 /** Скин за шаг сезона: сколько осталось пройти, а после конца сезона только где его давали. */
@@ -360,6 +391,12 @@ function Price({ item }: { item: ShopItem }) {
     return (
       <span style={{ fontSize: 22 }}>
         <Coin size={26}>{money(item.price)}</Coin>
+      </span>
+    )
+  if (item.plus || item.month)
+    return (
+      <span className="tag s">
+        <PlusMark size={16} plain />С подпиской
       </span>
     )
   return (

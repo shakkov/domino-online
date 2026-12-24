@@ -9,7 +9,12 @@ export default defineConfig({
   server: {
     port: Number(process.env.WEB_PORT ?? 5173),
     strictPort: true,
-    proxy: { '/api': server, '/health': server, '/socket.io': { target: server, ws: true } },
+    proxy: {
+      '/api': server,
+      '/billing-test': server,
+      '/health': server,
+      '/socket.io': { target: server, ws: true },
+    },
   },
   build: { target: 'baseline-widely-available' },
 })

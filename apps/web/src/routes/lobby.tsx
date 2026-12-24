@@ -6,6 +6,7 @@ import { ConsentDialog, LobbyAd } from '../features/ads/AdLayer.tsx'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
+import { PlusNews } from '../features/plus/PlusNews.tsx'
 import { CodeDialog } from '../features/profile/recovery.tsx'
 import { Relief } from '../features/progress/relief.tsx'
 import { SeasonEnd } from '../features/progress/SeasonEnd.tsx'
@@ -97,7 +98,9 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
         </div>
       </main>
       {renewing && <CodeDialog onClose={() => setRenewing(false)} />}
-      {!unfinished && !overlay && !renewing && <SeasonEnd after={asks && <ConsentDialog />} />}
+      {!unfinished && !overlay && !renewing && (
+        <SeasonEnd after={<PlusNews after={asks && <ConsentDialog />} />} />
+      )}
     </Shell>
   )
 }

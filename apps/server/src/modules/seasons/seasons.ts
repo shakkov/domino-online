@@ -2,6 +2,7 @@ import {
   type Badge,
   GAMES,
   type Game,
+  type ItemRef,
   LEADERS,
   LEAGUE_GAMES,
   LEAGUES,
@@ -21,6 +22,7 @@ import {
   matches,
   playerProgress,
   playerSeason,
+  plusAccess,
   profiles,
   seasonRatings,
   seasons,
@@ -28,13 +30,20 @@ import {
   userItems,
 } from '../../db/schema.ts'
 import { DEFAULTS } from '../items/catalog.ts'
+import { hasPlus, ownedOf, plusBadge } from '../plus/access.ts'
 import { dayOf, startOf } from '../progress/quests.ts'
 import type { Gift } from '../wallet/wallet.ts'
-import { coinsIn, itemsIn, seasonId, stepsOf } from './track.ts'
+import { coinsIn, itemsIn, plusTrack, seasonId, stepsOf } from './track.ts'
 
 type Season = typeof seasons.$inferSelect
 /** Что партия дала в сезоне. */
-export type SeasonEarned = { points: number; step: number; taken: SeasonStep[]; gifts: Gift[] }
+export type SeasonEarned = {
+  points: number
+  step: number
+  taken: SeasonStep[]
+  plusItems: ItemRef[]
+  gifts: Gift[]
+}
 
 const LENGTH = 8 * 7 * 24 * 60 * 60_000
 const byGame = <T>(of: (game: Game) => T) =>
@@ -115,13 +124,16 @@ export class Seasons {
         .update(playerSeason)
         .set({ step })
         .where(and(eq(playerSeason.seasonId, season.id), eq(playerSeason.userId, userId)))
-    const items = itemsIn(taken)
-    if (items.length)
+    const passed = plusTrack(season.id).filter((s) => s.n > row.step && s.n <= step)
+    const plusItems = passed.length && (await hasPlus(tx, userId)) ? passed.map((s) => s.item) : []
+    const won = [
+      ...itemsIn(taken).map((item) => ({ ...item, source: 'season' as const })),
+      ...plusItems.map((item) => ({ ...item, source: 'plus' as const })),
+    ]
+    if (won.length)
       await tx
         .insert(userItems)
-        .values(
-          items.map(({ kind, id }) => ({ userId, kind, itemId: id, source: 'season' as const, price: 0 })),
-        )
+        .values(won.map(({ kind, id, source }) => ({ userId, kind, itemId: id, source, price: 0 })))
         .onConflictDoNothing()
     const gifts = taken.flatMap((s): Gift[] =>
       'coins' in s
@@ -136,7 +148,7 @@ export class Seasons {
           ]
         : [],
     )
-    return { points: row.points, step, taken, gifts }
+    return { points: row.points, step, taken, plusItems, gifts }
   }
 
   /**
@@ -243,13 +255,19 @@ export class Seasons {
 
   async get(userId: string): Promise<SeasonInfo> {
     const season = await this.current()
-    const [[mine], domino, nardy] = await Promise.all([
+    const track = plusTrack(season.id)
+    const [[mine], domino, nardy, owned] = await Promise.all([
       this.db
         .select()
         .from(playerSeason)
         .where(and(eq(playerSeason.seasonId, season.id), eq(playerSeason.userId, userId))),
       this.status(season.id, userId, 'domino'),
       this.status(season.id, userId, 'nardy'),
+      ownedOf(
+        this.db,
+        userId,
+        track.map((s) => s.item),
+      ),
     ])
     return {
       id: season.id,
@@ -259,6 +277,7 @@ export class Seasons {
       points: mine?.points ?? 0,
       step: mine?.step ?? 0,
       steps: stepsOf(season.id),
+      plusSteps: track.map((s) => ({ ...s, owned: owned(s.item) })),
       myLeague: { domino, nardy },
     }
   }
@@ -276,11 +295,13 @@ export class Seasons {
           avatarId: profiles.avatarId,
           level: playerProgress.level,
           frame: userEquipped.itemId,
+          plus: plusBadge,
         })
         .from(table)
         .innerJoin(profiles, eq(profiles.userId, table.userId))
         .leftJoin(playerProgress, eq(playerProgress.userId, table.userId))
         .leftJoin(userEquipped, and(eq(userEquipped.userId, table.userId), eq(userEquipped.kind, 'frame')))
+        .leftJoin(plusAccess, eq(plusAccess.userId, table.userId))
         .where(or(lte(table.place, LEADERS), eq(table.userId, userId)))
         .orderBy(asc(table.place)),
       this.status(id, userId, game),
@@ -296,6 +317,7 @@ export class Seasons {
         rating: r.rating,
         league: leagueOf(r.rating),
         mine: r.userId === userId,
+        plus: r.plus,
       })),
       me,
     }
@@ -321,13 +343,15 @@ export class Seasons {
       .from(seasonRatings)
       .where(and(eq(seasonRatings.seasonId, season.id), eq(seasonRatings.userId, userId)))
     const taken = stepsOf(season.id).slice(0, row.step)
+    const track = plusTrack(season.id).map((s) => s.item)
+    const owned = await ownedOf(this.db, userId, track)
     return {
       id: season.id,
       number: season.number,
       points: row.points,
       step: row.step,
       coins: coinsIn(taken),
-      items: itemsIn(taken),
+      items: [...itemsIn(taken), ...track.filter(owned)],
       leagues: byGame((game) => {
         const { league, place } = ratings.find((r) => r.game === game) ?? {}
         return league && place ? { league, place } : null

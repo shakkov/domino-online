@@ -11,6 +11,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { disconnect } from '../features/match/socket.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
+import { badged } from '../features/plus/plus.ts'
 import { type Honors, HonorsPicker } from '../features/profile/look.tsx'
 import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
 import { CodeDialog, NewCodeDialog } from '../features/profile/recovery.tsx'
@@ -23,6 +24,7 @@ import { useSettings } from '../lib/settings.ts'
 import { toast } from '../lib/toast.ts'
 import { NoMatchesArt } from '../ui/brand.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
+import { Icon } from '../ui/icons.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { LeagueBadge, leagueName } from '../ui/season.tsx'
@@ -39,6 +41,8 @@ import {
   focusInvalid,
   Level,
   LoadError,
+  Nick,
+  PlusMark,
   Skeleton,
   SubTabs,
   Switch,
@@ -87,7 +91,7 @@ export function Profile() {
             name={me?.nickname ?? ''}
           />
           <div style={{ flex: '1 1 220px' }}>
-            <h1>{me?.nickname}</h1>
+            <h1>{me?.nickname && <Nick of={{ nickname: me.nickname, plus: badged(me) }} size={28} />}</h1>
             <p className="mute">
               {title && (
                 <>
@@ -123,6 +127,30 @@ export function Profile() {
             </div>
           )}
         </section>
+        <div className="ways">
+          <Link className="way" to="/profile/stats">
+            <i>
+              <Icon name="chart" size={28} />
+            </i>
+            <span>
+              <b>Подробная статистика</b>
+              <br />
+              <span className="mute sm">По периодам и соперникам</span>
+            </span>
+          </Link>
+          <Link className="way" to="/plus">
+            <i>
+              <PlusMark size={28} plain />
+            </i>
+            <span>
+              <b>Дубль+</b>
+              <br />
+              <span className="mute sm">
+                {me?.plus.active ? 'Подписка включена' : 'Без рекламы, разбор, скины'}
+              </span>
+            </span>
+          </Link>
+        </div>
         <SeasonStrip />
         {!!me?.badges.length && <Badges badges={me.badges} />}
         {empty ? (
@@ -377,6 +405,11 @@ export function Settings() {
           </div>
           <section className="panel col" style={{ gap: 4 }}>
             <h2>Аккаунт</h2>
+            <Row title="Дубль+">
+              <Link to="/plus" style={{ padding: '10px 0' }}>
+                {me?.plus.active ? 'Управлять' : 'Подключить'}
+              </Link>
+            </Row>
             <Row title="Пароль">
               <button
                 type="button"

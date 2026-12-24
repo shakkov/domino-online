@@ -14,6 +14,7 @@ export type CatalogItem = ItemRef & ItemOrigin
 
 const item = (kind: ItemKind, id: string, origin: Partial<ItemOrigin> = {}): CatalogItem => ({
   ...{ kind, id, price: null, level: null, season: null, step: null, rarity: null },
+  ...{ plus: false, month: null },
   ...origin,
 })
 const sold = (kind: ItemKind, prices: Record<string, number>, season: string | null = null) =>
@@ -24,7 +25,8 @@ const inChests = (kind: ItemKind, ids: Record<Rarity, string[]>) =>
   Object.entries(ids).flatMap(([rarity, list]) =>
     list.map((id) => item(kind, id, { rarity: rarity as Rarity })),
   )
-const onTrack = (kind: ItemKind, id: string, season: string, step: number) => item(kind, id, { season, step })
+const onTrack = (kind: ItemKind, id: string, season: string, step: number, plus = false) =>
+  item(kind, id, { season, step, plus })
 
 /** Дорогие комплекты: в каждом фон, кости, шашки и кубики по одной цене. */
 const SET_KINDS = ['background', 'tile', 'checkers', 'dice'] as const
@@ -61,6 +63,14 @@ export const CATALOG: CatalogItem[] = [
   onTrack('dice', 'ice', 'winter1', 10),
   onTrack('checkers', 'snow', 'winter1', 20),
   onTrack('tile', 'frost', 'winter1', 30),
+  onTrack('dice', 'tree', 'winter1', 5, true),
+  onTrack('checkers', 'bell', 'winter1', 10, true),
+  onTrack('tile', 'mandarin', 'winter1', 15, true),
+  onTrack('dice', 'berry', 'winter1', 20, true),
+  onTrack('checkers', 'wreath', 'winter1', 25, true),
+  onTrack('tile', 'garland', 'winter1', 30, true),
+  // Скины месяца по подписке.
+  item('tile', 'jan', { month: '2027-01' }),
   ...inChests('tile', {
     common: ['peach', 'lilac', 'lemon'],
     rare: ['forest', 'cherry'],

@@ -519,7 +519,7 @@ export function RollItem(props: {
 }
 
 /** Сколько шашек снял игрок. */
-export function BorneOff({ name, off, rival }: { name: string; off: number; rival?: boolean }) {
+export function BorneOff({ name, off, rival }: { name: ReactNode; off: number; rival?: boolean }) {
   const color = rival ? RED : '#1A2FB0'
   return (
     <div className="row sp" style={{ padding: '12px 0', borderTop: '1px solid var(--line)' }}>

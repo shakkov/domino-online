@@ -1,3 +1,5 @@
+import type { PlusPlanId } from '@domino/contracts'
+
 /** Мелочи, которые нужно помнить в пределах вкладки. */
 const read = (key: string) => {
   try {
@@ -29,6 +31,12 @@ export const returnTo = {
     write('next', null)
     return path?.startsWith('/room/') ? path : '/lobby'
   },
+}
+
+/** Срок, выбранный перед уходом на страницу оплаты: нужен для «Повторить». */
+export const chosenPlan = {
+  get: (): PlusPlanId => (read('plan') === 'month' ? 'month' : 'year'),
+  set: (plan: PlusPlanId) => write('plan', plan),
 }
 
 export type SavedFair = { hash: string; seed: string | null; accepted: boolean }

@@ -28,7 +28,7 @@ export function adsHost(config: Config) {
     if (req.headers.host !== host) return
     const path = req.url.split('?')[0] ?? ''
     // Docker проверяет сервер по 127.0.0.1, а локально это и есть адрес рекламы.
-    if (path.startsWith('/health/')) return
+    if (path === '/health/live') return
     const type = Object.hasOwn(FILES, path) && FILES[path]
     if (req.method !== 'GET' || !type) return reply.status(404).type('text/plain').send('')
     reply.headers({

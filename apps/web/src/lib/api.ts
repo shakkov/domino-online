@@ -1,9 +1,11 @@
 import type {
   Achievements,
+  AnalysisState,
   ApiError,
   BonusResult,
   ChestOpened,
   Chests,
+  DetailedStats,
   Equipped,
   ErrorCode,
   Game,
@@ -11,12 +13,15 @@ import type {
   ItemKind,
   ItemPurchase,
   Leaderboard,
+  LookSets,
   MatchDetail,
   MatchSummary,
   Me,
   Outcome,
   Page,
   Period,
+  PlusInfo,
+  PlusPlanId,
   Progress,
   QuestSet,
   ReliefResult,
@@ -25,6 +30,8 @@ import type {
   SeasonResult,
   Shop,
   Stats,
+  StatsPeriod,
+  Subscription,
   WalletEntry,
   WalletFilter,
 } from '@domino/contracts'
@@ -115,6 +122,16 @@ export const api = {
   /** Можно ли показать рекламу за эту партию. Ответ «да» сразу засчитан. */
   nextAd: (matchId: string, timeout: number) =>
     post<{ show: boolean }>('/api/ads/next', { matchId }, timeout),
+  checkout: (plan: PlusPlanId) => post<{ url: string }>('/api/billing/checkout', { plan }),
+  billingPortal: () => post<{ url: string }>('/api/billing/portal'),
+  cancelPlus: () => post<{ subscription: Subscription | null }>('/api/billing/cancel'),
+  plusSeen: (what: 'month' | 'end') => post('/api/plus/seen', { what }),
+  plusBadge: (show: boolean) => request<{ show: boolean }>('PUT', '/api/plus/badge', { show }),
+  orderAnalysis: (id: string) => post<AnalysisState>(`/api/matches/${encodeURIComponent(id)}/analysis`),
+  saveLook: (name: string) => post<LookSets>('/api/looks', { name }),
+  renameLook: (id: string, name: string) => request<LookSets>('PATCH', `/api/looks/${id}`, { name }),
+  removeLook: (id: string) => request<LookSets>('DELETE', `/api/looks/${id}`),
+  wearLook: (id: string) => post<{ equipped: Equipped }>(`/api/looks/${id}/wear`),
   playBot: (game: Game) => post<{ matchId: string }>('/api/matches/bot', { game }),
 }
 
@@ -166,6 +183,21 @@ export const queries = {
       queryKey: ['leaders', game],
       queryFn: () => request<Leaderboard>('GET', page('/api/leaderboard', { game })),
     }),
+  plus: queryOptions({ queryKey: ['plus'], queryFn: () => request<PlusInfo>('GET', '/api/plus') }),
+  analysis: (id: string) =>
+    queryOptions({
+      queryKey: ['analysis', id],
+      queryFn: () => request<AnalysisState>('GET', `/api/matches/${encodeURIComponent(id)}/analysis`),
+    }),
+  detailed: (game: Game, period: StatsPeriod) =>
+    queryOptions({
+      queryKey: ['detailed', game, period],
+      queryFn: () => {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+        return request<DetailedStats>('GET', page('/api/me/stats/detailed', { game, period, zone }))
+      },
+    }),
+  looks: queryOptions({ queryKey: ['looks'], queryFn: () => request<LookSets>('GET', '/api/looks') }),
   chests: queryOptions({ queryKey: ['chests'], queryFn: () => request<Chests>('GET', '/api/chests') }),
   room: (code: string) =>
     queryOptions({ queryKey: ['room', code], queryFn: () => api.room(code), staleTime: 0, gcTime: 0 }),
@@ -185,6 +217,16 @@ export const patchMe = (patch: Partial<Me>) =>
 
 /** После партии списки, статистика и награды устарели. */
 export function refreshAccount() {
-  for (const key of ['me', 'stats', 'matches', 'entries', 'progress', 'achievements', 'season', 'leaders'])
+  for (const key of [
+    'me',
+    'stats',
+    'matches',
+    'entries',
+    'progress',
+    'achievements',
+    'season',
+    'leaders',
+    'detailed',
+  ])
     void queryClient.invalidateQueries({ queryKey: [key] })
 }

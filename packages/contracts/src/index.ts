@@ -59,6 +59,15 @@ export const REMATCH_MS = 20_000
 export const REMATCH_PAUSE_MS = 35_000
 /** Первые партии нового игрока идут без рекламы. */
 export const AD_FREE_MATCHES = 3
+/** Подписка «Дубль+». */
+export const PLUS_PLANS = ['year', 'month'] as const
+export type PlusPlanId = (typeof PLUS_PLANS)[number]
+/** Сколько партий можно разобрать: с подпиской за день, без неё за неделю. */
+export const ANALYSES = { plus: 20, free: 1 }
+/** Сколько наборов вида можно сохранить. */
+export const LOOK_SETS = { plus: 5, free: 1 }
+/** Меньше партий за период: подробной статистики ещё нет. */
+export const STATS_MIN_GAMES = 5
 export const PASS_DELAY_MS = 1_500
 export const QUEUE_SLOW_MS = 30_000
 export const ROOM_TTL_MS = 15 * 60_000
@@ -76,6 +85,13 @@ export const errorCodes = [
   'PRICE_CHANGED',
   'ITEM_NOT_OWNED',
   'ITEM_NOT_FOR_SALE',
+  'PLUS_REQUIRED',
+  'PLUS_CLOSED',
+  'ALREADY_SUBSCRIBED',
+  'BILLING_UNAVAILABLE',
+  'ANALYSIS_LIMIT',
+  'ANALYSIS_UNAVAILABLE',
+  'LOOKS_FULL',
   'QUEST_REPLACE_UNAVAILABLE',
   'RELIEF_UNAVAILABLE',
   'TOPUP_LIMIT_EXCEEDED',
@@ -200,6 +216,20 @@ export const replaceQuestSchema = z.strictObject({
   period: z.enum(PERIODS),
   slot: z.number().int().min(1).max(5),
 })
+export const checkoutSchema = z.strictObject({ plan: z.enum(PLUS_PLANS) })
+export const plusBadgeSchema = z.strictObject({ show: z.boolean() })
+/** Окно, которое больше не показываем: скин месяца или конец подписки. */
+export const plusSeenSchema = z.strictObject({ what: z.enum(['month', 'end']) })
+export const lookNameSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Введите название')
+    .max(24, 'До 24 символов')
+    .regex(/^\P{Cc}*$/u),
+})
+export const STATS_PERIODS = ['7d', '30d', 'season', 'all'] as const
+export type StatsPeriod = (typeof STATS_PERIODS)[number]
 export const matchResultFilter = z.enum(['win', 'loss', 'draw'])
 export const walletKindFilter = z.enum(['match', 'reward', 'purchase'])
 
@@ -271,6 +301,17 @@ export type Me = {
   topupEnabled: boolean
   /** null: реклама выключена или игроку не положена, её код не загружаем. */
   ads: AdsInfo | null
+  plus: {
+    active: boolean
+    /** До какого времени открыт доступ. Пусто, если подписки не было. */
+    until: string | null
+    /** Показывать ли значок у ника. */
+    badge: boolean
+    /** Новый скин месяца, о котором игрок ещё не знает. */
+    monthSkin: ItemRef | null
+    /** Подписка закончилась, и окно об этом ещё не показали. */
+    ended: boolean
+  }
 }
 export type AdsInfo = {
   /** Страница рекламного кадра на другом адресе. */
@@ -300,6 +341,8 @@ export type Player = {
   nickname: string
   avatarId: number
   rating: number | null
+  /** Значок «Дубль+» у ника. */
+  plus: boolean
 }
 export type MatchSummary = {
   id: string
@@ -356,6 +399,39 @@ export type NardyDetail = MatchSummary &
     deal: (Proof & { rolls: { n: number; seat: Seat | null; dice: Dice }[] }) | null
   }
 export type MatchDetail = DominoDetail | NardyDetail
+export type DominoPlay = { tile: string; end: 'left' | 'right' }
+export const GRADES = ['best', 'good', 'inaccuracy', 'mistake'] as const
+export type Grade = (typeof GRADES)[number]
+/**
+ * Чем сильнейший ход лучше. stuck: в скольких процентах случаев сопернику нечем ответить. follow: сколько своих костей
+ * подходит к концам. weight: сколько очков сброшено. off, head: шашки выброшены и остались на голове.
+ * wall: пункты подряд на пути соперника.
+ */
+export type ReviewReason = 'stuck' | 'follow' | 'weight' | 'off' | 'head' | 'wall'
+/** Ход игрока в разборе. Костей соперника здесь нет. */
+export type MoveReview<Move> = {
+  /** Номер события в moves партии. */
+  seq: number
+  played: Move
+  best: Move
+  /** null: другого хода не было. */
+  grade: Grade | null
+  /** Шанс победы после хода и после сильнейшего, в процентах. */
+  chance: number
+  bestChance: number
+  why: { reason: ReviewReason; played: number; best: number } | null
+}
+/** accuracy: какую долю лучшего шанса в среднем сохраняли ходы, в процентах. null: выбора не было ни разу. */
+export type Analysis =
+  | { game: 'domino'; accuracy: number | null; moves: MoveReview<DominoPlay>[] }
+  | { game: 'nardy'; accuracy: number | null; moves: MoveReview<NardyStep[]>[] }
+export type AnalysisQuota = { left: number; limit: number; per: 'day' | 'week'; resetsAt: string }
+export type AnalysisState = { quota: AnalysisQuota } & (
+  | { status: 'none' | 'failed' }
+  /** total 0: ждёт очереди. */
+  | { status: 'running'; done: number; total: number }
+  | { status: 'ready'; analysis: Analysis }
+)
 export type WalletKind =
   | 'signup_bonus'
   | 'topup'
@@ -392,7 +468,7 @@ export type WalletEntry = {
   season: { id: string; step: number } | null
   createdAt: string
 }
-/** Откуда берётся предмет: price за монеты, level за уровень, step за шаг сезона, rarity из сундука. Всё пусто у рамки за комплект. */
+/** Откуда берётся предмет: price за монеты, level за уровень, step за шаг сезона, rarity из сундука, month в подписке за этот месяц. Всё пусто у рамки за комплект. */
 export type ItemOrigin = {
   price: number | null
   level: number | null
@@ -400,6 +476,10 @@ export type ItemOrigin = {
   season: string | null
   step: number | null
   rarity: Rarity | null
+  /** Шаг step на второй дорожке, она входит в подписку. */
+  plus: boolean
+  /** Скин месяца для подписчиков, например 2027-01. */
+  month: string | null
 }
 export type ShopItem = ItemRef & ItemOrigin & { owned: boolean }
 /** Предмет, на который игрок копит. */
@@ -491,6 +571,8 @@ export type ProgressUpdate = {
   seasonStep: number | null
   /** Новые шаги сезона. */
   seasonSteps: SeasonStep[]
+  /** Предметы второй дорожки за эти же шаги. */
+  plusItems: ItemRef[]
   /** Сколько сундуков не открыто. */
   chests: number
 }
@@ -511,6 +593,8 @@ export type Season = {
   points: number
   step: number
   steps: SeasonStep[]
+  /** Вторая дорожка: её шаги открывает подписка. */
+  plusSteps: { n: number; item: ItemRef; owned: boolean }[]
   myLeague: Record<Game, LeagueStatus>
 }
 /** Итог закрытого сезона. Показываем один раз. */
@@ -533,6 +617,7 @@ export type Leader = {
   rating: number
   league: League
   mine: boolean
+  plus: boolean
 }
 /** leaders: первые LEADERS и отдельно сам игрок, если он ниже. */
 export type Leaderboard = {
@@ -547,12 +632,46 @@ export type ChestOdds =
 export type Chests = { count: number; next: { id: string; level: number; odds: ChestOdds[] } | null }
 export type ChestResult = { kind: 'coins'; amount: number } | { kind: 'skin'; item: ItemRef; rarity: Rarity }
 export type ChestOpened = { result: ChestResult; balance: number }
+/** amount в сотых долях валюты. */
+export type PlusPlan = { id: PlusPlanId; amount: number; currency: string }
+export type Subscription = {
+  plan: PlusPlanId
+  /** past_due: оплата не прошла, доступ сохраняется ещё несколько дней. cancelled: продления не будет. */
+  status: 'active' | 'past_due' | 'cancelled'
+  /** Конец оплаченного срока. У active это день следующего списания. */
+  periodEnd: string
+}
+export type PlusInfo = {
+  /** Пусто: оформить подписку пока нельзя. */
+  plans: PlusPlan[]
+  subscription: Subscription | null
+  quota: AnalysisQuota
+  looks: { saved: number; limit: number }
+  /** Скины второй дорожки этого сезона. */
+  track: { owned: number; total: number }
+}
+export type LookSet = { id: string; name: string; items: Equipped }
+/** limit: сколько наборов можно сохранить и поставить, считая с первого. */
+export type LookSets = { sets: LookSet[]; limit: number }
+export type LossReason = FinishReason | 'mars'
+export type DetailedStats = {
+  games: number
+  wins: number
+  ratingDelta: number
+  averageMs: number
+  /** Рейтинг после партий, от старых к новым. */
+  rating: { at: string; rating: number }[]
+  losses: { reason: LossReason; count: number }[]
+  /** С понедельника по воскресенье. */
+  weekdays: { games: number; wins: number }[]
+  opponents: { player: Player; games: number; wins: number; coins: number }[]
+}
 export type TopupResult = { balance: number; amount: number; topupRemaining: number }
 export type RoomInfo = {
   code: string
   game: Game
   stake: number
-  host: { nickname: string; avatarId: number }
+  host: { nickname: string; avatarId: number; plus: boolean }
   mine: boolean
   expiresAt: string
 }
@@ -697,6 +816,8 @@ export type ServerEvents = {
   'chat:message': (data: ChatMessage) => void
   'wallet:balance': (data: { balance: number }) => void
   'progress:updated': (data: ProgressUpdate) => void
+  /** Подписка изменилась: доступ, срок или предметы нужно перечитать. */
+  'plus:updated': (data: Record<string, never>) => void
   'room:updated': (data: {
     code: string
     status: 'started' | 'closed' | 'expired'

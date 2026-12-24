@@ -64,6 +64,7 @@ function FullAd({ ads }: { ads: AdsInfo }) {
           <span className="mute sm">
             {rematch ? 'Реклама. Ставка спишется, когда вернутся оба' : 'Реклама открывается после партии'}
           </span>
+          <NoAds />
         </footer>
         {ad && !shown && (
           <div className="ctr adw">
@@ -81,6 +82,12 @@ function FullAd({ ads }: { ads: AdsInfo }) {
     </FullDialog>
   )
 }
+
+const NoAds = () => (
+  <Link to="/plus" className="row" style={{ gap: 6, minHeight: 44 }}>
+    Играть без рекламы
+  </Link>
+)
 
 function RematchClock() {
   const until = useLive((s) => s.pause?.until ?? 0)
@@ -176,7 +183,10 @@ function Banner({ ads, personal }: { ads: AdsInfo; personal: boolean }) {
   if (state === 'empty') return null
   return (
     <aside className="adb" aria-label="Реклама">
-      <span className="sm mute">Реклама</span>
+      <div className="row sp">
+        <span className="sm mute">Реклама</span>
+        <NoAds />
+      </div>
       <div className="adbn">
         <AdFrame
           ads={ads}

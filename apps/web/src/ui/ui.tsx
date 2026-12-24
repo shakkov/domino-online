@@ -28,6 +28,35 @@ export function Coin({ children, size = 20 }: { children: ReactNode; size?: numb
   )
 }
 
+/** Значок «Дубль+» у ника. plain: рядом уже есть слово, и вслух его повторять не нужно. */
+export const PlusMark = ({ size = 18, plain }: { size?: number; plain?: boolean }) => (
+  // biome-ignore lint/a11y/noSvgWithoutTitle: подпись есть, когда рядом нет слова
+  <svg
+    className="plb"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    {...(plain ? { 'aria-hidden': true } : { role: 'img', 'aria-label': 'Подписка Дубль+' })}
+  >
+    <rect y="1.500" width="24" height="22.500" rx="7" fill="#0E1747" />
+    <rect width="24" height="22.500" rx="7" fill="#2B45DB" />
+    <path d="M12 5.500V17M6.250 11.250H17.750" stroke="#FFD45E" strokeWidth="3.400" strokeLinecap="round" />
+  </svg>
+)
+
+/** Ник и значок подписки, если он есть. */
+export const Nick = ({ of, size = 18 }: { of: { nickname: string; plus: boolean }; size?: number }) => (
+  <>
+    {of.nickname}
+    {of.plus && (
+      <>
+        {' '}
+        <PlusMark size={size} />
+      </>
+    )}
+  </>
+)
+
 /** Число, которое досчитывает от старого значения к новому. */
 export function Count({ value }: { value: number }) {
   const [shown, setShown] = useState(value)
@@ -616,7 +645,7 @@ export function BackLink({
   to,
   children,
 }: {
-  to: '/login' | '/signup' | '/wallet' | '/profile' | '/profile/history' | '/profile/settings'
+  to: '/login' | '/signup' | '/wallet' | '/shop' | '/profile' | '/profile/history' | '/profile/settings'
   children: ReactNode
 }) {
   return (
