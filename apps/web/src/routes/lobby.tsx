@@ -7,6 +7,7 @@ import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
 import { PlusNews } from '../features/plus/PlusNews.tsx'
+import { PlusStrip, PlusStripWait } from '../features/plus/PlusStrip.tsx'
 import { CodeDialog } from '../features/profile/recovery.tsx'
 import { Relief } from '../features/progress/relief.tsx'
 import { SeasonEnd } from '../features/progress/SeasonEnd.tsx'
@@ -77,6 +78,12 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
         </section>
         <div className="main">
           <Today />
+          {me &&
+            !unfinished &&
+            balance >= MIN_STAKE &&
+            !isNew &&
+            // Новичку полосу не показываем, а кто новичок, знаем только по списку партий.
+            (matches.data ? <PlusStrip me={me} /> : <PlusStripWait />)}
           <SeasonStrip />
           <Ways />
           {!unfinished && balance >= MIN_STAKE && <ShopStrip />}
@@ -284,6 +291,7 @@ export function LobbyLoading() {
         </section>
         <div className="main">
           <TodayWait />
+          <PlusStripWait />
           <SeasonWait />
           <div className="ways">
             <Skeleton height={104} radius={22} />

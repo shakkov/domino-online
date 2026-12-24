@@ -11,9 +11,17 @@ import {
   type WalletFilter,
   type WalletKind,
 } from '@domino/contracts'
-import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import type { Db, Tx } from '../../db/index.ts'
-import { matches, matchPlayers, profiles, topups, walletEntries, wallets } from '../../db/schema.ts'
+import {
+  coinPurchases,
+  matches,
+  matchPlayers,
+  profiles,
+  topups,
+  walletEntries,
+  wallets,
+} from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
 
 const DELETED = 'Удалённый игрок'
@@ -28,7 +36,7 @@ const UNCLEARED = and(eq(topups.provider, 'test'), eq(topups.status, 'succeeded'
 const KINDS: Record<WalletFilter, WalletKind[]> = {
   match: ['stake_hold', 'payout', 'refund'],
   reward: ['signup_bonus', 'daily_bonus', 'quest', 'level', 'achievement', 'season', 'chest', 'relief'],
-  purchase: ['purchase'],
+  purchase: ['purchase', 'coin_purchase', 'coin_refund', 'coin_debt'],
 }
 
 export interface TopupProvider {
@@ -58,6 +66,9 @@ export type Gift = Pick<Entry, 'userId' | 'amount' | 'key' | 'item'> & {
   kind: 'daily_bonus' | 'quest' | 'level' | 'achievement' | 'season' | 'chest'
 }
 
+/** item: «сумма:валюта». */
+type Paid = { key: string; item: string }
+
 const itemOf = (item: string) => {
   const [kind, id = ''] = item.split(':')
   return { kind: kind as ItemKind, id }
@@ -76,6 +87,10 @@ const tierOf = (item: string | null) => {
   const [series, tier] = parts(item)
   return { series, tier }
 }
+const paymentOf = (item: string | null) => {
+  const [amount, currency = ''] = (item ?? '').split(':')
+  return { amount: Number(amount), currency }
+}
 const stepOf = (item: string | null) => {
   const [id, step] = parts(item)
   return { id, step }
@@ -91,8 +106,12 @@ export class Wallet {
   }
 
   async balance(userId: string): Promise<number> {
+    return (await this.account(userId)).balance
+  }
+
+  async account(userId: string) {
     const [row] = await this.db.select().from(wallets).where(eq(wallets.userId, userId))
-    return row?.balance ?? 0
+    return { balance: row?.balance ?? 0, debt: row?.coinDebt ?? 0 }
   }
 
   /** Проводит записи одной транзакцией. Кошельки блокируются по порядку user_id. */
@@ -171,9 +190,71 @@ export class Wallet {
 
   /** Списывает цену предмета и возвращает новый баланс. item: «вид:id». */
   async buyItem(tx: Tx, userId: string, item: string, price: number): Promise<number> {
+    if ((await this.coins(tx, userId)).debt > 0) throw new AppError('COINS_DEBT')
     const key = `item:${userId}:${item}`
     const balances = await this.post(tx, [{ userId, kind: 'purchase', amount: -price, item, key }])
     return balances.get(userId) ?? 0
+  }
+
+  /** Блокирует кошелёк и отдаёт всё, что связано с купленными монетами. */
+  async coins(tx: Tx, userId: string) {
+    const [row] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).for('update')
+    if (!row) throw new Error('Нет кошелька')
+    return { balance: row.balance, debt: row.coinDebt, blocked: row.coinsBlocked }
+  }
+
+  /** Начисляет купленный набор. */
+  creditCoins(tx: Tx, userId: string, amount: number, paid: Paid) {
+    return this.post(tx, [{ userId, kind: 'coin_purchase', amount, ...paid }])
+  }
+
+  /** Забирает монеты за возвращённые деньги. Баланс ниже нуля не уходит, остаток становится долгом. */
+  async revokeCoins(tx: Tx, userId: string, amount: number, back: Paid) {
+    const { balance, debt } = await this.coins(tx, userId)
+    const taken = Math.min(balance, amount)
+    if (taken) await this.post(tx, [{ userId, kind: 'coin_refund', amount: -taken, ...back }])
+    await this.setDebt(tx, userId, debt + amount - taken)
+  }
+
+  /** Возврат не состоялся: сначала уменьшает долг, остальное возвращает на счёт. */
+  async restoreCoins(tx: Tx, userId: string, amount: number, back: Paid) {
+    const { debt } = await this.coins(tx, userId)
+    const forgiven = Math.min(debt, amount)
+    await this.setDebt(tx, userId, debt - forgiven)
+    if (amount > forgiven)
+      await this.post(tx, [{ userId, kind: 'coin_refund', amount: amount - forgiven, ...back }])
+  }
+
+  /** Гасит долг целиком. Долга нет: ничего не меняет. */
+  async repayCoins(tx: Tx, userId: string, key: string) {
+    const { balance, debt } = await this.coins(tx, userId)
+    if (debt) {
+      await this.post(tx, [{ userId, kind: 'coin_debt', amount: -debt, key }])
+      await this.setDebt(tx, userId, 0)
+    }
+    return { balance: balance - debt }
+  }
+
+  async blockCoins(tx: Tx, userId: string) {
+    await tx.update(wallets).set({ coinsBlocked: true }).where(eq(wallets.userId, userId))
+  }
+
+  /** Наименьший баланс с операции key и до сих пор. null: такой операции нет. */
+  async lowestSince(tx: Tx, userId: string, key: string): Promise<number | null> {
+    const [from] = await tx
+      .select({ id: walletEntries.id })
+      .from(walletEntries)
+      .where(eq(walletEntries.idempotencyKey, key))
+    if (!from) return null
+    const [row] = await tx
+      .select({ lowest: sql<string>`min(${walletEntries.balanceAfter})` })
+      .from(walletEntries)
+      .where(and(eq(walletEntries.userId, userId), gte(walletEntries.id, from.id)))
+    return row ? Number(row.lowest) : null
+  }
+
+  private async setDebt(tx: Tx, userId: string, coinDebt: number) {
+    await tx.update(wallets).set({ coinDebt }).where(eq(wallets.userId, userId))
   }
 
   give(tx: Tx, gifts: Gift[]) {
@@ -203,9 +284,16 @@ export class Wallet {
       .map((t) => t.id)
       .sort()
       .reverse()
+    // Купленное за деньги не трогаем.
+    const [bought] = await tx
+      .select({
+        coins: sql<number>`coalesce(sum(${coinPurchases.coins} - ${coinPurchases.coinsRevoked}), 0)::int`,
+      })
+      .from(coinPurchases)
+      .where(and(eq(coinPurchases.userId, userId), isNotNull(coinPurchases.paidAt)))
     const left = Math.max(
       balance - cleared.reduce((sum, t) => sum + t.amount, 0),
-      Math.min(balance, CLEARED_LEFT),
+      Math.min(balance, Math.max(CLEARED_LEFT, bought?.coins ?? 0)),
     )
     if (!last || left === balance) return null
     const key = `topup_reset:${userId}:${last}`
@@ -348,6 +436,8 @@ export class Wallet {
         game,
         cancelled: status === 'cancelled',
         item: entry.kind === 'purchase' ? itemOf(entry.item ?? `background:${entry.backgroundId}`) : null,
+        payment:
+          entry.kind === 'coin_purchase' || entry.kind === 'coin_refund' ? paymentOf(entry.item) : null,
         level: entry.kind === 'level' || entry.kind === 'chest' ? Number(entry.item) : null,
         quest: entry.kind === 'quest' ? questOf(entry.item) : null,
         achievement: entry.kind === 'achievement' ? tierOf(entry.item) : null,

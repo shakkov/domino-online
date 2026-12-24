@@ -149,7 +149,7 @@ function Section({ shop, kind, first }: Section) {
     if (i.plus || i.month) return 'plus'
     if (i.step) return 'season'
     if (i.price === null) return 'level'
-    if (balance >= i.price) return 'buy'
+    if (balance >= i.price) return me?.coinDebt ? 'debt' : 'buy'
     return sameItem(shop.goal, i) ? 'goal' : 'short'
   }
   // Все описания раздела лежат невидимыми под настоящим: карточка держит самую большую высоту и не прыгает.
@@ -203,7 +203,8 @@ function Section({ shop, kind, first }: Section) {
   )
 }
 
-type FactState = 'equipped' | 'owned' | 'buy' | 'short' | 'goal' | 'level' | 'season' | 'chest' | 'plus'
+type FactState =
+  'equipped' | 'owned' | 'buy' | 'debt' | 'short' | 'goal' | 'level' | 'season' | 'chest' | 'plus'
 type FactProps = { item: ShopItem; state: FactState; balance: number; level: number; onBuy?: () => void }
 
 /** Что можно сделать с предметом: поставить, купить, копить или дорасти до него. */
@@ -230,7 +231,7 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
       </div>
       {state === 'equipped' && <p className="mute">{words.equipped}</p>}
       {state === 'owned' && <p className="mute">{words.owned}</p>}
-      {state === 'buy' && (
+      {(state === 'buy' || state === 'debt') && (
         <p className="mute">
           Останется {coins(-left)}. {words.forever}
         </p>
@@ -292,6 +293,11 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
           <Button className="big full" onClick={onBuy}>
             Купить за {money(price)}
           </Button>
+        )}
+        {state === 'debt' && (
+          <Link className="b big full" to="/wallet">
+            Сначала погасите долг
+          </Link>
         )}
         {state === 'short' && (
           <>

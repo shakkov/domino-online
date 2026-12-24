@@ -45,6 +45,9 @@ const fullDay = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', y
 
 export const longDate = (iso: string) => fullDay.format(new Date(iso)).replace(/\s*г\.$/, '')
 
+/** «1 января». */
+export const shortDay = (iso: string) => day.format(new Date(iso))
+
 const monthOnly = new Intl.DateTimeFormat('ru', { month: 'long', timeZone: 'UTC' })
 /** «2027-01» → «Январь». */
 export const monthName = (month: string) => {

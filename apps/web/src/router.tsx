@@ -126,6 +126,11 @@ const shownItem = (s: Record<string, unknown>): { item?: string | undefined } =>
   item: typeof s.item === 'string' ? s.item : undefined,
 })
 
+/** С этим возвращает страница оплаты. Дать подписку или монеты адрес не может. */
+const fromPayment = (s: Record<string, unknown>): { payment?: 'done' | 'failed' | undefined } => ({
+  payment: (['done', 'failed'] as const).find((x) => x === s.payment),
+})
+
 const routes = [
   createRoute({ ...guest, path: '/', component: Landing }),
   createRoute({ ...guest, path: '/signup', component: SignUp, staticData: { title: 'Регистрация' } }),
@@ -173,6 +178,28 @@ const routes = [
       if (signedIn.get()) await queryClient.ensureQueryData(queries.me).catch(() => null)
     },
   }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/plus',
+    component: Plus,
+    staticData: { title: 'Дубль+' },
+    validateSearch: fromPayment,
+    // Что даёт подписка, видно и до входа.
+    beforeLoad: async () => {
+      if (!signedIn.get()) return
+      const me = await queryClient.ensureQueryData(queries.me).catch((e) => {
+        if (failureOf(e).code !== 'UNAUTHORIZED') throw e
+        signedIn.set(false)
+        return null
+      })
+      if (!me) return
+      signedIn.set(true)
+      if (!me.nickname) throw redirect({ to: '/onboard' })
+      connect()
+    },
+    pendingComponent: LobbyLoading,
+    pendingMs: 200,
+  }),
   app.addChildren([
     createRoute({
       ...inApp,
@@ -217,7 +244,13 @@ const routes = [
     createRoute({ ...inApp, path: '/season', component: Season, staticData: { title: 'Сезон' } }),
     createRoute({ ...inApp, path: '/leaders', component: Leaders, staticData: { title: 'Таблица сезона' } }),
     createRoute({ ...inApp, path: '/chest', component: Chest, staticData: { title: 'Сундук' } }),
-    createRoute({ ...inApp, path: '/wallet', component: Wallet, staticData: { title: 'Кошелёк' } }),
+    createRoute({
+      ...inApp,
+      path: '/wallet',
+      component: Wallet,
+      staticData: { title: 'Кошелёк' },
+      validateSearch: fromPayment,
+    }),
     createRoute({
       ...inApp,
       // Старый адрес: пополнения больше нет, монеты дают за игру.
@@ -233,16 +266,6 @@ const routes = [
       path: '/profile/stats',
       component: Stats,
       staticData: { title: 'Подробная статистика' },
-    }),
-    createRoute({
-      ...inApp,
-      path: '/plus',
-      component: Plus,
-      staticData: { title: 'Дубль+' },
-      // С этим возвращает страница оплаты. Включать подписку адрес не может.
-      validateSearch: (s: Record<string, unknown>): { payment?: 'done' | 'failed' | undefined } => ({
-        payment: (['done', 'failed'] as const).find((x) => x === s.payment),
-      }),
     }),
     createRoute({ ...inApp, path: '/profile/history', component: History, staticData: { title: 'Партии' } }),
     createRoute({

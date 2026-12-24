@@ -1,11 +1,14 @@
 import { APP_NAME } from '@domino/contracts'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { GAME_NAME } from '../features/match/texts.ts'
+import { monthly } from '../features/plus/PlusStrip.tsx'
 import { DOORS } from '../features/stake/Doors.tsx'
+import { queries } from '../lib/api.ts'
 import { useSettings } from '../lib/settings.ts'
 import { BothGames, StepFace } from '../ui/brand.tsx'
-import { Icon } from '../ui/icons.tsx'
-import { CoinIcon, Logo } from '../ui/ui.tsx'
+import { Icon, type IconName } from '../ui/icons.tsx'
+import { CoinIcon, Logo, PlusMark } from '../ui/ui.tsx'
 
 const STEPS = [
   { title: 'Создайте аккаунт', text: 'Нужны только ник и пароль, почту не спрашиваем.' },
@@ -34,13 +37,17 @@ export function Landing() {
         <header className="top dark">
           <Logo />
           <nav className="nav" />
+          <Link className="hpl" to="/plus">
+            <PlusMark size={26} plain />
+            <span>Дубль+</span>
+          </Link>
           <Link className="b dk" to="/login">
             Войти
           </Link>
         </header>
         <div className="hbt">
           <h1>Во что сыграем?</h1>
-          <p className="lead">Домино и нарды один на один. На виртуальные монеты, без реальных денег.</p>
+          <p className="lead">Домино и нарды один на один. Играйте бесплатно на виртуальные монеты.</p>
         </div>
         <div className="hbd">
           {DOORS.map(({ game, className, text, picture: Picture }) => (
@@ -79,6 +86,7 @@ export function Landing() {
           </div>
         </div>
       </section>
+      <PlusBand />
       <section className="band" style={{ background: 'var(--soft)' }}>
         <div className="two" style={{ alignItems: 'center' }}>
           <div className="col" style={{ gap: 24 }}>
@@ -106,7 +114,7 @@ export function Landing() {
         </div>
       </section>
       <footer className="foot">
-        <span>{APP_NAME}. Монеты виртуальные: их нельзя купить за деньги или вывести.</span>
+        <span>{APP_NAME}. Монеты виртуальные: вывести их или обменять на деньги нельзя.</span>
         <span className="row" style={{ gap: 20 }}>
           <Link to="/rules">Правила домино</Link>
           <Link to="/rules" search={{ game: 'nardy' }}>
@@ -115,5 +123,50 @@ export function Landing() {
         </span>
       </footer>
     </>
+  )
+}
+
+const PLUS: [IconName, string, string][] = [
+  ['x', 'Без рекламы', 'Ни после партий, ни в лобби'],
+  ['chart', 'Разбор партий', 'До 20 в день, с лучшими ходами'],
+  ['up', 'Подробная статистика', 'По периодам и соперникам'],
+  ['gift', 'Скин каждый месяц', 'И ещё 6 за сезон'],
+]
+
+function PlusBand() {
+  const { data, isPending } = useQuery(queries.plans)
+  const cost = monthly(data?.plans)
+  return (
+    <section className="band pmn">
+      <div>
+        <div className="col" style={{ gap: 20 }}>
+          <p className="row" style={{ gap: 12 }}>
+            <PlusMark size={44} plain />
+            {!isPending && <span className="tag pls num">{cost ? `от ${cost} в месяц` : 'Скоро'}</span>}
+          </p>
+          <h2 style={heading}>Дубль+: играйте без рекламы</h2>
+          <p style={{ fontSize: 18 }}>
+            Играть в домино и нарды можно бесплатно. Подписка добавляет удобства, на раздачу, кубики и рейтинг
+            она не влияет.
+          </p>
+          <div className="row wrap" style={{ gap: 12 }}>
+            <Link className="b lt big" to="/plus">
+              Что входит
+            </Link>
+          </div>
+        </div>
+        <ul>
+          {PLUS.map(([icon, title, text]) => (
+            <li key={icon}>
+              <Icon name={icon} size={26} />
+              <span>
+                <b>{title}</b>
+                <span>{text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   )
 }

@@ -1,0 +1,415 @@
+import { COINS_MONTH_LIMIT, COINS_REFUND_DAYS, type CoinPurchase, type CoinsInfo } from '@domino/contracts'
+import { and, asc, desc, eq, gt, isNotNull, isNull, ne } from 'drizzle-orm'
+import { uuidv7 } from 'uuidv7'
+import type { Db, Tx } from '../../db/index.ts'
+import { billingCheckouts, billingEvents, coinAdjustments, coinPurchases } from '../../db/schema.ts'
+import { AppError } from '../../errors.ts'
+import type { Log } from '../../log.ts'
+import type { Realtime } from '../../realtime/realtime.ts'
+import type { Wallet } from '../wallet/wallet.ts'
+import { askProvider, type Checkout, closeCheckout, lockPlayer, newCheckout } from './checkouts.ts'
+import { PACKS } from './packs.ts'
+import type { CoinsEvent, PaymentProvider } from './provider.ts'
+
+type Purchase = typeof coinPurchases.$inferSelect
+type Totals = { back: number; disputed: number }
+
+const DAY = 24 * 60 * 60_000
+const MONTH = 30 * DAY
+const SHOWN = 20
+/** Дольше об оплате не спрашиваем: сервисы повторяют уведомления не больше трёх дней. */
+const FORGOTTEN = 3 * DAY
+/** После стольких споров с банком покупка монет закрывается до ручной проверки. */
+const DISPUTES = 2
+
+const creditKey = (p: Pick<Purchase, 'provider' | 'transactionId'>) =>
+  `coins:${p.provider}:${p.transactionId}`
+
+function statusOf({ back, disputed }: Totals, amount: number): Purchase['status'] {
+  if (disputed > 0) return 'disputed'
+  if (back <= 0) return 'paid'
+  return back < amount ? 'partially_refunded' : 'refunded'
+}
+
+/** Наборы монет за деньги. Монеты даёт и забирает только подтверждённое уведомление сервиса. */
+export class Coins {
+  private readonly db: Db
+  private readonly wallet: Wallet
+  readonly provider: PaymentProvider | null
+  private readonly onSale: boolean
+  private readonly rt: Realtime
+  private readonly log: Log
+  constructor(
+    db: Db,
+    wallet: Wallet,
+    provider: PaymentProvider | null,
+    onSale: boolean,
+    rt: Realtime,
+    log: Log,
+  ) {
+    this.db = db
+    this.wallet = wallet
+    this.provider = provider
+    this.onSale = onSale
+    this.rt = rt
+    this.log = log
+  }
+
+  async info(userId: string): Promise<CoinsInfo> {
+    return this.db.transaction(async (tx) => {
+      const { debt, blocked } = await this.wallet.coins(tx, userId)
+      const rows = await tx
+        .select()
+        .from(coinPurchases)
+        .where(and(eq(coinPurchases.userId, userId), isNotNull(coinPurchases.paidAt)))
+        .orderBy(desc(coinPurchases.id))
+        .limit(SHOWN)
+      const purchases: CoinPurchase[] = []
+      for (const row of rows) {
+        purchases.push({
+          id: row.id,
+          checkoutId: row.checkoutId,
+          packId: row.packId,
+          coins: row.coins,
+          amount: row.amountMinor,
+          currency: row.currency,
+          status: row.status,
+          paidAt: (row.paidAt ?? row.createdAt).toISOString(),
+          refundUntil: (await this.refundUntil(tx, row))?.toISOString() ?? null,
+        })
+      }
+      return {
+        available: Boolean(this.provider && this.onSale),
+        blocked,
+        packs: PACKS,
+        monthLimit: COINS_MONTH_LIMIT,
+        ...(await this.month(tx, userId)),
+        debt,
+        purchases,
+      }
+    })
+  }
+
+  async checkout(userId: string, packId: string): Promise<{ id: string; url: string }> {
+    const { provider } = this
+    if (!provider || !this.onSale) throw new AppError('COINS_UNAVAILABLE')
+    const pack = PACKS.find((p) => p.id === packId)
+    if (!pack) throw new AppError('NOT_FOUND')
+    // Замок держим до ответа сервиса: два запроса сразу иначе открыли бы две страницы оплаты.
+    return this.db.transaction(async (tx) => {
+      if (!(await lockPlayer(tx, userId))) throw new AppError('UNAUTHORIZED')
+      const { debt, blocked } = await this.wallet.coins(tx, userId)
+      if (blocked) throw new AppError('COINS_UNAVAILABLE')
+      if (debt > 0) throw new AppError('COINS_DEBT')
+      if ((await this.month(tx, userId)).monthSpent + pack.amount > COINS_MONTH_LIMIT)
+        throw new AppError('COINS_LIMIT')
+      const id = await newCheckout(tx, this.log, provider, {
+        kind: 'coins',
+        userId,
+        packId,
+        coins: pack.coins,
+        amountMinor: pack.amount,
+        currency: pack.currency,
+      })
+      return { id, url: await askProvider(this.log, () => provider.createCheckout(id, pack)) }
+    })
+  }
+
+  /** Возврат по просьбе. Монеты забираем до запроса, иначе их успели бы потратить. */
+  async refund(userId: string, purchaseId: string): Promise<CoinsInfo> {
+    const purchase = await this.db.transaction(async (tx) => {
+      await lockPlayer(tx, userId)
+      const [row] = await tx
+        .select()
+        .from(coinPurchases)
+        .where(and(eq(coinPurchases.id, purchaseId), eq(coinPurchases.userId, userId)))
+        .for('update')
+      if (!row) throw new AppError('NOT_FOUND')
+      // Повтор: просьба уже принята.
+      if (row.status === 'refunding') return row
+      await this.wallet.coins(tx, userId)
+      if (row.provider !== this.provider?.name || !(await this.refundUntil(tx, row)))
+        throw new AppError('REFUND_UNAVAILABLE')
+      await this.wallet.revokeCoins(tx, userId, row.coins, {
+        key: `coins_refund_ask:${row.provider}:${row.transactionId}`,
+        item: `${row.amountMinor}:${row.currency}`,
+      })
+      return this.save(tx, row, { status: 'refunding', coinsRevoked: row.coins })
+    })
+    // Сервис не ответил: просьбу повторит reconcile.
+    if (!purchase.refundAskedAt)
+      await this.askRefund(purchase).catch((err) => this.log.error({ err }, 'coin refund not asked'))
+    await this.tell(userId)
+    return this.info(userId)
+  }
+
+  /** Гасит долг целиком. */
+  async repay(userId: string): Promise<{ balance: number }> {
+    const left = await this.db.transaction((tx) =>
+      this.wallet.repayCoins(tx, userId, `coin_debt:${uuidv7()}`),
+    )
+    await this.tell(userId)
+    return left
+  }
+
+  /** Применяет уведомление сервиса. Повтор ничего не меняет, порядок событий не важен. */
+  async apply(provider: PaymentProvider, event: CoinsEvent) {
+    const done = await this.db.transaction(async (tx) => {
+      const [checkout] = await tx
+        .select()
+        .from(billingCheckouts)
+        .where(eq(billingCheckouts.id, event.checkoutId))
+      // Без ответа 200 сервис пришлёт событие ещё раз.
+      if (checkout?.kind !== 'coins') throw new AppError('NOT_FOUND')
+      const { userId } = checkout
+      const alive = await lockPlayer(tx, userId)
+      const [known] = await tx
+        .select()
+        .from(coinPurchases)
+        .where(
+          and(
+            eq(coinPurchases.provider, provider.name),
+            eq(coinPurchases.transactionId, event.transactionId),
+          ),
+        )
+        .for('update')
+      const fresh = await tx
+        .insert(billingEvents)
+        .values({ provider: provider.name, eventId: event.id, type: event.type, occurredAt: event.at })
+        .onConflictDoNothing()
+        .returning()
+      if (!fresh.length) return { userId, alive, purchase: known, credited: 0 }
+      if (!this.matches(checkout, known, event)) {
+        this.log.error({ err: new Error('Оплата не совпала с заказом'), event }, 'coin payment mismatch')
+        if (event.type === 'paid') await closeCheckout(tx, checkout.id)
+        return { userId, alive, purchase: undefined, credited: 0 }
+      }
+      const purchase = known ?? (await this.record(tx, provider.name, checkout, event, alive))
+      if (event.type === 'paid') {
+        await closeCheckout(tx, checkout.id)
+        const { purchase: paid, credited } = await this.credit(tx, purchase, event, alive)
+        return { userId, alive, purchase: paid, credited }
+      }
+      return { userId, alive, purchase: await this.adjust(tx, purchase, event), credited: 0 }
+    })
+    const { purchase } = done
+    if (done.alive) {
+      await this.tell(done.userId)
+      if (done.credited && purchase)
+        this.rt.send(done.userId, 'coins:credited', { packId: purchase.packId, coins: done.credited })
+    }
+    // Аккаунт удалили, пока шла оплата. Не вышло вернуть: ответим ошибкой, и сервис пришлёт событие ещё раз.
+    if (!done.alive && purchase?.status === 'refunding' && !purchase.refundAskedAt)
+      await askProvider(this.log, () => this.askRefund(purchase))
+  }
+
+  /** Спрашивает сервис об оплатах, уведомления о которых могли не дойти, и повторяет просьбы о возврате. */
+  async reconcile() {
+    const { provider } = this
+    if (!provider) return
+    const open = await this.db
+      .select({ id: billingCheckouts.id })
+      .from(billingCheckouts)
+      .where(
+        and(
+          eq(billingCheckouts.kind, 'coins'),
+          isNull(billingCheckouts.closedAt),
+          gt(billingCheckouts.createdAt, new Date(Date.now() - FORGOTTEN)),
+        ),
+      )
+    const unasked = await this.db
+      .select()
+      .from(coinPurchases)
+      .where(
+        and(
+          eq(coinPurchases.provider, provider.name),
+          eq(coinPurchases.status, 'refunding'),
+          isNull(coinPurchases.refundAskedAt),
+        ),
+      )
+    const jobs = [
+      ...open.map(({ id }) => async () => {
+        const event = await provider.findPayment(id)
+        if (event) await this.apply(provider, event)
+      }),
+      ...unasked.map((purchase) => () => this.askRefund(purchase)),
+    ]
+    // Сбой на одной оплате не мешает остальным.
+    for (const job of jobs) await job().catch((err) => this.log.error({ err }, 'coin payment check failed'))
+  }
+
+  // ---- внутри транзакции
+
+  private matches(checkout: Checkout, known: Purchase | undefined, event: CoinsEvent): boolean {
+    if (known && known.checkoutId !== checkout.id) return false
+    if (event.packId !== checkout.packId || event.currency !== checkout.currency) return false
+    return event.type !== 'paid' || event.amount === checkout.amountMinor
+  }
+
+  /** Строка появляется с первым событием, даже если возврат пришёл раньше оплаты. */
+  private async record(tx: Tx, provider: string, checkout: Checkout, event: CoinsEvent, alive: boolean) {
+    const { packId, coins, amountMinor, currency } = checkout
+    if (packId === null || coins === null || amountMinor === null || currency === null)
+      throw new Error('В заказе нет набора')
+    const [row] = await tx
+      .insert(coinPurchases)
+      .values({
+        userId: alive ? checkout.userId : null,
+        checkoutId: checkout.id,
+        provider,
+        transactionId: event.transactionId,
+        packId,
+        coins,
+        amountMinor,
+        currency,
+        status: 'paid',
+      })
+      .returning()
+    if (!row) throw new Error('Покупка не записана')
+    return row
+  }
+
+  private async credit(tx: Tx, purchase: Purchase, event: CoinsEvent, alive: boolean) {
+    if (purchase.paidAt) return { purchase, credited: 0 }
+    const left = purchase.coins - purchase.coinsRevoked
+    // Игрока уже нет: всё, что ещё не вернули, просим вернуть.
+    if (!alive || !purchase.userId) {
+      const back = left ? ({ status: 'refunding', coinsRevoked: purchase.coins } as const) : {}
+      return { purchase: await this.save(tx, purchase, { paidAt: event.at, ...back }), credited: 0 }
+    }
+    if (left) {
+      const item = `${purchase.amountMinor}:${purchase.currency}`
+      await this.wallet.creditCoins(tx, purchase.userId, left, { key: creditKey(purchase), item })
+    }
+    return { purchase: await this.save(tx, purchase, { paidAt: event.at }), credited: left }
+  }
+
+  /** Пересчитывает, сколько монет должно быть забрано, по всем возвратам и спорам сразу. */
+  private async adjust(tx: Tx, purchase: Purchase, event: CoinsEvent): Promise<Purchase> {
+    const { type } = event
+    const adjustmentId = event.adjustmentId ?? event.id
+    if (type === 'refund_rejected') {
+      if (purchase.status !== 'refunding') return purchase
+      if (!purchase.userId)
+        this.log.error(
+          { err: new Error('Сервис отказал в возврате'), purchase: purchase.id },
+          'refund rejected',
+        )
+    } else if (type !== 'paid') {
+      const added = await tx
+        .insert(coinAdjustments)
+        .values({
+          provider: purchase.provider,
+          adjustmentId,
+          type,
+          purchaseId: purchase.id,
+          amountMinor: event.amount,
+        })
+        .onConflictDoNothing()
+        .returning()
+      if (!added.length) return purchase
+    }
+    const totals = await this.totals(tx, purchase.id)
+    const back = Math.min(Math.max(totals.back, 0), purchase.amountMinor)
+    const coinsRevoked = Math.round((purchase.coins * back) / purchase.amountMinor)
+    const change = coinsRevoked - purchase.coinsRevoked
+    // До оплаты на счёте ничего нет: credit потом учтёт забранное.
+    if (purchase.userId && purchase.paidAt) {
+      const id = `${purchase.provider}:${adjustmentId}`
+      const item = `${event.amount}:${event.currency}`
+      if (change > 0)
+        await this.wallet.revokeCoins(tx, purchase.userId, change, { key: `coins_refund:${id}`, item })
+      if (change < 0)
+        await this.wallet.restoreCoins(tx, purchase.userId, -change, { key: `coins_restore:${id}`, item })
+    }
+    if (purchase.userId && type === 'chargeback') await this.countDisputes(tx, purchase.userId)
+    return this.save(tx, purchase, { status: statusOf(totals, purchase.amountMinor), coinsRevoked })
+  }
+
+  private async totals(tx: Tx, purchaseId: string): Promise<Totals> {
+    const rows = await tx.select().from(coinAdjustments).where(eq(coinAdjustments.purchaseId, purchaseId))
+    const sum = (type: (typeof rows)[number]['type']) =>
+      rows.reduce((total, r) => total + (r.type === type ? r.amountMinor : 0), 0)
+    const disputed = sum('chargeback') - sum('chargeback_reverse')
+    return { back: sum('refund') + disputed, disputed }
+  }
+
+  private async countDisputes(tx: Tx, userId: string) {
+    const disputes = await tx
+      .select({ id: coinAdjustments.adjustmentId })
+      .from(coinAdjustments)
+      .innerJoin(coinPurchases, eq(coinPurchases.id, coinAdjustments.purchaseId))
+      .where(and(eq(coinPurchases.userId, userId), eq(coinAdjustments.type, 'chargeback')))
+    if (disputes.length >= DISPUTES) await this.wallet.blockCoins(tx, userId)
+  }
+
+  private async save(tx: Tx, purchase: Purchase, set: Partial<Purchase>): Promise<Purchase> {
+    await tx.update(coinPurchases).set(set).where(eq(coinPurchases.id, purchase.id))
+    return { ...purchase, ...set }
+  }
+
+  /** До какого времени набор можно вернуть. null: срок вышел или монеты уже тратили. */
+  private async refundUntil(tx: Tx, purchase: Purchase): Promise<Date | null> {
+    const { userId, paidAt, status, coins } = purchase
+    if (!userId || !paidAt || status !== 'paid') return null
+    const until = new Date(paidAt.getTime() + COINS_REFUND_DAYS * DAY)
+    if (until.getTime() <= Date.now()) return null
+    const lowest = await this.wallet.lowestSince(tx, userId, creditKey(purchase))
+    return lowest !== null && lowest >= coins ? until : null
+  }
+
+  /** Сколько потрачено за 30 дней и когда освободится место хотя бы для самого маленького набора. */
+  private async month(tx: Tx, userId: string) {
+    const rows = await tx
+      .select({ amount: coinPurchases.amountMinor, paidAt: coinPurchases.paidAt })
+      .from(coinPurchases)
+      .where(
+        and(
+          eq(coinPurchases.userId, userId),
+          gt(coinPurchases.paidAt, new Date(Date.now() - MONTH)),
+          ne(coinPurchases.status, 'refunded'),
+        ),
+      )
+      .orderBy(asc(coinPurchases.paidAt))
+    const monthSpent = rows.reduce((sum, r) => sum + r.amount, 0)
+    let over = monthSpent + Math.min(...PACKS.map((p) => p.amount)) - COINS_MONTH_LIMIT
+    let limitedUntil: string | null = null
+    for (const { amount, paidAt } of rows) {
+      if (over <= 0 || !paidAt) break
+      over -= amount
+      limitedUntil = new Date(paidAt.getTime() + MONTH).toISOString()
+    }
+    return { monthSpent, limitedUntil }
+  }
+
+  // ---- после транзакции
+
+  /** Просит сервис вернуть деньги. Отказ возвращает монеты на счёт. */
+  private async askRefund(purchase: Purchase) {
+    const { provider } = this
+    if (provider?.name !== purchase.provider) throw new Error('Нет сервиса, через который платили')
+    if (await provider.refund(purchase.transactionId)) {
+      await this.db
+        .update(coinPurchases)
+        .set({ refundAskedAt: new Date() })
+        .where(eq(coinPurchases.id, purchase.id))
+      return
+    }
+    await this.apply(provider, {
+      kind: 'coins',
+      id: `refused:${purchase.id}`,
+      type: 'refund_rejected',
+      at: new Date(),
+      checkoutId: purchase.checkoutId,
+      transactionId: purchase.transactionId,
+      packId: purchase.packId,
+      amount: purchase.amountMinor,
+      currency: purchase.currency,
+    })
+  }
+
+  private async tell(userId: string) {
+    this.rt.send(userId, 'wallet:balance', { balance: await this.wallet.balance(userId) })
+    this.rt.send(userId, 'coins:updated', {})
+  }
+}

@@ -549,6 +549,7 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
 
 function DeleteDialog({ balance, onClose }: { balance: number; onClose: () => void }) {
   const navigate = useNavigate()
+  const bought = useQuery(queries.coins).data?.purchases.some((p) => p.status !== 'refunded')
   const [password, setPassword] = useState('')
   const [missing, setMissing] = useState(false)
   const remove = useMutation({
@@ -566,6 +567,7 @@ function DeleteDialog({ balance, onClose }: { balance: number; onClose: () => vo
     <Dialog label="Удалить аккаунт" onClose={onClose}>
       <h2>Удалить аккаунт?</h2>
       <p>Пропадут {money(balance)} монет, рейтинг и история партий. Восстановить их не получится.</p>
+      {bought && <p>Купленные монеты тоже пропадут.</p>}
       {failure && !wrong && (
         <Alert>
           {failure.code === 'ALREADY_IN_MATCH' ? 'Сначала закончите партию' : errorText(failure.code)}

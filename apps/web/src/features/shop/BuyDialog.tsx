@@ -66,6 +66,10 @@ export function BuyDialog({ kind, id, price: shown, balance, playing, onClose }:
       else if (failure.code === 'OFFLINE' || failure.code === 'INTERNAL') setStep('check')
       else {
         if (failure.code === 'INSUFFICIENT_FUNDS') toast('alert', `На ${name} не хватает монет.`)
+        if (failure.code === 'COINS_DEBT') {
+          toast('alert', errorText('COINS_DEBT'))
+          void queryClient.invalidateQueries({ queryKey: queries.me.queryKey })
+        }
         // Предмета больше нет или вход закончился: новые данные скажут это сами.
         rereadShop()
         onClose()

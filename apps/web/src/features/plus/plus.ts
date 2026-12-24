@@ -48,6 +48,7 @@ export function useOutside<T>(ask: (input: T) => Promise<{ url: string }>) {
     mutationFn: ask,
     onSuccess: ({ url }) => location.assign(url),
     onError: () => {
+      void queryClient.invalidateQueries({ queryKey: queries.coins.queryKey })
       void queryClient.invalidateQueries({ queryKey: queries.plus.queryKey })
       void queryClient.invalidateQueries({ queryKey: queries.me.queryKey })
     },

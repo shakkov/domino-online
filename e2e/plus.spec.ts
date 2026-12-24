@@ -115,7 +115,10 @@ test('наборы: без подписки один, с подпиской пя
   await expect(page.getByRole('heading', { name: 'Дубль+ включён' })).toBeVisible()
   await page.goto('/shop')
   await page.locator('button.fc', { hasText: 'Кобальт' }).click()
+  // Уйдём со страницы раньше ответа, и сервер не успеет запомнить фон.
+  const worn = page.waitForResponse('**/api/me/equipped')
   await button(page, 'Поставить на стол').click()
+  await worn
   await save('Синий')
   await expect(cards).toHaveCount(2)
   await expect(cards.nth(1)).toHaveClass('on')

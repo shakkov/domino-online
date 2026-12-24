@@ -50,9 +50,13 @@ const schema = z
       .default('ca-pub-123456789'),
     /** Оплата подписки: none её закрывает, test открывает нашу страницу тестовой оплаты без денег. */
     BILLING_PROVIDER: z.enum(['none', 'test']).default('none'),
+    /** Кто принимает деньги за монеты. Отдельно от подписки: не каждый сервис разрешает продавать монеты. */
+    COINS_PROVIDER: z.enum(['none', 'test']).default('none'),
+    /** Открывает продажу монет. Без него наборы видны с пометкой «Скоро». */
+    COINS_SALE_ENABLED: flag,
     /** Подпись уведомлений тестовой оплаты. Не задана: каждый запуск придумывает свою. */
     BILLING_TEST_SECRET: z.string().min(16).optional(),
-    /** Разрешает тестовую оплату на сайте. Подписку там сможет включить себе любой игрок. */
+    /** Разрешает тестовую оплату на сайте. Подписку и монеты там сможет взять себе любой игрок. */
     ALLOW_TEST_BILLING: flag,
     /** Заголовок, в который хостинг сам кладёт адрес посетителя и не принимает его снаружи. На Render это cf-connecting-ip. */
     CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
@@ -76,11 +80,9 @@ const schema = z
     }
     if (c.NODE_ENV !== 'production') return
     if (c.ADS_ORIGIN && !c.ADS_ORIGIN.startsWith('https:')) deny('ADS_ORIGIN', 'В production нужен https')
-    if (c.BILLING_PROVIDER === 'test' && !c.ALLOW_TEST_BILLING)
-      deny(
-        'BILLING_PROVIDER',
-        'Тестовая оплата раздаёт подписку бесплатно, для сайта нужен ALLOW_TEST_BILLING',
-      )
+    for (const key of ['BILLING_PROVIDER', 'COINS_PROVIDER'] as const)
+      if (c[key] === 'test' && !c.ALLOW_TEST_BILLING)
+        deny(key, 'Тестовая оплата раздаёт купленное бесплатно, для сайта нужен ALLOW_TEST_BILLING')
     if (c.ALLOW_SIMULATED_FAILURES) deny('ALLOW_SIMULATED_FAILURES', 'В production должно быть выключено')
     if (!c.APP_URL.startsWith('https:')) deny('APP_URL', 'В production нужен https')
     if (c.BETTER_AUTH_SECRET.includes(DEV_SECRET)) deny('BETTER_AUTH_SECRET', 'Это секрет для разработки')

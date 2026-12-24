@@ -80,7 +80,7 @@ it('обновление базы сохраняет рейтинг, стати�
         await pool.query(`select to_jsonb(p) - 'look' row from match_players p order by match_id, seat`)
       ).rows,
       events: (await pool.query('select * from match_events')).rows,
-      wallets: (await pool.query('select * from wallets order by 1')).rows,
+      wallets: (await pool.query('select user_id, balance from wallets order by 1')).rows,
       entries: (await pool.query(`select to_jsonb(e) - 'background_id' - 'item' row from wallet_entries e`))
         .rows,
     })

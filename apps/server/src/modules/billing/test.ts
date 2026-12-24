@@ -8,7 +8,7 @@ import type { Config } from '../../config.ts'
 import type { Db } from '../../db/index.ts'
 import { billingCheckouts, subscriptions } from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
-import type { BillingEvent, PaymentProvider } from './provider.ts'
+import type { BillingEvent, CoinsEvent, PaymentProvider, PlusEvent } from './provider.ts'
 
 export const SIGNATURE = 'x-billing-signature'
 export const TEST_PATH = '/billing-test'
@@ -18,7 +18,8 @@ const LATE = 10_000
 const DAY = 24 * 60 * 60_000
 const LENGTH: Record<PlusPlanId, number> = { year: 365 * DAY, month: 30 * DAY }
 
-const eventSchema = z.object({
+const plusEvent = z.object({
+  kind: z.literal('plus').default('plus'),
   id: z.string().min(1).max(100),
   type: z.enum(['active', 'past_due', 'cancelled', 'refunded']),
   at: z.coerce.date(),
@@ -26,6 +27,20 @@ const eventSchema = z.object({
   subscriptionId: z.string().min(1).max(100),
   periodEnd: z.coerce.date(),
 })
+const coinsEvent = z.object({
+  kind: z.literal('coins'),
+  id: z.string().min(1).max(100),
+  type: z.enum(['paid', 'refund', 'chargeback', 'chargeback_reverse', 'refund_rejected']),
+  at: z.coerce.date(),
+  checkoutId: z.uuid(),
+  transactionId: z.string().min(1).max(100),
+  packId: z.string().min(1).max(40),
+  amount: z.number().int().positive(),
+  currency: z.string().length(3),
+  adjustmentId: z.string().min(1).max(100).optional(),
+})
+const eventSchema = z.union([coinsEvent, plusEvent])
+type Checkout = typeof billingCheckouts.$inferSelect
 type Deliver = (body: string, signature: string) => Promise<void>
 
 /**
@@ -63,6 +78,15 @@ export class TestBilling implements PaymentProvider {
   async cancel(subscriptionId: string) {
     await this.act(subscriptionId, 'cancel')
   }
+  async refund(transactionId: string) {
+    await this.actCoins(transactionId.replace(/^txn_/, ''), 'refund')
+    return true
+  }
+  async findPayment(checkoutId: string): Promise<CoinsEvent | null> {
+    if (!this.paid.has(checkoutId)) return null
+    const event = this.coinsEvent(await this.checkout(checkoutId), 'paid')
+    return { ...event, id: `found_${checkoutId}`, at: new Date() }
+  }
 
   parseWebhook(body: Buffer, headers: IncomingHttpHeaders): BillingEvent | null {
     const [, time = '', given = ''] =
@@ -79,7 +103,7 @@ export class TestBilling implements PaymentProvider {
     return createHmac('sha256', this.secret).update(`${time}.`).update(body).digest()
   }
 
-  private async emit(event: Omit<BillingEvent, 'id' | 'at'>) {
+  private async emit(event: Omit<PlusEvent, 'id' | 'at' | 'kind'> | Omit<CoinsEvent, 'id' | 'at'>) {
     const body = JSON.stringify({ id: `evt_${randomUUID()}`, at: new Date(), ...event })
     const time = String(Date.now())
     await this.deliver(body, `t=${time},v1=${this.sign(time, body).toString('hex')}`)
@@ -87,13 +111,44 @@ export class TestBilling implements PaymentProvider {
 
   // ---- страницы вместо сайта платёжного сервиса
 
-  private async pay(checkoutId: string, plan: PlusPlanId) {
+  private async pay(checkout: Checkout) {
+    const { id: checkoutId, plan } = checkout
+    if (!plan) return this.emit(this.coinsEvent(checkout, 'paid'))
     await this.emit({
       type: 'active',
       checkoutId,
       subscriptionId: `sub_${checkoutId}`,
       periodEnd: new Date(Date.now() + LENGTH[plan]),
     })
+  }
+
+  private coinsEvent({ id, packId, amountMinor, currency }: Checkout, type: CoinsEvent['type'], share = 1) {
+    if (!packId || !amountMinor || !currency) throw new AppError('NOT_FOUND')
+    const amount = Math.round(amountMinor * share)
+    return {
+      kind: 'coins' as const,
+      type,
+      checkoutId: id,
+      transactionId: `txn_${id}`,
+      packId,
+      amount,
+      currency,
+    }
+  }
+
+  private async actCoins(checkoutId: string, action: string) {
+    const next = {
+      refund: ['refund', 1],
+      half: ['refund', 0.5],
+      reject: ['refund_rejected', 1],
+      dispute: ['chargeback', 1],
+      win: ['chargeback_reverse', 1],
+    }[action] as [CoinsEvent['type'], number] | undefined
+    if (!next) throw new AppError('NOT_FOUND')
+    const event = this.coinsEvent(await this.checkout(checkoutId), ...next)
+    // Возврат целиком один на оплату, поэтому номер постоянный.
+    const adjustmentId = action === 'refund' ? `adj_${checkoutId}` : `adj_${randomUUID()}`
+    await this.emit({ ...event, adjustmentId })
   }
 
   private async act(subscriptionId: string, action: string) {
@@ -107,7 +162,7 @@ export class TestBilling implements PaymentProvider {
       cancel: { type: 'cancelled', periodEnd },
       expire: { type: 'cancelled', periodEnd: new Date(Math.min(now, periodEnd.getTime())) },
       refund: { type: 'refunded', periodEnd },
-    }[action] as Pick<BillingEvent, 'type' | 'periodEnd'> | undefined
+    }[action] as Pick<PlusEvent, 'type' | 'periodEnd'> | undefined
     if (!next) throw new AppError('NOT_FOUND')
     await this.emit({ ...next, checkoutId: subscriptionId.replace(/^sub_/, ''), subscriptionId })
   }
@@ -134,25 +189,36 @@ export class TestBilling implements PaymentProvider {
     const actionOf = (body: unknown) => String((body as { action?: string } | null)?.action)
 
     app.get(`${TEST_PATH}/checkout/:id`, async (req, reply) => {
-      const { plan, closedAt } = await this.checkout(idOf(req.params))
-      if (closedAt) return reply.type('text/html').send(page('Эта страница оплаты уже не действует', {}))
-      const amount = (this.plans.find((p) => p.id === plan)?.amount ?? 0) / 100
+      const { kind, plan, coins, amountMinor, closedAt } = await this.checkout(idOf(req.params))
+      const back = kind === 'coins' ? '/wallet' : '/plus'
+      if (closedAt)
+        return reply.type('text/html').send(page('Эта страница оплаты уже не действует', {}, back))
+      const amount = (amountMinor ?? this.plans.find((p) => p.id === plan)?.amount ?? 0) / 100
+      const what = coins ? `${coins} монет` : `Подписка на ${plan === 'year' ? 'год' : 'месяц'}`
       return reply.type('text/html').send(
-        page(`Подписка на ${plan === 'year' ? 'год' : 'месяц'}, ${amount} $`, {
-          pay: 'Оплатить',
-          late: 'Оплатить, подтверждение через 10 секунд',
-          decline: 'Оплата не прошла',
-        }),
+        page(
+          `${what}, ${amount} $`,
+          {
+            pay: 'Оплатить',
+            late: 'Оплатить, подтверждение через 10 секунд',
+            decline: 'Оплата не прошла',
+          },
+          back,
+        ),
       )
     })
     app.post(`${TEST_PATH}/checkout/:id`, async (req, reply) => {
-      const { id, plan, closedAt } = await this.checkout(idOf(req.params))
+      const checkout = await this.checkout(idOf(req.params))
+      const { id, kind, closedAt } = checkout
       const action = actionOf(req.body)
       const paid = !closedAt && !this.paid.has(id) && (action === 'pay' || action === 'late')
       if (paid) this.paid.add(id)
-      if (paid && action === 'pay') await this.pay(id, plan)
-      if (paid && action === 'late') setTimeout(() => void this.pay(id, plan).catch(() => {}), LATE).unref()
-      return reply.redirect(`${this.origin}/plus?payment=${paid ? 'done' : 'failed'}`, 303)
+      if (paid && action === 'pay') await this.pay(checkout)
+      if (paid && action === 'late') setTimeout(() => void this.pay(checkout).catch(() => {}), LATE).unref()
+      return reply.redirect(
+        `${this.origin}/${kind === 'coins' ? 'wallet' : 'plus'}?payment=${paid ? 'done' : 'failed'}`,
+        303,
+      )
     })
     app.get(`${TEST_PATH}/portal/:id`, async (req, reply) => {
       const { status, periodEnd } = await this.subscription(idOf(req.params))
@@ -171,6 +237,26 @@ export class TestBilling implements PaymentProvider {
       await this.act(idOf(req.params), actionOf(req.body))
       return reply.redirect(`${this.origin}/plus`, 303)
     })
+    app.get(`${TEST_PATH}/coins/:id`, async (req, reply) => {
+      const { coins } = await this.checkout(idOf(req.params))
+      return reply.type('text/html').send(
+        page(
+          `Набор на ${coins} монет`,
+          {
+            refund: 'Вернуть деньги',
+            half: 'Вернуть половину',
+            reject: 'Отказать в возврате',
+            dispute: 'Спор с банком',
+            win: 'Спор выигран',
+          },
+          '/wallet',
+        ),
+      )
+    })
+    app.post(`${TEST_PATH}/coins/:id`, async (req, reply) => {
+      await this.actCoins(idOf(req.params), actionOf(req.body))
+      return reply.redirect(`${this.origin}/wallet`, 303)
+    })
   }
 }
 
@@ -183,7 +269,7 @@ function jsonOf(body: Buffer): unknown {
 }
 
 /** Текст только свой, данных игрока на странице нет. */
-const page = (title: string, actions: Record<string, string>) => `<!doctype html>
+const page = (title: string, actions: Record<string, string>, back = '/plus') => `<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Тестовая оплата</title>
 <style>body{font:17px/1.5 system-ui;max-width:26rem;margin:2rem auto;padding:0 1rem;color:#0e1747}
@@ -191,4 +277,4 @@ button{font:inherit;display:block;width:100%;margin:.6rem 0;padding:.8rem;border
 <h1>Тестовая оплата</h1><p>Это не настоящий платёж: денег никто не списывает и данные карты не нужны.</p>
 <p><b>${title}</b></p><form method="post">${Object.entries(actions)
   .map(([action, text]) => `<button name="action" value="${action}">${text}</button>`)
-  .join('')}</form><p><a href="/plus">Вернуться в игру</a></p></html>`
+  .join('')}</form><p><a href="${back}">Вернуться в игру</a></p></html>`

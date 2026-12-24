@@ -78,6 +78,13 @@
       "when": 1798145374176,
       "tag": "0010_checkout_closed",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798146198764,
+      "tag": "0011_coin_purchases",
+      "breakpoints": true
     }
   ]
 }

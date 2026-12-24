@@ -888,6 +888,13 @@ body:has(.game[data-felt="carpet"]) {
     visibility: hidden;
   }
 }
+/* Полоса «Дубль+», пока не знаем, открыта ли оплата */
+.z .plg.wait {
+  background: var(--soft);
+}
+.z .plg.wait > * {
+  visibility: hidden;
+}
 /* Полоса магазина, пока список фонов загружается: пустая, но уже нужной высоты */
 .z .pro.wait > * {
   visibility: hidden;
@@ -906,6 +913,9 @@ body:has(.game[data-felt="carpet"]) {
   .z .app > .top .nav a {
     padding-left: 10px;
     padding-right: 10px;
+  }
+  .z .app > .top .hpl {
+    margin-right: 0;
   }
   .z .app > .top .pf {
     display: none;

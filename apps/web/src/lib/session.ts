@@ -23,13 +23,14 @@ export const lastNickname = {
   set: (v: string | null) => write('nickname', v),
 }
 
+const known = (path: string) => path.startsWith('/room/') || path === '/plus'
 /** Куда вернуть игрока после входа. Только адреса этого сайта. */
 export const returnTo = {
-  set: (path: string) => write('next', path.startsWith('/room/') ? path : null),
+  set: (path: string) => write('next', known(path) ? path : null),
   take: () => {
     const path = read('next')
     write('next', null)
-    return path?.startsWith('/room/') ? path : '/lobby'
+    return path && known(path) ? path : '/lobby'
   },
 }
 
@@ -37,6 +38,22 @@ export const returnTo = {
 export const chosenPlan = {
   get: (): PlusPlanId => (read('plan') === 'month' ? 'month' : 'year'),
   set: (plan: PlusPlanId) => write('plan', plan),
+}
+
+/** Набор монет, за которым игрок ушёл на страницу оплаты. */
+export type PaidPack = {
+  packId: string
+  checkoutId: string
+  at: string
+  /** Сервис вернул игрока с оплатой: ждём подтверждение. */
+  returned?: boolean
+}
+export const paidPack = {
+  get: (): PaidPack | null => {
+    const raw = read('pack')
+    return raw ? (JSON.parse(raw) as PaidPack) : null
+  },
+  set: (pack: PaidPack | null) => write('pack', pack && JSON.stringify(pack)),
 }
 
 export type SavedFair = { hash: string; seed: string | null; accepted: boolean }

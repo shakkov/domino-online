@@ -14,6 +14,7 @@ import {
   account,
   adViews,
   chests,
+  coinPurchases,
   lookSets,
   matchAnalysis,
   matches,
@@ -120,7 +121,7 @@ export class Profiles {
   async me(account: { id: string }): Promise<Me> {
     const profile = await this.ensure(account.id)
     const [
-      balance,
+      { balance, debt: coinDebt },
       topupRemaining,
       [active],
       [room],
@@ -132,7 +133,7 @@ export class Profiles {
       ads,
       plus,
     ] = await Promise.all([
-      this.wallet.balance(account.id),
+      this.wallet.account(account.id),
       this.wallet.topupRemaining(account.id),
       this.db
         .select({ id: matchPlayers.matchId })
@@ -169,6 +170,7 @@ export class Profiles {
       ratings,
       createdAt: profile.createdAt.toISOString(),
       balance,
+      coinDebt,
       topupRemaining,
       activeMatchId: active?.id ?? null,
       recovery: !recovery ? 'none' : recovery.confirmedAt ? 'saved' : 'unconfirmed',
@@ -404,6 +406,8 @@ export class Profiles {
       ])
         await tx.delete(table).where(eq(table.userId, userId))
       await tx.delete(playerOpponents).where(eq(playerOpponents.opponentId, userId))
+      // Номер оплаты и сумма нужны для споров, а чья она была, больше не храним.
+      await tx.update(coinPurchases).set({ userId: null }).where(eq(coinPurchases.userId, userId))
       await tx.update(matchRewards).set({ opponentId: null }).where(eq(matchRewards.opponentId, userId))
       const seats = tx
         .select({ matchId: matchPlayers.matchId, seat: matchPlayers.seat })

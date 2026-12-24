@@ -71,10 +71,10 @@ it('Эло: 40 за первые 30 партий, затем 20', () => {
   expect(nextRating(1600, 1500, 30, 0)).toBe(1587)
 })
 
-it('ставка: целое число от 50 до 10 000', () => {
+it('ставка: целое число от 50 до 20 000', () => {
   const ok = (v: unknown) => stakeSchema.safeParse(v).success
-  expect([50, 1337, 10_000].map(ok)).toEqual([true, true, true])
-  expect([49, 10_001, 99.5, '100', null, Number.NaN].map(ok)).toEqual([
+  expect([50, 1337, 20_000].map(ok)).toEqual([true, true, true])
+  expect([49, 20_001, 99.5, '100', null, Number.NaN].map(ok)).toEqual([
     false,
     false,
     false,

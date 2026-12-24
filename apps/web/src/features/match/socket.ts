@@ -14,6 +14,7 @@ import { patchMe, queries, queryClient, refreshAccount } from '../../lib/api.ts'
 import { nav } from '../../lib/nav.ts'
 import { savedFair } from '../../lib/session.ts'
 import { stopAds, watchInPause } from '../ads/ads.ts'
+import { coinsChanged, coinsCredited } from '../coins/coins.ts'
 import { plusChanged } from '../plus/plus.ts'
 import { announce } from '../progress/rewards.ts'
 import { live } from './store.ts'
@@ -131,6 +132,8 @@ export function connect() {
     announce(progress)
   })
   s.on('plus:updated', () => void plusChanged())
+  s.on('coins:updated', () => coinsChanged())
+  s.on('coins:credited', ({ coins }) => coinsCredited(coins))
   s.on('wallet:balance', ({ balance }) => patchMe({ balance }))
   s.on('room:updated', (room) => {
     live.set({ room })

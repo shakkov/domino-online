@@ -82,6 +82,10 @@ export function FeltPanel({ trying, onTry, onClose }: Props) {
             <p role="status" style={{ fontWeight: 600 }}>
               Не хватает {coinsLack(price - balance)}
             </p>
+          ) : me?.coinDebt ? (
+            <p role="status" style={{ fontWeight: 600 }}>
+              Сначала погасите долг в кошельке
+            </p>
           ) : (
             <button type="button" className="b full" onClick={() => setBuying(true)}>
               Купить «{KIND.background.name(item.id)}» за {money(price)}

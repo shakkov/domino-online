@@ -5,6 +5,7 @@ import type {
   BonusResult,
   ChestOpened,
   Chests,
+  CoinsInfo,
   DetailedStats,
   Equipped,
   ErrorCode,
@@ -21,6 +22,7 @@ import type {
   Page,
   Period,
   PlusInfo,
+  PlusPlan,
   PlusPlanId,
   Progress,
   QuestSet,
@@ -123,6 +125,9 @@ export const api = {
   nextAd: (matchId: string, timeout: number) =>
     post<{ show: boolean }>('/api/ads/next', { matchId }, timeout),
   checkout: (plan: PlusPlanId) => post<{ url: string }>('/api/billing/checkout', { plan }),
+  buyCoins: (packId: string) =>
+    post<{ id: string; url: string }>('/api/billing/checkout', { kind: 'coins', packId }),
+  repayCoins: () => post<{ balance: number }>('/api/coins/debt/repay'),
   billingPortal: () => post<{ url: string }>('/api/billing/portal'),
   cancelPlus: () => post<{ subscription: Subscription | null }>('/api/billing/cancel'),
   plusSeen: (what: 'month' | 'end') => post('/api/plus/seen', { what }),
@@ -184,6 +189,12 @@ export const queries = {
       queryFn: () => request<Leaderboard>('GET', page('/api/leaderboard', { game })),
     }),
   plus: queryOptions({ queryKey: ['plus'], queryFn: () => request<PlusInfo>('GET', '/api/plus') }),
+  /** Цены для тех, кто ещё не вошёл. */
+  plans: queryOptions({
+    queryKey: ['plans'],
+    queryFn: () => request<{ plans: PlusPlan[] }>('GET', '/api/plus/plans'),
+  }),
+  coins: queryOptions({ queryKey: ['coins'], queryFn: () => request<CoinsInfo>('GET', '/api/coins') }),
   analysis: (id: string) =>
     queryOptions({
       queryKey: ['analysis', id],

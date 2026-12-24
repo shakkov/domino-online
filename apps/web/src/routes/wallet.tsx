@@ -3,19 +3,26 @@ import {
   levelCoins,
   MAX_LEVEL,
   RANK_SIZE,
+  SEASON_COINS,
   type WalletEntry,
   type WalletFilter,
 } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
+import { boughtNow, packOf } from '../features/coins/coins.ts'
+import { Debt } from '../features/coins/Debt.tsx'
+import { Packs } from '../features/coins/Packs.tsx'
+import { CoinsPayment } from '../features/coins/Payment.tsx'
 import { GAME_NAME } from '../features/match/texts.ts'
+import { price } from '../features/plus/plus.ts'
 import { isHidden, questOf, seriesName } from '../features/progress/quests.ts'
 import { Relief } from '../features/progress/relief.tsx'
 import { todayStep, useBonus } from '../features/progress/Today.tsx'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
-import { lowerFirst, signed, when } from '../lib/format.ts'
+import { lowerFirst, money, signed, when } from '../lib/format.ts'
+import { paidPack } from '../lib/session.ts'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { fullName, KIND } from '../ui/items.tsx'
 import { Shell } from '../ui/Shell.tsx'
@@ -29,6 +36,9 @@ const KINDS: Record<WalletEntry['kind'], { icon: IconName; tone: string; title: 
   topup_reset: { icon: 'undo', tone: '', title: 'Тестовые монеты списаны' },
   refund: { icon: 'undo', tone: '', title: 'Возврат ставки' },
   purchase: { icon: 'shop', tone: '', title: 'Покупка' },
+  coin_purchase: { icon: 'wallet', tone: 'y', title: 'Покупка монет' },
+  coin_refund: { icon: 'undo', tone: '', title: 'Возврат денег за монеты' },
+  coin_debt: { icon: 'undo', tone: '', title: 'Погашение долга' },
   signup_bonus: { icon: 'gift', tone: 'y', title: 'Подарок за регистрацию' },
   daily_bonus: { icon: 'gift', tone: 'y', title: 'Бонус дня' },
   quest: { icon: 'check', tone: 'y', title: 'Задание' },
@@ -39,7 +49,7 @@ const KINDS: Record<WalletEntry['kind'], { icon: IconName; tone: string; title: 
   relief: { icon: 'gift', tone: 'y', title: 'Помощь' },
 }
 
-function titleOf({ kind, item, level, season, quest, achievement }: WalletEntry) {
+function titleOf({ kind, amount, item, level, season, quest, achievement }: WalletEntry) {
   if (item) return fullName(item)
   if (season) return `Сезон, ${season.step}-й шаг`
   if (level && kind === 'chest') return `Сундук за ${level}-й уровень`
@@ -48,10 +58,16 @@ function titleOf({ kind, item, level, season, quest, achievement }: WalletEntry)
   if (quest?.id === 'w') return 'Закрыты все задания недели'
   if (quest) return `Задание «${questOf({ questId: quest.id, target: quest.target }).text}»`
   if (achievement) return `Достижение «${seriesName(achievement)}»`
+  if (kind === 'coin_refund' && amount > 0) return 'Монеты возвращены'
   return KINDS[kind].title
 }
 
-function about({ kind, game, opponent, cancelled, achievement }: WalletEntry) {
+function about({ kind, amount, payment, game, opponent, cancelled, achievement }: WalletEntry) {
+  if (payment) {
+    const sum = price(payment.amount, payment.currency)
+    if (kind === 'coin_purchase') return sum
+    return amount > 0 ? 'возврат денег отменён' : `${sum} вернутся на карту`
+  }
   if (kind === 'topup') return 'тестовое'
   if (kind === 'topup_reset') return 'покупки остались у вас'
   if (achievement && !isHidden(achievement.series)) return `ступень ${achievement.tier}`
@@ -82,10 +98,14 @@ function EntryRow({ entry }: { entry: WalletEntry }) {
 }
 
 export function Wallet() {
-  const balance = useQuery(queries.me).data?.balance ?? 0
+  const me = useQuery(queries.me).data
+  const balance = me?.balance ?? 0
+  const { payment } = useSearch({ strict: false })
+  const waiting = useWaiting()
   const [kind, setKind] = useState<'all' | WalletFilter>('all')
   const entries = useInfiniteQuery(queries.entries(kind === 'all' ? undefined : kind))
   const items = entries.data?.pages.flatMap((p) => p.items)
+  const pending = (kind === 'all' || kind === 'purchase') && waiting
   const empty = (
     <section className="empty">
       <span style={{ color: 'var(--act)' }}>
@@ -96,9 +116,10 @@ export function Wallet() {
     </section>
   )
   return (
-    <Shell section="wallet">
+    <Shell section="wallet" overlay={payment && <CoinsPayment payment={payment} />}>
       <main className="main">
         <h1>Кошелёк</h1>
+        {me && me.coinDebt > 0 && <Debt me={me} />}
         <section className="purse">
           <div>
             <p style={{ fontWeight: 600 }}>На счёте</p>
@@ -108,8 +129,9 @@ export function Wallet() {
             <p className="sm">монет</p>
           </div>
         </section>
+        <Packs />
         <Earn />
-        {kind === 'all' && items?.length === 0 ? (
+        {kind === 'all' && items?.length === 0 && !waiting ? (
           empty
         ) : (
           <section className="col">
@@ -127,8 +149,9 @@ export function Wallet() {
               />
             </div>
             {items ? (
-              items.length ? (
+              items.length || pending ? (
                 <ul>
+                  {pending}
                   {items.map((e) => (
                     <EntryRow key={e.id} entry={e} />
                   ))}
@@ -151,6 +174,31 @@ export function Wallet() {
   )
 }
 
+/** Игрок вернулся со страницы оплаты, а подтверждения ещё нет. */
+function useWaiting() {
+  const { data } = useQuery(queries.coins)
+  const { payment } = useSearch({ strict: false })
+  const paid = paidPack.get()
+  const pack = packOf(data, paid?.packId)
+  if (!paid?.returned && payment !== 'done') return null
+  if (!paid || !pack || boughtNow(data)) return null
+  return (
+    <li className="li">
+      <span className="ic">
+        <Icon name="wallet" />
+      </span>
+      <div>
+        <b>Покупка монет</b>
+        <div className="mute sm">
+          {when(paid.at)} · {price(pack.amount, pack.currency)}, ждём подтверждение
+        </div>
+      </div>
+      <span className="hide" />
+      <span className="amt">{money(pack.coins)}</span>
+    </li>
+  )
+}
+
 /** Откуда берутся монеты. */
 function Earn() {
   const { data } = useQuery(queries.progress)
@@ -170,8 +218,8 @@ function Earn() {
   const total = daily?.items.reduce((sum, q) => sum + q.coins, daily.allReward.coins)
   const ready = daily?.items.filter((q) => q.doneAt).length
   return (
-    <section className="col" aria-label="Где взять монеты">
-      <h2>Где взять монеты</h2>
+    <section className="col" aria-label="Монеты бесплатно">
+      <h2>Монеты бесплатно</h2>
       <Relief />
       <ul className="earn">
         {row(
@@ -211,6 +259,14 @@ function Earn() {
           'Банк партии достаётся победителю',
           <Link className="b sec" to="/lobby">
             Играть
+          </Link>,
+        )}
+        {row(
+          <Icon name="trophy" size={26} />,
+          'Сезон',
+          `От ${SEASON_COINS[0]} до ${SEASON_COINS[2]} монет за шаг`,
+          <Link className="b sec" to="/season">
+            К сезону
           </Link>,
         )}
       </ul>

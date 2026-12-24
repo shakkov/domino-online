@@ -37,6 +37,7 @@ import { Analyses } from './modules/analysis/analyses.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
 import { authRoutes } from './modules/auth/routes.ts'
 import { Billing } from './modules/billing/billing.ts'
+import { Coins } from './modules/billing/coins.ts'
 import { TestBilling } from './modules/billing/test.ts'
 import { Chat } from './modules/chat/chat.ts'
 import { Chests } from './modules/chests/chests.ts'
@@ -63,6 +64,7 @@ type Options = {
   sessionCheckMs?: number
   leaseCheckMs?: number
   rewardCheckMs?: number
+  paymentCheckMs?: number
   /** Предел времени на разбор партии. */
   analysisMs?: number
 }
@@ -110,8 +112,17 @@ export async function buildApp(config: Config, options: Options = {}) {
   const seasons = new Seasons(db)
   const progress = new Progress(db, wallet, seasons, rt, log)
   const plus = new Plus(db, progress, wallet, seasons)
-  const testBilling = config.BILLING_PROVIDER === 'test' ? new TestBilling(db, config) : null
-  const billing = new Billing(db, plus, testBilling, rt, log)
+  const testing = config.BILLING_PROVIDER === 'test' || config.COINS_PROVIDER === 'test'
+  const testBilling = testing ? new TestBilling(db, config) : null
+  const billing = new Billing(db, plus, config.BILLING_PROVIDER === 'test' ? testBilling : null, rt, log)
+  const coins = new Coins(
+    db,
+    wallet,
+    config.COINS_PROVIDER === 'test' ? testBilling : null,
+    config.COINS_SALE_ENABLED,
+    rt,
+    log,
+  )
   const profiles = new Profiles(db, wallet, ads, plus, config.TOPUP_ENABLED)
   const items = new Items(db, wallet, progress)
   const looks = new Looks(db, items)
@@ -422,7 +433,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     return { ok: true }
   })
 
-  await plusRoutes({ app, db, plus, billing, analyses, looks, seasons, parse, player, changing })
+  await plusRoutes({ app, db, plus, billing, coins, analyses, looks, seasons, parse, player, changing })
   if (testBilling) await testBillingRoutes(app, testBilling)
 
   // ---- клиент
@@ -526,11 +537,20 @@ export async function buildApp(config: Config, options: Options = {}) {
     if (rt.hasSockets()) catchUp().catch(logFailure('reward catch-up failed'))
   }, options.rewardCheckMs ?? 60_000)
 
+  const checkPayments = () => coins.reconcile().catch(logFailure('coin payments check failed'))
+  const paymentTimer = setInterval(
+    () => {
+      if (rt.hasSockets()) void checkPayments()
+    },
+    options.paymentCheckMs ?? 10 * 60_000,
+  )
+
   app.addHook('onReady', async () => {
     await lease.claim()
     await seasons.at(db, new Date())
     await matches.restore()
     void catchUp().catch(logFailure('reward catch-up failed'))
+    void checkPayments()
     queue.start()
     rooms.start()
   })
@@ -538,6 +558,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     clearInterval(sessionTimer)
     clearInterval(leaseTimer)
     clearInterval(rewardTimer)
+    clearInterval(paymentTimer)
     queue.stop()
     rooms.stop()
     rematches.stop()

@@ -142,7 +142,7 @@ export function SignUp() {
               onChange={(e) => setAgreed(e.target.checked)}
             />
             <span>
-              Мне есть 18 лет, и я понимаю, что монеты виртуальные
+              Мне есть 18 лет, и я понимаю, что монеты виртуальные и вывести их нельзя
               {tried && !agreed && (
                 <>
                   <br />

@@ -1,6 +1,7 @@
 import {
   type Analysis,
   type ChestResult,
+  type CoinPurchase,
   type Equipped,
   type FinishReason,
   type Game,
@@ -356,7 +357,14 @@ export const plusAccess = pgTable('plus_access', {
 export const billingCheckouts = pgTable('billing_checkouts', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: userRef(),
-  plan: text('plan').$type<PlusPlanId>().notNull(),
+  kind: text('kind').$type<'plus' | 'coins'>().notNull().default('plus'),
+  /** Только у подписки. */
+  plan: text('plan').$type<PlusPlanId>(),
+  /** Набор монет, каким игрок увидел его перед оплатой. */
+  packId: text('pack_id'),
+  coins: integer('coins'),
+  amountMinor: integer('amount_minor'),
+  currency: text('currency'),
   createdAt: createdAt(),
   /** По этой странице больше не заплатить: оплата прошла или её заменила новая. */
   closedAt: time('closed_at'),
@@ -388,6 +396,57 @@ export const billingEvents = pgTable(
     processedAt: time('processed_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.provider, t.eventId] })],
+)
+
+/** Наборы монет за деньги. После удаления аккаунта строка остаётся без игрока: она нужна для споров и учёта. */
+export const coinPurchases = pgTable(
+  'coin_purchases',
+  {
+    id: id(),
+    userId: uuid('user_id').references(() => user.id),
+    checkoutId: uuid('checkout_id')
+      .notNull()
+      .references(() => billingCheckouts.id),
+    provider: text('provider').notNull(),
+    transactionId: text('transaction_id').notNull(),
+    packId: text('pack_id').notNull(),
+    coins: integer('coins').notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    currency: text('currency').notNull(),
+    status: text('status').$type<CoinPurchase['status']>().notNull(),
+    /** Сколько монет забрано из-за возвратов, считая ушедшие в долг. */
+    coinsRevoked: integer('coins_revoked').notNull().default(0),
+    /** null: возврат пришёл раньше оплаты. */
+    paidAt: time('paid_at'),
+    /** Сервис принял просьбу о возврате. Без этого просьбу повторяем. */
+    refundAskedAt: time('refund_asked_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('coin_purchases_transaction').on(t.provider, t.transactionId),
+    index('coin_purchases_user').on(t.userId, t.id),
+    check('coin_purchases_revoked', sql`${t.coinsRevoked} between 0 and ${t.coins}`),
+  ],
+)
+
+/** Возвраты и споры по наборам. Один и тот же сервис может прислать в нескольких событиях. */
+export const coinAdjustments = pgTable(
+  'coin_adjustments',
+  {
+    provider: text('provider').notNull(),
+    adjustmentId: text('adjustment_id').notNull(),
+    purchaseId: uuid('purchase_id')
+      .notNull()
+      .references(() => coinPurchases.id),
+    type: text('type').$type<'refund' | 'chargeback' | 'chargeback_reverse'>().notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Спор и его отмена могут прийти под одним номером.
+    primaryKey({ columns: [t.provider, t.adjustmentId, t.type] }),
+    index('coin_adjustments_purchase').on(t.purchaseId),
+  ],
 )
 
 /** Готовые разборы партий. По ним же считается, сколько игрок уже разобрал. */
@@ -585,8 +644,18 @@ export const chatMessages = pgTable(
 
 export const wallets = pgTable(
   'wallets',
-  { userId: userRef().primaryKey(), balance: bigint('balance', { mode: 'number' }).notNull().default(0) },
-  (t) => [check('wallets_balance', sql`${t.balance} >= 0`)],
+  {
+    userId: userRef().primaryKey(),
+    balance: bigint('balance', { mode: 'number' }).notNull().default(0),
+    /** Деньги за набор вернули, а монеты уже потрачены. Пока долг есть, магазин закрыт. */
+    coinDebt: bigint('coin_debt', { mode: 'number' }).notNull().default(0),
+    /** Второй спор с банком закрывает покупку монет. Снимаем вручную. */
+    coinsBlocked: boolean('coins_blocked').notNull().default(false),
+  },
+  (t) => [
+    check('wallets_balance', sql`${t.balance} >= 0`),
+    check('wallets_coin_debt', sql`${t.coinDebt} >= 0`),
+  ],
 )
 
 export const topups = pgTable(
@@ -621,7 +690,7 @@ export const walletEntries = pgTable(
     topupId: uuid('topup_id').references(() => topups.id),
     /** Фон в прежних покупках. Новые пишут item. */
     backgroundId: text('background_id'),
-    /** Покупка: «вид:id». Уровень и сундук: номер. Задание: «id:цель». Достижение: «цепочка:ступень». Сезон: «сезон:шаг». */
+    /** Покупка: «вид:id». Уровень и сундук: номер. Задание: «id:цель». Достижение: «цепочка:ступень». Сезон: «сезон:шаг». Монеты за деньги: «сумма:валюта». */
     item: text('item'),
     idempotencyKey: text('idempotency_key').notNull(),
     createdAt: createdAt(),

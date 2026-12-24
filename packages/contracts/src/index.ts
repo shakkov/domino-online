@@ -7,13 +7,15 @@ export const START_RATING = 1500
 /** Готовые кнопки. Поставить можно любую целую сумму от MIN_STAKE до MAX_STAKE. */
 export const STAKES = [50, 100, 250, 500, 1000] as const
 export const MIN_STAKE = 50
-export const MAX_STAKE = 10_000
+export const MAX_STAKE = 20_000
 export const AVATAR_COUNT = 6
 export const TOPUP_MIN = 100
 export const TOPUP_MAX = 10_000
 export const TOPUP_DAY_LIMIT = 10_000
 export const SIGNUP_BONUS = 1_000
 /** Ежедневный бонус: семь шагов по кругу, пропуск дня ничего не сбрасывает. */
+/** Монеты за шаг сезона: первая, вторая и третья десятка. */
+export const SEASON_COINS = [40, 60, 80] as const
 export const BONUS_STEPS = [30, 40, 50, 60, 70, 80, 120] as const
 /** Опыт за партию. botGames: сколько партий с ботом за день его дают. */
 export const MATCH_XP = { human: 20, win: 10, draw: 5, bot: 10, botGames: 3 }
@@ -62,6 +64,10 @@ export const AD_FREE_MATCHES = 3
 /** Подписка «Дубль+». */
 export const PLUS_PLANS = ['year', 'month'] as const
 export type PlusPlanId = (typeof PLUS_PLANS)[number]
+/** На сколько можно купить монет за 30 дней, в сотых долях доллара. */
+export const COINS_MONTH_LIMIT = 100_00
+/** Столько дней нетронутый набор можно вернуть. */
+export const COINS_REFUND_DAYS = 14
 /** Сколько партий можно разобрать: с подпиской за день, без неё за неделю. */
 export const ANALYSES = { plus: 20, free: 1 }
 /** Сколько наборов вида можно сохранить. */
@@ -90,6 +96,10 @@ export const errorCodes = [
   'ALREADY_SUBSCRIBED',
   'BILLING_UNAVAILABLE',
   'PAYMENT_PENDING',
+  'COINS_UNAVAILABLE',
+  'COINS_LIMIT',
+  'COINS_DEBT',
+  'REFUND_UNAVAILABLE',
   'ANALYSIS_LIMIT',
   'ANALYSIS_BUSY',
   'ANALYSIS_UNAVAILABLE',
@@ -218,7 +228,11 @@ export const replaceQuestSchema = z.strictObject({
   period: z.enum(PERIODS),
   slot: z.number().int().min(1).max(5),
 })
-export const checkoutSchema = z.strictObject({ plan: z.enum(PLUS_PLANS) })
+/** Цену и число монет клиент не присылает: их знает сервер. */
+export const checkoutSchema = z.union([
+  z.strictObject({ plan: z.enum(PLUS_PLANS) }),
+  z.strictObject({ kind: z.literal('coins'), packId: z.string().max(40) }),
+])
 export const plusBadgeSchema = z.strictObject({ show: z.boolean() })
 /** Окно, которое больше не показываем: скин месяца или конец подписки. */
 export const plusSeenSchema = z.strictObject({ what: z.enum(['month', 'end']) })
@@ -289,6 +303,8 @@ export type Me = {
   ratings: Record<Game, { rating: number; games: number }>
   createdAt: string
   balance: number
+  /** Монеты, которые нужно вернуть за возвращённые деньги. Пока они есть, магазин закрыт. */
+  coinDebt: number
   topupRemaining: number
   activeMatchId: string | null
   /** Комната, которую игрок открыл и в которой ждёт друга. */
@@ -442,6 +458,12 @@ export type WalletKind =
   | 'payout'
   | 'refund'
   | 'purchase'
+  /** Набор монет за деньги. */
+  | 'coin_purchase'
+  /** Деньги за набор вернули. Со знаком плюс: монеты вернулись, возврат не состоялся. */
+  | 'coin_refund'
+  /** Игрок погасил долг за монеты, которые успел потратить до возврата денег. */
+  | 'coin_debt'
   | 'daily_bonus'
   | 'quest'
   | 'level'
@@ -458,6 +480,8 @@ export type WalletEntry = {
   /** Игра, за которую удержана или выплачена ставка. */
   game: Game | null
   cancelled: boolean
+  /** Деньги за набор монет или вернувшиеся за него, amount в сотых долях. Только у coin_purchase и coin_refund. */
+  payment: { amount: number; currency: string } | null
   /** Что куплено. Только у purchase. */
   item: ItemRef | null
   /** За какой уровень награда или сундук. Только у level и chest. */
@@ -652,6 +676,37 @@ export type PlusInfo = {
   /** Скины второй дорожки этого сезона. */
   track: { owned: number; total: number }
 }
+/** amount в сотых долях валюты. */
+export type CoinPack = { id: string; coins: number; amount: number; currency: string }
+export type CoinPurchase = {
+  id: string
+  /** Номер, который сервер дал при переходе к оплате. */
+  checkoutId: string
+  packId: string
+  coins: number
+  amount: number
+  currency: string
+  /** refunding: ждём сервис оплаты. disputed: деньги оспорили в банке. */
+  status: 'paid' | 'refunding' | 'partially_refunded' | 'refunded' | 'disputed'
+  paidAt: string
+  /** До какого времени набор можно вернуть. null: уже нельзя. */
+  refundUntil: string | null
+}
+export type CoinsInfo = {
+  /** false: наборы видны, купить пока нельзя. */
+  available: boolean
+  /** Продажи закрыты этому игроку: деньги за монеты оспаривали дважды. */
+  blocked: boolean
+  packs: CoinPack[]
+  monthLimit: number
+  monthSpent: number
+  /** Предел выбран: когда снова можно купить хотя бы самый маленький набор. */
+  limitedUntil: string | null
+  /** Столько монет нужно вернуть, прежде чем магазин откроется снова. */
+  debt: number
+  /** Последние покупки, новые сверху. */
+  purchases: CoinPurchase[]
+}
 export type LookSet = { id: string; name: string; items: Equipped }
 /** limit: сколько наборов можно сохранить и поставить, считая с первого. */
 export type LookSets = { sets: LookSet[]; limit: number }
@@ -817,6 +872,9 @@ export type ServerEvents = {
   'rematch:pause': (data: RematchPause) => void
   'chat:message': (data: ChatMessage) => void
   'wallet:balance': (data: { balance: number }) => void
+  /** Покупки, возвраты или долг изменились. */
+  'coins:updated': (data: Record<string, never>) => void
+  'coins:credited': (data: { packId: string; coins: number }) => void
   'progress:updated': (data: ProgressUpdate) => void
   /** Подписка изменилась: доступ, срок или предметы нужно перечитать. */
   'plus:updated': (data: Record<string, never>) => void

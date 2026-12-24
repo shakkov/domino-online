@@ -63,7 +63,7 @@ test('своя ставка: разряды, границы, ошибка пос
   await expect(page.getByText('На счёте 1 000 монет. Введите сумму не больше этой')).toBeVisible()
   await expect(seek(page)).toBeDisabled()
   await field.fill('100000')
-  await expect(page.getByText('Самая большая ставка 10 000 монет.')).toBeVisible()
+  await expect(page.getByText('Самая большая ставка 20 000 монет.')).toBeVisible()
 
   await field.fill('777')
   await seek(page).click()

@@ -7,7 +7,7 @@ import { queries } from '../lib/api.ts'
 import { money } from '../lib/format.ts'
 import { useTyping } from '../lib/hooks.ts'
 import { Icon } from './icons.tsx'
-import { Coin, Count, FramedAvatar, Level, Logo } from './ui.tsx'
+import { Coin, Count, FramedAvatar, Level, Logo, PlusMark } from './ui.tsx'
 
 const SECTIONS = [
   { to: '/lobby', icon: 'play', label: 'Играть', id: 'lobby' },
@@ -16,6 +16,9 @@ const SECTIONS = [
   { to: '/profile', icon: 'user', label: 'Кабинет', id: 'profile' },
 ] as const
 export type Section = (typeof SECTIONS)[number]['id']
+
+/** С такого баланса слову «Дубль+» в шапке уже нет места. */
+const WIDE_BALANCE = 100_000
 
 type Props = { section?: Section; children: ReactNode; overlay?: ReactNode; loading?: boolean }
 
@@ -51,6 +54,14 @@ export function Shell({ section, children, overlay, loading }: Props) {
             </Link>
           ) : (
             <>
+              <Link
+                className={`hpl ${me?.plus.active ? 'isp' : ''}`}
+                to="/plus"
+                aria-label={me?.plus.active ? 'Дубль+, подписка активна' : 'Дубль+'}
+              >
+                <PlusMark size={26} plain />
+                {(me?.balance ?? 0) < WIDE_BALANCE && <span>Дубль+</span>}
+              </Link>
               <Link
                 className="bal"
                 to="/wallet"

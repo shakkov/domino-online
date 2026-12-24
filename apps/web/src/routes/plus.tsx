@@ -1,4 +1,4 @@
-import type { ItemRef, Me, PlusInfo, PlusPlanId } from '@domino/contracts'
+import type { ItemRef, Me, PlusInfo, PlusPlan, PlusPlanId } from '@domino/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useId, useState } from 'react'
@@ -7,7 +7,7 @@ import { useHoldToasts } from '../features/progress/rewards.ts'
 import { api, patchMe, queries, queryClient } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { longDate, plural } from '../lib/format.ts'
-import { chosenPlan } from '../lib/session.ts'
+import { chosenPlan, returnTo } from '../lib/session.ts'
 import { toast } from '../lib/toast.ts'
 import { Tile } from '../ui/domino.tsx'
 import { Icon, type IconName } from '../ui/icons.tsx'
@@ -18,7 +18,75 @@ import { Alert, BackLink, Button, Dialog, LoadError, PlusMark, Skeleton, Switch 
 /** Как часто спрашиваем о подтверждении, если уведомление потерялось. */
 const ASK_EVERY = 3_000
 
+const INTRO = 'Играйте без рекламы и разбирайте свои партии. На раздачу, кубики и рейтинг подписка не влияет.'
+
+/** Кто ещё не вошёл, видит, что даёт подписка, и сначала создаёт аккаунт. */
 export function Plus() {
+  return useQuery({ ...queries.me, enabled: false }).data ? <MyPlus /> : <GuestPlus />
+}
+
+function GuestPlus() {
+  const { data, isPending } = useQuery(queries.plans)
+  const [first, second] = [...(data?.plans ?? [])].sort((a, b) => b.amount - a.amount)
+  const back = () => returnTo.set('/plus')
+  const cost = (p: PlusPlan) => `${price(p.amount, p.currency)} ${TERM[p.id].per}`
+  return (
+    <Shell>
+      <main className="main">
+        <Head />
+        <div className="two">
+          <Features skins={6} />
+          <section className="panel col" style={{ alignSelf: 'start' }}>
+            {isPending ? (
+              <Skeleton height={96} radius={16} />
+            ) : first ? (
+              <>
+                <h2>{cost(first)}</h2>
+                <p>
+                  {second && `Или ${cost(second)}. `}Подписка привязана к аккаунту, поэтому сначала создайте
+                  его.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2>Скоро</h2>
+                <p>Мы готовим оплату. Играть можно уже сейчас, бесплатно.</p>
+              </>
+            )}
+            <Link className="b big full" to="/signup" onClick={back}>
+              Создать аккаунт
+            </Link>
+            <p className="mute sm">
+              Уже есть аккаунт?{' '}
+              <Link to="/login" onClick={back}>
+                Войти
+              </Link>
+            </p>
+          </section>
+        </div>
+      </main>
+    </Shell>
+  )
+}
+
+const Head = () => (
+  <section className="phd">
+    <div className="col" style={{ gap: 12 }}>
+      <h1 className="row" style={{ gap: 12 }}>
+        <PlusMark size={44} plain />
+        Дубль+
+      </h1>
+      <p style={{ fontSize: 18 }}>{INTRO}</p>
+    </div>
+    <div className="pim" aria-hidden="true">
+      <Tile a={6} b={6} skin="garland" />
+      <Tile a={5} b={4} skin="jan" />
+      <ItemPicture kind="checkers" id="wreath" scale={1.5} />
+    </div>
+  </section>
+)
+
+function MyPlus() {
   const me = useQuery(queries.me).data
   const info = useQuery(queries.plus)
   const { payment } = useSearch({ strict: false })
@@ -35,22 +103,7 @@ export function Plus() {
             </h1>
           </div>
         ) : (
-          <section className="phd">
-            <div className="col" style={{ gap: 12 }}>
-              <h1 className="row" style={{ gap: 12 }}>
-                <PlusMark size={44} plain />
-                Дубль+
-              </h1>
-              <p style={{ fontSize: 18 }}>
-                Играйте без рекламы и разбирайте свои партии. На раздачу, кубики и рейтинг подписка не влияет.
-              </p>
-            </div>
-            <div className="pim" aria-hidden="true">
-              <Tile a={6} b={6} skin="garland" />
-              <Tile a={5} b={4} skin="jan" />
-              <ItemPicture kind="checkers" id="wreath" scale={1.5} />
-            </div>
-          </section>
+          <Head />
         )}
         {me && info.data ? (
           active ? (
@@ -70,8 +123,7 @@ export function Plus() {
 
 // ---- что входит и оплата
 
-function Offer({ info }: { info: PlusInfo }) {
-  const { track, plans } = info
+function Features({ skins }: { skins: number }) {
   const rows: [string, string, string][] = [
     ['Реклама', 'После партий и в лобби', 'Нет'],
     ['Разбор партий', '1 в неделю', 'До 20 в день'],
@@ -79,37 +131,43 @@ function Offer({ info }: { info: PlusInfo }) {
     [
       'Награды сезона',
       'Одна дорожка',
-      track.total ? `Две, ещё ${track.total} ${plural(track.total, 'скин', 'скина', 'скинов')}` : 'Две',
+      skins ? `Две, ещё ${skins} ${plural(skins, 'скин', 'скина', 'скинов')}` : 'Две',
     ],
     ['Скин месяца', 'Нет', 'Каждый месяц новый, остаётся навсегда'],
     ['Наборы вида', '1', '5'],
     ['Значок у ника', 'Нет', 'Есть, можно скрыть'],
   ]
   return (
-    <div className="two">
-      <section className="col">
-        <h2>Что входит</h2>
-        <table className="ptb">
-          <thead>
-            <tr>
-              <th scope="col">
-                <span className="vh">Возможность</span>
-              </th>
-              <th scope="col">Бесплатно</th>
-              <th scope="col">Дубль+</th>
+    <section className="col">
+      <h2>Что входит</h2>
+      <table className="ptb">
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="vh">Возможность</span>
+            </th>
+            <th scope="col">Бесплатно</th>
+            <th scope="col">Дубль+</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([title, free, plus]) => (
+            <tr key={title}>
+              <th scope="row">{title}</th>
+              <td>{free}</td>
+              <td>{plus}</td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map(([title, free, plus]) => (
-              <tr key={title}>
-                <th scope="row">{title}</th>
-                <td>{free}</td>
-                <td>{plus}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+function Offer({ info: { track, plans } }: { info: PlusInfo }) {
+  return (
+    <div className="two">
+      <Features skins={track.total} />
       <section className="ppl">
         {plans.length ? (
           <Plans plans={plans} />
