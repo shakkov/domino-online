@@ -66,7 +66,9 @@ export const profilePatchSchema = z.strictObject({
     .min(0)
     .max(AVATAR_COUNT - 1),
 })
-export const deleteAccountSchema = z.strictObject({ password: z.string().min(1).max(PASSWORD_MAX) })
+export const deleteAccountSchema = z.strictObject({
+  password: z.string().min(1).max(PASSWORD_MAX, 'Пароль не подошёл'),
+})
 export const topupSchema = z.strictObject({
   amount: z.number().int().min(TOPUP_MIN).max(TOPUP_MAX),
   clientKey: z.uuid(),

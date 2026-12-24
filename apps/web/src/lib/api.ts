@@ -25,6 +25,7 @@ export type FailureCode =
   | 'INVALID_TOKEN'
   | 'INVALID_EMAIL'
   | 'PASSWORD_TOO_SHORT'
+  | 'PASSWORD_TOO_LONG'
 
 export class ApiFailure extends Error {
   readonly code: FailureCode

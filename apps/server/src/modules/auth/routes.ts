@@ -90,7 +90,15 @@ export function authRoutes({ app, auth, db, config, toHeaders }: Options) {
     if (!isPath(path)) throw new AppError('NOT_FOUND')
     const checked = SCHEMAS[path].safeParse(req.body ?? {})
     if (!checked.success) {
-      const code = FIELD_CODES[String(checked.error.issues[0]?.path[0])] ?? 'VALIDATION_FAILED'
+      const issue = checked.error.issues[0]
+      const field = String(issue?.path[0])
+      // При входе такой пароль просто неверный: у аккаунта его быть не может.
+      if (path === 'sign-in/email' && field === 'password') {
+        const wrong = 'INVALID_EMAIL_OR_PASSWORD'
+        return reply.status(401).send({ code: wrong, message: wrong })
+      }
+      const long = issue?.code === 'too_big' && /password/i.test(field)
+      const code = long ? 'PASSWORD_TOO_LONG' : (FIELD_CODES[field] ?? 'VALIDATION_FAILED')
       return reply.status(400).send({ code, message: code })
     }
     const body = checked.data

@@ -7,7 +7,10 @@ import type { Auth } from '../auth/auth.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 
 /** За этими именами игра говорит сама, игроку их не отдаём. Записаны в виде, который даёт skeleton. */
-const RESERVED = ['бот', 'bot', 'удаленный игрок', 'админ', 'admin', 'поддержка', 'support', 'дубль']
+const RESERVED = [
+  ...['бот', 'bot', 'удаленный игрок', 'дубль', 'поддержка', 'support'],
+  ...['админ', 'администратор', 'admin', 'administrator', 'модер', 'модератор', 'moderator'],
+]
 const LOOKALIKE: Record<string, string> = {
   ...{ a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' },
   ...{ u: 'и', r: 'г', n: 'п', g: 'д', 0: 'о', 3: 'з', 6: 'б', ё: 'е', і: 'и', i: 'и', l: 'л' },

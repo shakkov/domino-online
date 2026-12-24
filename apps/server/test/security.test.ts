@@ -128,7 +128,11 @@ describe('почта и пароль', () => {
     const other = w.newPlayer()
     const again = (data: object) => other.http('POST', '/api/auth/sign-up/email', { name: 'x', ...data })
     expect((await again({ email: p.email, password: '1' })).body.code).toBe('PASSWORD_TOO_SHORT')
-    expect((await again({ email: p.email, password: 'x'.repeat(129) })).status).toBe(400)
+    expect((await again({ email: p.email, password: 'x'.repeat(129) })).body.code).toBe('PASSWORD_TOO_LONG')
+    expect(
+      (await other.http('POST', '/api/auth/sign-in/email', { email: p.email, password: 'x'.repeat(129) }))
+        .body.code,
+    ).toBe('INVALID_EMAIL_OR_PASSWORD')
     expect(
       (await other.http('POST', '/api/auth/sign-up/email', { email: p.email, password: PASSWORD })).status,
     ).toBe(400)
@@ -265,7 +269,18 @@ describe('данные', () => {
       'Удалённый_игрок',
       'удаленныйигрок',
     ]
-    for (const nickname of [...taken, 'Админ', 'Admin', 'Aдмин', 'Поддержка', 'Дубль', 'Дy6ль']) {
+    for (const nickname of [
+      ...taken,
+      'Админ',
+      'Admin',
+      'Aдмин',
+      'Поддержка',
+      'Дубль',
+      'Администратор',
+      'Mодератор',
+      'Moderator',
+      'Дy6ль',
+    ]) {
       const res = await p.http('PATCH', '/api/me/profile', { nickname, avatarId: 0 })
       expect([nickname, res.body.code]).toEqual([nickname, 'NICKNAME_TAKEN'])
     }

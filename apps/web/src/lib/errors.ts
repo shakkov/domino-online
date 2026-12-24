@@ -1,3 +1,4 @@
+import { PASSWORD_MAX, PASSWORD_MIN } from '@domino/contracts'
 import { type FailureCode, failureOf } from './api.ts'
 
 const TEXTS: Partial<Record<FailureCode, string>> = {
@@ -12,6 +13,8 @@ const TEXTS: Partial<Record<FailureCode, string>> = {
   ROOM_HOST_AWAY: 'Хозяин стола отошёл. Попросите его вернуться в игру и попробуйте ещё раз.',
   RATE_LIMITED: 'Слишком часто. Подождите минуту.',
   OFFLINE: 'Сервер не отвечает. Проверьте связь и попробуйте ещё раз.',
+  PASSWORD_TOO_SHORT: `Пароль короче ${PASSWORD_MIN} символов.`,
+  PASSWORD_TOO_LONG: `Пароль длиннее ${PASSWORD_MAX} символов.`,
   INVALID_EMAIL: 'Нужен адрес вида name@example.com',
 }
 

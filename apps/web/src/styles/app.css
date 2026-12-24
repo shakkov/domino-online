@@ -2,6 +2,10 @@
 body {
   margin: 0;
 }
+/* Safari на iPhone красит полосы за часами и адресной строкой в фон страницы. Цвет тот же, что --table. */
+body:has(.stage, .game) {
+  background: #1a2fb0;
+}
 .z button {
   font-family: inherit;
 }

@@ -64,7 +64,9 @@ docker build -t domino-online .
 | `BETTER_AUTH_SECRET`     | `openssl rand -base64 32`                                                         |
 | `DATABASE_URL`           | Пользователь базы для сервера. Первый запуск создаст его и выдаст урезанные права |
 | `MIGRATION_DATABASE_URL` | Владелец базы, только для миграций                                                |
-| `TRUSTED_PROXIES`        | IP или CIDR прокси. Он должен сам ставить `X-Forwarded-For` и `X-Forwarded-Proto` |
+| `TRUSTED_PROXIES`        | IP или CIDR прокси, см. ниже                                                      |
 | `SMTP_URL`, `MAIL_FROM`  | Почта                                                                             |
+
+Прокси должен сам дописывать адрес клиента в `X-Forwarded-For` и ставить `X-Forwarded-Proto`, а не пропускать эти заголовки как есть. Иначе посетитель подставит любой адрес и обойдёт пределы на вход и регистрацию. В nginx это `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` и `proxy_set_header X-Forwarded-Proto $scheme;`. Ещё прокси должен пропускать WebSocket.
 
 С http, секретом для разработки или `ALLOW_SIMULATED_FAILURES=true` сервер в production не запустится. Сервер рассчитан на один экземпляр: идущие партии живут в его памяти.
