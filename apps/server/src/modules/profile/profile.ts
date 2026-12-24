@@ -12,6 +12,7 @@ import {
   rooms,
   session,
   user,
+  userBackgrounds,
 } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Wallet } from '../wallet/wallet.ts'
@@ -114,6 +115,7 @@ export class Profiles {
       activeMatchId: active?.id ?? null,
       recovery: !recovery ? 'none' : recovery.confirmedAt ? 'saved' : 'unconfirmed',
       openRoom: room ?? null,
+      background: profile.backgroundId,
     }
   }
 
@@ -314,11 +316,12 @@ export class Profiles {
       if (playing.length) throw new AppError('ALREADY_IN_MATCH')
       await tx
         .update(profiles)
-        .set({ nickname: null, avatarId: 0, deletedAt: new Date() })
+        .set({ nickname: null, avatarId: 0, backgroundId: 'dusk', deletedAt: new Date() })
         .where(eq(profiles.userId, userId))
       await tx.delete(session).where(eq(session.userId, userId))
       await tx.delete(account).where(eq(account.userId, userId))
       await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId))
+      await tx.delete(userBackgrounds).where(eq(userBackgrounds.userId, userId))
       await tx
         .update(user)
         .set({

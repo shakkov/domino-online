@@ -6,6 +6,7 @@ import { GAME_NAME } from '../features/match/texts.ts'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { lowerFirst, money, signed, when } from '../lib/format.ts'
+import { feltName } from '../ui/felts.tsx'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import {
@@ -28,6 +29,7 @@ const KINDS: Record<WalletEntry['kind'], { icon: IconName; tone: string; title: 
   stake_hold: { icon: 'down', tone: '', title: 'Ставка в партии' },
   topup: { icon: 'plus', tone: 'y', title: 'Пополнение' },
   refund: { icon: 'undo', tone: '', title: 'Возврат ставки' },
+  purchase: { icon: 'felt', tone: '', title: 'Фон стола' },
   signup_bonus: { icon: 'gift', tone: 'y', title: 'Подарок за регистрацию' },
 }
 
@@ -50,7 +52,7 @@ function EntryRow({ entry }: { entry: WalletEntry }) {
         <Icon name={icon} />
       </span>
       <div>
-        <b>{title}</b>
+        <b>{entry.backgroundId ? `Фон «${feltName(entry.backgroundId)}»` : title}</b>
         <div className="mute sm">{[when(entry.createdAt), about(entry)].filter(Boolean).join(' · ')}</div>
       </div>
       <span className="hide" />

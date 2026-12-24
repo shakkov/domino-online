@@ -5,6 +5,28 @@ body {
 /* Safari на iPhone красит полосы за часами и адресной строкой в фон страницы. Цвет тот же, что --table. */
 body:has(.stage, .game) {
   background: #1a2fb0;
+  transition: background-color 0.2s;
+}
+body:has(.game[data-felt="dusk"]) {
+  background: #222d3f;
+}
+body:has(.game[data-felt="felt"]) {
+  background: #173a2f;
+}
+body:has(.game[data-felt="asphalt"]) {
+  background: #2b2d31;
+}
+body:has(.game[data-felt="walnut"]) {
+  background: #37281f;
+}
+body:has(.game[data-felt="plum"]) {
+  background: #35223e;
+}
+body:has(.game[data-felt="sea"]) {
+  background: #0f3741;
+}
+body:has(.game[data-felt="carpet"]) {
+  background: #27253d;
 }
 .z button {
   font-family: inherit;
@@ -78,9 +100,30 @@ body:has(.stage, .game) {
 .z .stage {
   min-height: 100dvh;
 }
-.z:has(.game),
 .z:has(.stage) {
   background: var(--table);
+}
+/* Стол бывает разного цвета, его показывает фон страницы */
+.z:has(.game) {
+  background: transparent;
+}
+/* Смена фона стола. Движение отключает ui.css */
+.z .game,
+.z .fpv,
+.z [data-felt] .tbl,
+.z [data-felt] .tm,
+.z .side section {
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.z .game .nb :is(rect, path),
+.z .fpv .nb :is(rect, path) {
+  transition: fill 0.2s;
+}
+/* Панель фонов: у стола под ней свои кнопки, окна поверх неё обычные */
+.z .ov.fo > dialog {
+  pointer-events: auto;
 }
 .z .tm.spend small {
   display: inline;
@@ -516,4 +559,14 @@ body:has(.stage, .game) {
 
 .z .set > .link {
   flex: none;
+}
+/* Пять кнопок в шапке партии: на узком экране слову «Банк» места нет, монета говорит сама */
+@container z (max-width: 380px) {
+  .z .gt {
+    gap: 4px;
+    padding-left: 12px;
+  }
+  .z .gt .bank .mute {
+    display: none;
+  }
 }

@@ -298,7 +298,9 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
     },
     base: () => base,
     async balance(p: Player) {
-      return (await p.http('GET', '/api/me')).body.balance as number
+      const { status, body } = await p.http('GET', '/api/me')
+      if (status !== 200) throw new Error(`GET /api/me: ${status} ${JSON.stringify(body)}`)
+      return body.balance as number
     },
   }
 }

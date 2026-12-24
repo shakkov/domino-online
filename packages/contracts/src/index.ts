@@ -34,6 +34,8 @@ export const errorCodes = [
   'VALIDATION_FAILED',
   'NICKNAME_TAKEN',
   'INSUFFICIENT_FUNDS',
+  'PRICE_CHANGED',
+  'BACKGROUND_NOT_OWNED',
   'TOPUP_LIMIT_EXCEEDED',
   'TOPUP_FAILED',
   'ALREADY_IN_MATCH',
@@ -51,7 +53,13 @@ export const errorCodes = [
   'INTERNAL',
 ] as const
 export type ErrorCode = (typeof errorCodes)[number]
-export type ApiError = { code: ErrorCode; message: string; fields?: Record<string, string> }
+export type ApiError = {
+  code: ErrorCode
+  message: string
+  fields?: Record<string, string>
+  /** Только у PRICE_CHANGED: сколько фон стоит сейчас. */
+  price?: number
+}
 
 // ---- входные данные
 
@@ -133,6 +141,9 @@ export const topupSchema = z.strictObject({
 })
 export const createRoomSchema = z.strictObject({ game: gameSchema, stake: stakeSchema })
 export const botMatchSchema = z.strictObject({ game: gameSchema })
+/** Цена, которую видел игрок: дороже без нового согласия не продаём. */
+export const purchaseSchema = z.strictObject({ price: z.number().int().min(0) })
+export const backgroundSchema = z.strictObject({ id: z.string().max(40) })
 export const matchResultFilter = z.enum(['win', 'loss', 'draw'])
 export const walletKindFilter = z.enum(['match', 'topup'])
 
@@ -192,6 +203,8 @@ export type Me = {
   /** Код восстановления: нет, выдан, игрок подтвердил, что записал. */
   recovery: 'none' | 'unconfirmed' | 'saved'
   openRoom: { code: string; game: Game; stake: number } | null
+  /** Фон стола. */
+  background: string
 }
 export type Stats = {
   rating: number
@@ -261,7 +274,7 @@ export type NardyDetail = MatchSummary &
     deal: (Proof & { rolls: { n: number; seat: Seat | null; dice: Dice }[] }) | null
   }
 export type MatchDetail = DominoDetail | NardyDetail
-export type WalletKind = 'signup_bonus' | 'topup' | 'stake_hold' | 'payout' | 'refund'
+export type WalletKind = 'signup_bonus' | 'topup' | 'stake_hold' | 'payout' | 'refund' | 'purchase'
 export type WalletEntry = {
   id: string
   kind: WalletKind
@@ -271,8 +284,13 @@ export type WalletEntry = {
   /** Игра, за которую удержана или выплачена ставка. */
   game: Game | null
   cancelled: boolean
+  /** Фон, купленный этой операцией. */
+  backgroundId: string | null
   createdAt: string
 }
+export type Background = { id: string; price: number; owned: boolean }
+export type Backgrounds = { items: Background[]; selected: string }
+export type BackgroundPurchase = { selected: string; balance: number }
 export type TopupResult = { balance: number; amount: number; topupRemaining: number }
 export type RoomInfo = {
   code: string

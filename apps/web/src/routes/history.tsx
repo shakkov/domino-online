@@ -11,6 +11,7 @@ import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, plural, signed, when } from '../lib/format.ts'
 import { savedFair } from '../lib/session.ts'
 import { TableChain, tileName, toChain } from '../ui/domino.tsx'
+import { feltOf } from '../ui/felts.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Board, BorneOff, positionOf, RollItem } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
@@ -88,7 +89,7 @@ function DominoReview({ m }: { m: DominoDetail }) {
   const chain = toChain(m.chain, m.opening)
   return (
     <>
-      <div className="tbl" style={{ height: 380, flex: 'none' }}>
+      <div className="tbl" data-felt={useFelt()} style={{ height: 380, flex: 'none' }}>
         {chain ? (
           <div className="ch">
             <TableChain chain={chain} />
@@ -123,6 +124,9 @@ function DominoReview({ m }: { m: DominoDetail }) {
   )
 }
 
+/** Партию показываем на фоне, который выбран сейчас. */
+const useFelt = () => feltOf(useQuery(queries.me).data?.background)
+
 const FIRST_LINES = 12
 const boardLabel = 'Доска в конце партии'
 
@@ -133,7 +137,7 @@ function NardyReview({ m }: { m: NardyDetail }) {
   const pos = positionOf(m.points[m.you], m.points[rival])
   return (
     <>
-      <div className="nb big">
+      <div className="nb big" data-felt={useFelt()}>
         <div className="ch">
           <Board pos={pos} off={[m.off[m.you], m.off[rival]]} label={boardLabel} />
         </div>

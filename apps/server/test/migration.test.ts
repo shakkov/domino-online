@@ -57,7 +57,7 @@ it('обновление базы сохраняет рейтинг, стати�
       players: (await pool.query('select * from match_players order by match_id, seat')).rows,
       events: (await pool.query('select * from match_events')).rows,
       wallets: (await pool.query('select * from wallets order by 1')).rows,
-      entries: (await pool.query('select * from wallet_entries')).rows,
+      entries: (await pool.query(`select to_jsonb(e) - 'background_id' row from wallet_entries e`)).rows,
     })
     const numbers = 'user_id, rating, games, wins, losses, draws, streak, best_streak'
     const stats = (await pool.query(`select ${numbers} from profiles order by 1`)).rows
@@ -74,6 +74,11 @@ it('обновление базы сохраняет рейтинг, стати�
       `select column_default from information_schema.columns where column_name = 'game' and table_name in ('matches', 'rooms')`,
     )
     expect(columns).toEqual([{ column_default: null }, { column_default: null }])
+    // Фон у прежних игроков тоже новый, а старые записи журнала его не получают.
+    const felts = await pool.query(
+      'select background_id from profiles union all select background_id from wallet_entries',
+    )
+    expect(felts.rows.map((r) => r.background_id)).toEqual(['dusk', 'dusk', 'dusk', null])
     expect((await pool.query('select nickname from profiles order by user_id')).rows[0]).toEqual({
       nickname: 'один',
     })

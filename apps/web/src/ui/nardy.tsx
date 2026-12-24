@@ -154,7 +154,7 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
       <g key={p}>
         <path
           d={`M${r1(cx - w)} ${y0}L${r1(cx - w * 0.18)} ${tip}Q${curve}L${r1(cx + w)} ${y0}Z`}
-          fill={targets.includes(p) ? YELLOW : p % 2 ? '#A9B6F5' : '#14248C'}
+          style={{ fill: targets.includes(p) ? YELLOW : p % 2 ? 'var(--gl, #A9B6F5)' : 'var(--gd, #14248C)' }}
         />
         <text
           x={r1(cx)}
@@ -163,7 +163,7 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
           fontWeight="600"
           fontFamily="Golos Text,sans-serif"
           textAnchor="middle"
-          fill="#DCE1FF"
+          style={{ fill: 'var(--gs, #DCE1FF)' }}
         >
           {p}
         </text>
@@ -247,7 +247,7 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
           width={box.width}
           height={r1(box.height)}
           rx={tall ? 6 : 10}
-          fill={hot ? YELLOW : INK}
+          style={{ fill: hot ? YELLOW : 'var(--ge, #0E1747)' }}
           fillOpacity={hot ? undefined : 0.45}
         />
         {Array.from({ length: off[rival ? 1 : 0] }, (_, i) => (
@@ -345,11 +345,21 @@ function BoardShape(props: BoardProps & { className: string; tall: boolean; deco
       viewBox={`0 0 ${W} ${H}`}
       {...(decorative ? { 'aria-hidden': true } : { role: points ? 'group' : 'img', 'aria-label': label })}
     >
-      <rect width={W} height={H} rx={round} fill={INK} />
-      <rect width={W} height={H - (tall ? 3 : 6)} rx={round} fill="#14248C" />
+      <rect width={W} height={H} rx={round} style={{ fill: 'var(--ge, #0E1747)' }} />
+      <rect width={W} height={H - (tall ? 3 : 6)} rx={round} style={{ fill: 'var(--gr, #14248C)' }} />
       {[F, x2].map((left) => (
         <g key={left}>
-          <rect x={r1(left)} y={iy} width={r1(hw)} height={ih} rx={tall ? 6 : 12} fill="#2440CE" />
+          {['var(--gf, #2440CE)', 'var(--gp, none)'].map((fill) => (
+            <rect
+              key={fill}
+              x={r1(left)}
+              y={iy}
+              width={r1(hw)}
+              height={ih}
+              rx={tall ? 6 : 12}
+              style={{ fill }}
+            />
+          ))}
           {[1, 2, 3, 4, 5].map((k) => (
             <path
               key={k}
@@ -409,7 +419,7 @@ export const BoardArt = ({ label, ...props }: Omit<BoardProps, 'label'> & { labe
 const position = (checkers: Record<number, number>) =>
   Array.from({ length: 25 }, (_, p): number => checkers[p] ?? 0)
 // Законная позиция из макета.
-const MIDDLE = position({
+export const MIDDLE = position({
   ...{ 24: 5, 21: 2, 19: 1, 17: 2, 14: 1, 10: 2, 8: 1, 5: 1 },
   ...{ 12: -4, 11: -1, 9: -1, 7: -2, 4: -1, 3: -1, 2: -1, 23: -2, 20: -1, 16: -1 },
 })

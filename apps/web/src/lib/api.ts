@@ -1,5 +1,7 @@
 import type {
   ApiError,
+  BackgroundPurchase,
+  Backgrounds,
   ErrorCode,
   Game,
   MatchDetail,
@@ -21,21 +23,26 @@ export type FailureCode = ErrorCode | 'OFFLINE'
 export class ApiFailure extends Error {
   readonly code: FailureCode
   readonly fields: Record<string, string>
-  constructor(code: FailureCode, fields: Record<string, string> = {}) {
+  /** Новая цена, если она изменилась. */
+  readonly price: number | undefined
+  constructor(code: FailureCode, fields: Record<string, string> = {}, price?: number) {
     super(code)
     this.name = 'ApiFailure'
     this.code = code
     this.fields = fields
+    this.price = price
   }
 }
 
 export const failureOf = (e: unknown) => (e instanceof ApiFailure ? e : new ApiFailure('INTERNAL'))
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** timeout: после него считаем, что связи нет, и сами узнаём, чем всё кончилось. */
+async function request<T>(method: string, path: string, body?: unknown, timeout?: number): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
       method,
+      ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}),
       ...(body === undefined
         ? {}
         : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
@@ -49,10 +56,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (data?.code === 'UNAUTHORIZED' && queryClient.getQueryData(queries.me.queryKey)) nav.sessionLost()
   if (res.status === 429) throw new ApiFailure('RATE_LIMITED')
   if (res.status >= 500 && !data?.code) throw new ApiFailure('OFFLINE')
-  throw new ApiFailure(data?.code ?? 'INTERNAL', data?.fields)
+  throw new ApiFailure(data?.code ?? 'INTERNAL', data?.fields, data?.price)
 }
 
-const post = <T = unknown>(path: string, body: unknown = {}) => request<T>('POST', path, body)
+const post = <T = unknown>(path: string, body: unknown = {}, timeout?: number) =>
+  request<T>('POST', path, body, timeout)
 
 export const api = {
   signUp: (nickname: string, password: string) =>
@@ -77,6 +85,10 @@ export const api = {
   room: (code: string) => request<RoomInfo>('GET', `/api/rooms/${encodeURIComponent(code)}`),
   joinRoom: (code: string) => post<{ matchId: string }>(`/api/rooms/${encodeURIComponent(code)}/join`),
   closeRoom: (code: string) => request('DELETE', `/api/rooms/${encodeURIComponent(code)}`),
+  backgrounds: () => request<Backgrounds>('GET', '/api/backgrounds'),
+  buyBackground: (id: string, price: number) =>
+    post<BackgroundPurchase>(`/api/backgrounds/${encodeURIComponent(id)}/purchase`, { price }, 15_000),
+  selectBackground: (id: string) => request<{ selected: string }>('PUT', '/api/me/background', { id }),
   playBot: (game: Game) => post<{ matchId: string }>('/api/matches/bot', { game }),
 }
 
@@ -114,6 +126,7 @@ export const queries = {
       initialPageParam: undefined as string | undefined,
       getNextPageParam: (last) => last.nextCursor ?? undefined,
     }),
+  backgrounds: queryOptions({ queryKey: ['backgrounds'], queryFn: api.backgrounds }),
   room: (code: string) =>
     queryOptions({ queryKey: ['room', code], queryFn: () => api.room(code), staleTime: 0, gcTime: 0 }),
 }

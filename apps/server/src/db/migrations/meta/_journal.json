@@ -29,6 +29,13 @@
       "when": 1798115424059,
       "tag": "0003_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798119584368,
+      "tag": "0004_backgrounds",
+      "breakpoints": true
     }
   ]
 }

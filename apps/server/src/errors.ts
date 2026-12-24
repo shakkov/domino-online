@@ -23,12 +23,18 @@ export class AppError extends Error {
   readonly fields: Record<string, string> | undefined
   /** Кого касается ошибка, если в операции участвуют двое. */
   readonly userId: string | undefined
-  constructor(code: ErrorCode, extra: { fields?: Record<string, string>; userId?: string } = {}) {
+  /** Нынешняя цена, если игрок видел другую. */
+  readonly price: number | undefined
+  constructor(
+    code: ErrorCode,
+    extra: { fields?: Record<string, string>; userId?: string; price?: number } = {},
+  ) {
     super(code)
     this.name = 'AppError'
     this.code = code
     this.fields = extra.fields
     this.userId = extra.userId
+    this.price = extra.price
   }
   get status() {
     return statuses[this.code] ?? 409

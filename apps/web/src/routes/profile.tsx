@@ -33,10 +33,11 @@ import { MoreButton } from './wallet.tsx'
 const TABS = [
   { to: '/profile', label: 'Обзор' },
   { to: '/profile/history', label: 'Партии' },
+  { to: '/profile/backgrounds', label: 'Фоны' },
   { to: '/profile/settings', label: 'Настройки' },
 ] as const
 
-function Tabs({ at }: { at: (typeof TABS)[number]['to'] }) {
+export function Tabs({ at }: { at: (typeof TABS)[number]['to'] }) {
   return (
     <nav className="sub" aria-label="Разделы кабинета">
       {TABS.map(({ to, label }) => (

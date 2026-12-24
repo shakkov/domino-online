@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import {
+  backgroundSchema,
   botMatchSchema,
   createRoomSchema,
   deleteAccountSchema,
@@ -9,6 +10,7 @@ import {
   matchResultFilter,
   nicknameSchema,
   profilePatchSchema,
+  purchaseSchema,
   roomCodeSchema,
   topupSchema,
   walletKindFilter,
@@ -34,6 +36,7 @@ import { Matches } from './modules/match/match.ts'
 import { Rematches } from './modules/match/rematch.ts'
 import { defaultTiming, type Timing } from './modules/match/timing.ts'
 import { Matchmaking } from './modules/matchmaking/matchmaking.ts'
+import { Backgrounds } from './modules/profile/backgrounds.ts'
 import { Profiles } from './modules/profile/profile.ts'
 import { Rooms } from './modules/rooms/rooms.ts'
 import { Wallet } from './modules/wallet/wallet.ts'
@@ -87,6 +90,7 @@ export async function buildApp(config: Config, options: Options = {}) {
   const auth = createAuth(config, db, (ended) => rt.endSession(ended.id))
   const wallet = new Wallet(db)
   const profiles = new Profiles(db, wallet)
+  const backgrounds = new Backgrounds(db, wallet)
   const timing = { ...defaultTiming, ...options.timing }
   const lease = new Lease(db, () => {
     log.info({}, 'another server took over')
@@ -149,7 +153,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     if (error instanceof AppError) {
       return reply
         .status(error.status)
-        .send({ code: error.code, message: error.code, ...(error.fields ? { fields: error.fields } : {}) })
+        .send({ code: error.code, message: error.code, fields: error.fields, price: error.price })
     }
     const status = (error as { statusCode?: number }).statusCode ?? 500
     if (status < 500)
@@ -244,6 +248,30 @@ export async function buildApp(config: Config, options: Options = {}) {
     rt.endUser(me.id)
     chat.forget(me.id)
     return { ok: true }
+  })
+  // Предел общий для покупки и выбора фона.
+  const backgroundChanges = new Limiter(30, 60_000)
+  const changeBackground = async (req: FastifyRequest) => {
+    const me = await account(req)
+    if (!backgroundChanges.take(me.id)) throw new AppError('RATE_LIMITED')
+    await profiles.ensure(me.id)
+    return me
+  }
+  app.get('/api/backgrounds', async (req) => {
+    const me = await account(req)
+    await profiles.ensure(me.id)
+    return backgrounds.list(me.id)
+  })
+  app.post('/api/backgrounds/:id/purchase', async (req) => {
+    const me = await changeBackground(req)
+    const { price } = parse(purchaseSchema, req.body)
+    const { charged, ...result } = await backgrounds.buy(me.id, (req.params as { id: string }).id, price)
+    if (charged) rt.send(me.id, 'wallet:balance', { balance: result.balance })
+    return result
+  })
+  app.put('/api/me/background', async (req) => {
+    const me = await changeBackground(req)
+    return backgrounds.select(me.id, parse(backgroundSchema, req.body).id)
   })
   app.get('/api/me/stats', async (req) => {
     const me = await account(req)

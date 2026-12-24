@@ -1,5 +1,6 @@
 /** Иконки из design/reference.js. */
 const PATHS = {
+  felt: '<path d="M12 3a9 9 0 100 18c1.500 0 2-1 1.500-2.200-.6-1.500.3-2.800 2-2.800H18a3 3 0 003-3c0-5.500-4-10-9-10z"/><path d="M7.500 12v.1M9.500 7.800v.1M14.500 7.800v.1"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9v.1M15 15v.1M15 9v.1M9 15v.1"/>',
   tile: '<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M9.500 12h5M12 7v.1M10.500 15.500v.1M13.500 18v.1"/>',
   shield:

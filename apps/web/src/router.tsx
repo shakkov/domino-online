@@ -17,6 +17,7 @@ import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
 import { Forgot, Login, Onboard, SaveCode, SignUp } from './routes/auth.tsx'
 import { NotFound, ServerError } from './routes/errors.tsx'
+import { Felts } from './routes/felts.tsx'
 import { FairCheck, MatchReview } from './routes/history.tsx'
 import { Landing } from './routes/landing.tsx'
 import { Lobby, LobbyLoading } from './routes/lobby.tsx'
@@ -26,6 +27,7 @@ import { Room, RoomJoin, RoomNew } from './routes/rooms.tsx'
 import { Rules } from './routes/rules.tsx'
 import { Search } from './routes/search.tsx'
 import { Topup, Wallet } from './routes/wallet.tsx'
+import { FeltPatterns } from './ui/felts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { CoinIcon, Toast } from './ui/ui.tsx'
 
@@ -38,6 +40,7 @@ function Root() {
   }, [title])
   return (
     <div className={`z ${colorDots ? '' : 'mono'}`}>
+      <FeltPatterns />
       <Outlet />
       {notice && (
         <Toast
@@ -186,6 +189,12 @@ const routes = [
       path: '/profile/history/$id/fair',
       component: FairCheck,
       staticData: { title: 'Проверка партии' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/profile/backgrounds',
+      component: Felts,
+      staticData: { title: 'Фоны стола' },
     }),
     createRoute({
       ...inApp,

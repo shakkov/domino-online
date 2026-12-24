@@ -37,6 +37,7 @@ type Entry = {
   key: string
   matchId?: string
   topupId?: string
+  backgroundId?: string
 }
 
 /** Единственное место, где меняется баланс. */
@@ -77,6 +78,7 @@ export class Wallet {
           balanceAfter: after,
           matchId: e.matchId,
           topupId: e.topupId,
+          backgroundId: e.backgroundId,
           idempotencyKey: e.key,
         })
         .onConflictDoNothing({ target: walletEntries.idempotencyKey })
@@ -124,6 +126,13 @@ export class Wallet {
         key: `match:${matchId}:refund:${userId}`,
       })),
     )
+  }
+
+  /** Списывает цену фона и возвращает новый баланс. */
+  async buyBackground(tx: Tx, userId: string, backgroundId: string, price: number): Promise<number> {
+    const key = `background:${userId}:${backgroundId}`
+    const balances = await this.post(tx, [{ userId, kind: 'purchase', amount: -price, backgroundId, key }])
+    return balances.get(userId) ?? 0
   }
 
   async topupRemaining(userId: string, db: Db | Tx = this.db): Promise<number> {
@@ -242,6 +251,7 @@ export class Wallet {
         opponent: game ? (opponent ?? DELETED) : null,
         game,
         cancelled: status === 'cancelled',
+        backgroundId: entry.backgroundId,
         createdAt: entry.createdAt.toISOString(),
       }),
     )

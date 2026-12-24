@@ -122,10 +122,24 @@ export const profiles = pgTable(
     /** Пусто до экрана «Ник и аватар» и после удаления аккаунта. */
     nickname: text('nickname'),
     avatarId: smallint('avatar_id').notNull().default(0),
+    /** Фон стола. Список фонов в коде сервера. */
+    backgroundId: text('background_id').notNull().default('dusk'),
     createdAt: createdAt(),
     deletedAt: time('deleted_at'),
   },
   (t) => [uniqueIndex('profiles_nickname').on(lower(t.nickname))],
+)
+
+/** Купленные фоны стола. Бесплатные есть у всех, строк для них нет. */
+export const userBackgrounds = pgTable(
+  'user_backgrounds',
+  {
+    userId: userRef(),
+    backgroundId: text('background_id').notNull(),
+    price: integer('price').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.backgroundId] })],
 )
 
 /** Рейтинг и статистика отдельно по каждой игре. Нет строки: игрок в неё ещё не играл. */
@@ -296,6 +310,7 @@ export const walletEntries = pgTable(
     balanceAfter: bigint('balance_after', { mode: 'number' }).notNull(),
     matchId: uuid('match_id').references(() => matches.id),
     topupId: uuid('topup_id').references(() => topups.id),
+    backgroundId: text('background_id'),
     idempotencyKey: text('idempotency_key').notNull(),
     createdAt: createdAt(),
   },

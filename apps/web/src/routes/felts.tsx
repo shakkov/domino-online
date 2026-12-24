@@ -1,0 +1,170 @@
+import type { Background, Backgrounds } from '@domino/contracts'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { useRef, useState } from 'react'
+import { BuyDialog } from '../features/felts/BuyDialog.tsx'
+import { FeltCards } from '../features/felts/FeltCards.tsx'
+import { useFeltChoice } from '../features/felts/purchase.ts'
+import { queries } from '../lib/api.ts'
+import { textOf } from '../lib/errors.ts'
+import { money } from '../lib/format.ts'
+import { useSettings } from '../lib/settings.ts'
+import { type ChainData, TableChain, Tile } from '../ui/domino.tsx'
+import { feltName, feltOf } from '../ui/felts.tsx'
+import { GameSwitch } from '../ui/GameSwitch.tsx'
+import { Icon } from '../ui/icons.tsx'
+import { Board, MIDDLE } from '../ui/nardy.tsx'
+import { Shell } from '../ui/Shell.tsx'
+import { Alert, Button, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
+import { Tabs } from './profile.tsx'
+
+const CHAIN: ChainData = {
+  first: [6, 6],
+  left: [
+    [6, 4],
+    [4, 4],
+    [4, 2],
+  ],
+  right: [
+    [6, 3],
+    [3, 3],
+    [3, 5],
+    [5, 1],
+  ],
+}
+const HAND = [
+  [2, 1],
+  [1, 1],
+  [6, 0],
+  [5, 5],
+  [4, 0],
+] as const
+
+export function Felts() {
+  const shop = useQuery(queries.backgrounds)
+  return (
+    <Shell section="profile">
+      <main className="main">
+        <h1>Фоны стола</h1>
+        <Tabs at="/profile/backgrounds" />
+        {shop.data ? (
+          <Shop shop={shop.data} />
+        ) : shop.isError ? (
+          <LoadError text={textOf(shop.error)} onRetry={() => shop.refetch()} />
+        ) : (
+          <Skeleton height={560} radius={28} />
+        )}
+      </main>
+    </Shell>
+  )
+}
+
+function Shop({ shop }: { shop: Backgrounds }) {
+  const balance = useQuery(queries.me).data?.balance ?? 0
+  const game = useSettings((s) => s.game)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [buying, setBuying] = useState<{ item: Background; balance: number } | null>(null)
+  const choose = useFeltChoice()
+  const preview = useRef<HTMLElement>(null)
+  const item = shop.items.find((i) => i.id === (picked ?? shop.selected))
+  const id = item?.id ?? shop.selected
+  const onTable = id === shop.selected
+
+  return (
+    <div className="fsh">
+      <section
+        className="fpv"
+        data-felt={feltOf(id)}
+        aria-label={`Предпросмотр: ${feltName(id)}`}
+        ref={preview}
+      >
+        <GameSwitch />
+        {game === 'nardy' ? (
+          <div className="nb">
+            <div className="ch">
+              <Board
+                pos={MIDDLE}
+                off={[0, 0]}
+                dice={{ values: [6, 4], used: [], rival: false }}
+                label="Доска для нард"
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="tbl">
+              <div className="ch">
+                <TableChain chain={CHAIN} last="5-1" />
+              </div>
+            </div>
+            <div className="fh" aria-hidden="true">
+              {HAND.map(([a, b]) => (
+                <Tile key={`${a}${b}`} a={a} b={b} />
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+      <div className="col" style={{ gap: 20 }}>
+        <section className="fac" aria-live="polite">
+          <div className="row sp wrap">
+            <h2>{feltName(id)}</h2>
+            {onTable ? (
+              <span className="tag w">
+                <Icon name="check" size={16} />
+                На столе
+              </span>
+            ) : item?.price === 0 ? (
+              <span className="tag n">Бесплатно</span>
+            ) : item?.owned ? (
+              <span className="tag n">Куплен</span>
+            ) : (
+              <span style={{ fontSize: 22 }}>
+                <Coin size={26}>{money(item?.price ?? 0)}</Coin>
+              </span>
+            )}
+          </div>
+          {onTable ? (
+            <p className="mute">Этот фон вы видите в партиях. У соперника свой.</p>
+          ) : item?.owned ? (
+            <Button className="big full" onClick={() => choose.mutate(id)}>
+              Поставить на стол
+            </Button>
+          ) : item && balance < item.price ? (
+            <>
+              <Alert kind="warn">
+                Не хватает {money(item.price - balance)} монет. На счёте {money(balance)}.
+              </Alert>
+              <Link className="b big full" to="/wallet/topup">
+                Пополнить
+              </Link>
+            </>
+          ) : (
+            item && (
+              <Button className="big full" onClick={() => setBuying({ item, balance })}>
+                Купить за {money(item.price)}
+              </Button>
+            )
+          )}
+        </section>
+        <FeltCards
+          shop={shop}
+          shown={id}
+          onPick={(next) => {
+            setPicked(next)
+            const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+            preview.current?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+          }}
+        />
+      </div>
+      {buying && (
+        <BuyDialog
+          id={buying.item.id}
+          price={buying.item.price}
+          balance={buying.balance}
+          onClose={() => setBuying(null)}
+        />
+      )}
+    </div>
+  )
+}
