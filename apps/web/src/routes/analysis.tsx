@@ -16,7 +16,9 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useState } from 'react'
 import { boardSkins, tileSkins, useLooks } from '../features/match/looks.ts'
 import { onScreen } from '../features/match/nardy/lines.ts'
+import { monthly } from '../features/plus/PlusStrip.tsx'
 import { useAnalysis } from '../features/plus/plus.ts'
+import { Till } from '../features/progress/Midnight.tsx'
 import { failureOf, queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { plural } from '../lib/format.ts'
@@ -25,7 +27,7 @@ import { Icon, type IconName } from '../ui/icons.tsx'
 import { feltOf } from '../ui/items.tsx'
 import { Board, positionOf } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Bar, Button, LoadError, Skeleton } from '../ui/ui.tsx'
+import { Bar, Button, LoadError, PlusMark, Skeleton } from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
 const route = getRouteApi('/app/profile/history/$id/analysis')
@@ -59,9 +61,7 @@ export function Analysis() {
       <main className="main">{children}</main>
     </Shell>
   )
-  // После конца подписки прежний ответ ещё лежит в памяти страницы.
-  const locked = state.error && failureOf(state.error).code === 'PLUS_REQUIRED'
-  const s = locked ? undefined : state.data
+  const s = state.data
   if (m && s?.status === 'ready') {
     return page(
       <>
@@ -79,14 +79,14 @@ export function Analysis() {
   return page(
     <>
       {back}
-      {locked ? (
-        <Locked id={id} />
-      ) : !m || !s ? (
+      {!m || !s ? (
         failed ? (
           <LoadError text={textOf(failed)} onRetry={() => Promise.all([match.refetch(), state.refetch()])} />
         ) : (
           <Skeleton height={420} radius={28} />
         )
+      ) : s.status === 'locked' ? (
+        <Locked id={id} ready={s.ready} />
       ) : s.status === 'running' ? (
         <section className="empty">
           <span className="spin dk" aria-hidden="true" />
@@ -130,35 +130,59 @@ export function Analysis() {
   )
 }
 
-const hours = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' })
-
 const Limit = ({ id, quota }: { id: string; quota: AnalysisQuota }) => (
-  <Refusal id={id} title="Разборы на сегодня закончились">
-    Следующие {quota.limit} откроются в {hours.format(new Date(quota.resetsAt))}.
-  </Refusal>
-)
-
-const Locked = ({ id }: { id: string }) => (
   <Refusal
     id={id}
-    title="Входит в «Дубль+»"
-    action={
-      <Link className="b" to="/plus">
-        О подписке
-      </Link>
-    }
-  >
-    Где вы выбрали лучший ход, а где был ход сильнее. С подпиской можно разбирать до {ANALYSES_PER_DAY} партий
-    в день.
-  </Refusal>
-)
-
-function Refusal(props: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="empty">
+    title="На сегодня разборы закончились"
+    icon={
       <span style={{ color: 'var(--act)' }}>
         <Icon name="chart" size={56} />
       </span>
+    }
+  >
+    Вы разобрали {quota.limit} {plural(quota.limit, 'партию', 'партии', 'партий')}. Новые {quota.limit} будут
+    через <Till at={quota.resetsAt} />.
+  </Refusal>
+)
+
+/** Подписки нет. ready: разбор этой партии сделали, пока она была. */
+function Locked({ id, ready }: { id: string; ready: boolean }) {
+  const plans = useQuery(queries.plans)
+  if (plans.isPending) return <Skeleton height={420} radius={28} />
+  const cost = monthly(plans.data?.plans)
+  return (
+    <Refusal
+      id={id}
+      title={ready ? 'Разбор сохранился' : 'Разбор входит в «Дубль+»'}
+      icon={
+        <span>
+          <PlusMark size={64} plain />
+        </span>
+      }
+      action={
+        <Link className="b" to="/plus">
+          {cost ? `Подключить от ${cost} в месяц` : 'Что входит'}
+        </Link>
+      }
+    >
+      {ready
+        ? 'Он откроется, когда подписка снова заработает.'
+        : `Увидите оценку каждого своего хода и ход, который был сильнее. До ${ANALYSES_PER_DAY} партий в день.`}
+      {plans.data && !cost && ' Подписка скоро откроется, мы готовим оплату.'}
+    </Refusal>
+  )
+}
+
+function Refusal(props: {
+  id: string
+  title: string
+  icon: ReactNode
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="empty">
+      {props.icon}
       <h1 className="h2">{props.title}</h1>
       <p className="mute">{props.children}</p>
       <div className="row wrap" style={{ justifyContent: 'center', gap: 12 }}>

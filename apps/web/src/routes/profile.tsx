@@ -1,5 +1,6 @@
 import {
   type Badge,
+  type CoinPurchase,
   type Game,
   isWeakPassword,
   type Outcome,
@@ -8,17 +9,18 @@ import {
 } from '@domino/contracts'
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
+import { askRefund, closeRefund, Refund, useRefund } from '../features/coins/Refund.tsx'
 import { disconnect } from '../features/match/socket.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
-import { badged } from '../features/plus/plus.ts'
+import { badged, price } from '../features/plus/plus.ts'
 import { type Honors, HonorsPicker } from '../features/profile/look.tsx'
 import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
 import { CodeDialog, NewCodeDialog } from '../features/profile/recovery.tsx'
 import { SeasonStrip } from '../features/progress/SeasonStrip.tsx'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
-import { longDate, money } from '../lib/format.ts'
+import { longDate, lowerFirst, money, when } from '../lib/format.ts'
 import { signedIn } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { toast } from '../lib/toast.ts'
@@ -547,9 +549,55 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** Перед удалением аккаунта: деньги за нетронутые монеты ещё можно вернуть. */
+function MoneyBack() {
+  const purchases = useQuery(queries.coins).data?.purchases ?? []
+  const sumOf = (list: CoinPurchase[]) =>
+    price(
+      list.reduce((sum, p) => sum + p.amount, 0),
+      list[0]?.currency ?? 'USD',
+    )
+  const open = purchases.filter((p) => p.refundable)
+  const waiting = purchases.filter((p) => p.status === 'refunding')
+  const [first, second] = open
+  if (!first)
+    return waiting.length ? (
+      <section className="debt rf">
+        <b className="num">Возврат {sumOf(waiting)} завершится и после удаления</b>
+      </section>
+    ) : null
+  const [day = ''] = when(first.paidAt).split(',')
+  return (
+    <section className="debt rf">
+      <span>
+        <b className="num">
+          За монеты можно вернуть {second && 'до '}
+          {sumOf(open)}
+        </b>
+        <span>
+          {second
+            ? 'Купленные монеты не потрачены.'
+            : `${money(first.coins)} монет куплены ${lowerFirst(day)} и не потрачены.`}{' '}
+          После удаления аккаунта попросить возврат будет нельзя.
+        </span>
+      </span>
+      {second ? (
+        <Link className="b" to="/wallet" search={{ show: 'purchase' }}>
+          К покупкам
+        </Link>
+      ) : (
+        <button type="button" className="b" onClick={() => askRefund(first.id)}>
+          Вернуть деньги
+        </button>
+      )}
+    </section>
+  )
+}
+
 function DeleteDialog({ balance, onClose }: { balance: number; onClose: () => void }) {
   const navigate = useNavigate()
-  const bought = useQuery(queries.coins).data?.purchases.some((p) => p.status !== 'refunded')
+  const refunding = useRefund((s) => s.open !== null)
+  useEffect(() => closeRefund, [])
   const [password, setPassword] = useState('')
   const [missing, setMissing] = useState(false)
   const remove = useMutation({
@@ -563,11 +611,12 @@ function DeleteDialog({ balance, onClose }: { balance: number; onClose: () => vo
   })
   const failure = remove.error && failureOf(remove.error)
   const wrong = missing ? 'Введите пароль' : failure?.fields.password
+  if (refunding) return <Refund />
   return (
-    <Dialog label="Удалить аккаунт" onClose={onClose}>
+    <Dialog key="delete" label="Удалить аккаунт" onClose={onClose}>
       <h2>Удалить аккаунт?</h2>
+      <MoneyBack />
       <p>Пропадут {money(balance)} монет, рейтинг и история партий. Восстановить их не получится.</p>
-      {bought && <p>Купленные монеты тоже пропадут.</p>}
       {failure && !wrong && (
         <Alert>
           {failure.code === 'ALREADY_IN_MATCH' ? 'Сначала закончите партию' : errorText(failure.code)}

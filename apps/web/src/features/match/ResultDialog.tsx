@@ -10,7 +10,7 @@ import { seeking } from '../../lib/session.ts'
 import { type Pair, Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { BorneOff, DicePlate } from '../../ui/nardy.tsx'
-import { Alert, Button, CoinIcon, Dialog, Nick } from '../../ui/ui.tsx'
+import { Alert, Button, CoinIcon, Dialog, Nick, PlusMark } from '../../ui/ui.tsx'
 import { type Goal, showAd, usePreparedAd } from '../ads/ads.ts'
 import { useAnalysis } from '../plus/plus.ts'
 import { Earned } from '../progress/Earned.tsx'
@@ -115,10 +115,14 @@ function AnalysisLink({ id }: { id: string }) {
   const plus = useQuery(queries.me).data?.plus.active
   if (!plus) {
     return (
-      <Link to="/plus" className="row" style={{ gap: 8, justifyContent: 'center', minHeight: 44 }}>
-        <Icon name="chart" size={20} />
+      <Link
+        to="/profile/history/$id/analysis"
+        params={{ id }}
+        className="row"
+        style={{ gap: 8, justifyContent: 'center', minHeight: 44 }}
+      >
+        <PlusMark size={22} />
         Разобрать партию
-        <span className="tag pls">Дубль+</span>
       </Link>
     )
   }

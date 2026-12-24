@@ -6,6 +6,7 @@ import { coinsLack, money } from '../../lib/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { KIND } from '../../ui/items.tsx'
 import { LoadError, Skeleton } from '../../ui/ui.tsx'
+import { useCost } from '../coins/Cost.tsx'
 import { BuyDialog } from './BuyDialog.tsx'
 import { ItemCards } from './ItemCards.tsx'
 import { useEquip } from './purchase.ts'
@@ -26,6 +27,7 @@ export function FeltPanel({ trying, onTry, onClose }: Props) {
   const shop = useQuery(queries.shop)
   const choose = useEquip()
   const [buying, setBuying] = useState(false)
+  const cost = useCost()
   const cards = useRef<HTMLDivElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const loaded = shop.data !== undefined
@@ -91,6 +93,11 @@ export function FeltPanel({ trying, onTry, onClose }: Props) {
               Купить «{KIND.background.name(item.id)}» за {money(price)}
             </button>
           ))}
+        {item && cost && (
+          <p className="sm num" style={{ textAlign: 'center' }}>
+            {cost.of(price)} {cost.pack}
+          </p>
+        )}
         <p className="mute sm">
           {item
             ? 'Пока это предпросмотр. Закроете без покупки, вернётся прежний фон.'

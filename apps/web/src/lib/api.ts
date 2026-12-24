@@ -127,6 +127,7 @@ export const api = {
   checkout: (plan: PlusPlanId) => post<{ url: string }>('/api/billing/checkout', { plan }),
   buyCoins: (packId: string) =>
     post<{ id: string; url: string }>('/api/billing/checkout', { kind: 'coins', packId }),
+  refundCoins: (id: string) => post<CoinsInfo>(`/api/coins/purchases/${encodeURIComponent(id)}/refund`),
   repayCoins: () => post<{ balance: number }>('/api/coins/debt/repay'),
   billingPortal: () => post<{ url: string }>('/api/billing/portal'),
   cancelPlus: () => post<{ subscription: Subscription | null }>('/api/billing/cancel'),

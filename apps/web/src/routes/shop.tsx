@@ -2,6 +2,7 @@ import type { Shop as ShopData, ShopItem } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useRef, useState } from 'react'
+import { Cost, CostNote, useCost } from '../features/coins/Cost.tsx'
 import { BuyDialog } from '../features/shop/BuyDialog.tsx'
 import { Shelves } from '../features/shop/ItemCards.tsx'
 import { sameItem, setFrame, setItems, useEquip, useGoal } from '../features/shop/purchase.ts'
@@ -214,6 +215,7 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
   const chest = useQuery(queries.chests).data?.next
   const kind = item.kind as ShopKind
   const words = wordsOf(kind)
+  const cost = useCost()
   const price = item.price ?? 0
   const left = price - balance
   return (
@@ -310,7 +312,7 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
               Копить на это
             </Button>
             <Link className="b out full" to="/wallet">
-              Где взять монеты
+              {cost ? 'Купить монеты' : 'Где взять монеты'}
             </Link>
           </>
         )}
@@ -349,6 +351,7 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
               Как получить уровень
             </Link>
           ))}
+        {!item.owned && item.price ? <CostNote /> : null}
         {isSet(item.id) && (
           <Link className="row stl2" to="/shop/sets/$id" params={{ id: item.id }}>
             Часть комплекта «{KIND[kind].name(item.id)}»
@@ -395,8 +398,11 @@ function Price({ item }: { item: ShopItem }) {
   if (item.owned) return <span className="tag n">{item.price === null ? 'Получен' : 'Куплен'}</span>
   if (item.price)
     return (
-      <span style={{ fontSize: 22 }}>
-        <Coin size={26}>{money(item.price)}</Coin>
+      <span className="prm">
+        <span className="num" style={{ fontSize: 22 }}>
+          <Coin size={26}>{money(item.price)}</Coin>
+        </span>
+        <Cost coins={item.price} />
       </span>
     )
   if (item.plus || item.month)
@@ -467,6 +473,7 @@ export function Sets() {
             <p className="mute">
               Фон, кости, шашки и кубики в одном стиле. Предметы покупают по одному, в любом порядке.
             </p>
+            <CostNote />
           </div>
           <ul className="sets">
             {(Object.keys(SETS) as SetId[]).map((id) => {
@@ -485,6 +492,7 @@ export function Sets() {
                       </div>
                       <p className="num row" style={{ gap: 6 }}>
                         {parts.length} предмета по <Coin size={20}>{money(parts[0]?.price ?? 0)}</Coin>
+                        <Cost coins={parts[0]?.price ?? 0} />
                       </p>
                       <div className="row sp">
                         <span className="sm num">
@@ -555,7 +563,10 @@ function SetParts({ id, shop }: { id: SetId; shop: ShopData }) {
                   </span>
                 ) : (
                   <>
-                    <Coin size={20}>{money(item.price ?? 0)}</Coin>
+                    <span className="prm">
+                      <Coin size={20}>{money(item.price ?? 0)}</Coin>
+                      <Cost coins={item.price} />
+                    </span>
                     <Link
                       className="b sec"
                       to={SHELF[kind]}
@@ -586,6 +597,7 @@ function SetParts({ id, shop }: { id: SetId; shop: ShopData }) {
             </b>
             <Steps value={owned} max={parts.length} label="Собрано" />
           </div>
+          {owned < parts.length && <CostNote />}
           {frame.owned && (
             <Button className="full" disabled={worn} onClick={() => equip.mutate({ kind: 'frame', id })}>
               {worn ? 'Рамка уже стоит' : 'Поставить рамку'}

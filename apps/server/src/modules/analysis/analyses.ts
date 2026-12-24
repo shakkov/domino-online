@@ -45,8 +45,8 @@ export class Analyses {
 
   async get(userId: string, matchId: string): Promise<AnalysisState> {
     const { seat } = await this.find(userId, matchId)
-    const quota = await this.allowed(userId)
-    const analysis = await this.ready(matchId, seat)
+    const [quota, analysis] = await Promise.all([this.quota(userId), this.ready(matchId, seat)])
+    if (!quota) return { status: 'locked', ready: analysis !== null }
     if (analysis) return { quota, status: 'ready', analysis }
     const task = this.tasks.get(keyOf(matchId, seat))
     if (!task) return { quota, status: 'none' }
@@ -84,7 +84,7 @@ export class Analyses {
     return this.get(userId, matchId)
   }
 
-  /** Без подписки закрыты и новые разборы, и готовые. Готовые ждут в базе, пока её не оформят снова. */
+  /** Без подписки закрыты и новые разборы, и готовые. О готовом говорим только, что он есть. */
   private async allowed(userId: string): Promise<AnalysisQuota> {
     const quota = await this.quota(userId)
     if (!quota) throw new AppError('PLUS_REQUIRED')

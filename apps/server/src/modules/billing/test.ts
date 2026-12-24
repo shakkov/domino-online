@@ -59,6 +59,8 @@ export class TestBilling implements PaymentProvider {
   private deliver: Deliver = async () => {}
   /** Когда заплатили. Уведомление могло ещё не дойти. */
   private readonly paid = new Map<string, Date>()
+  /** Что ответить на просьбу игрока о возврате. Не задано: сразу одобрить. */
+  private readonly answers = new Map<string, 'wait' | 'refuse'>()
 
   constructor(db: Db, config: Config) {
     this.db = db
@@ -79,8 +81,10 @@ export class TestBilling implements PaymentProvider {
     await this.act(subscriptionId, 'cancel')
   }
   async refund(transactionId: string) {
-    await this.actCoins(transactionId.replace(/^txn_/, ''), 'refund')
-    return true
+    const id = transactionId.replace(/^txn_/, '')
+    const answer = this.answers.get(id)
+    if (!answer) await this.actCoins(id, 'refund')
+    return answer !== 'refuse'
   }
   async findPayment(checkoutId: string): Promise<BillingEvent | null> {
     const at = this.paid.get(checkoutId)
@@ -119,9 +123,9 @@ export class TestBilling implements PaymentProvider {
 
   // ---- страницы вместо сайта платёжного сервиса
 
-  private async pay(checkout: Checkout) {
+  private async pay(checkout: Checkout, share = 1) {
     const { id: checkoutId, plan } = checkout
-    if (!plan) return this.emit(this.coinsEvent(checkout, 'paid'))
+    if (!plan) return this.emit(this.coinsEvent(checkout, 'paid', share))
     await this.emit(this.plusEvent(checkoutId, plan, new Date()))
   }
 
@@ -145,6 +149,7 @@ export class TestBilling implements PaymentProvider {
   }
 
   private async actCoins(checkoutId: string, action: string) {
+    if (action === 'wait' || action === 'refuse') return void this.answers.set(checkoutId, action)
     const next = {
       refund: ['refund', 1],
       half: ['refund', 0.5],
@@ -209,6 +214,7 @@ export class TestBilling implements PaymentProvider {
           {
             pay: 'Оплатить',
             late: 'Оплатить, подтверждение через 10 секунд',
+            ...(kind === 'coins' && { half: 'Оплатить половину цены' }),
             decline: 'Оплата не прошла',
           },
           back,
@@ -219,9 +225,9 @@ export class TestBilling implements PaymentProvider {
       const checkout = await this.checkout(idOf(req.params))
       const { id, kind, closedAt } = checkout
       const action = actionOf(req.body)
-      const paid = !closedAt && !this.paid.has(id) && (action === 'pay' || action === 'late')
+      const paid = !closedAt && !this.paid.has(id) && ['pay', 'late', 'half'].includes(action)
       if (paid) this.paid.set(id, new Date())
-      if (paid && action === 'pay') await this.pay(checkout)
+      if (paid && action !== 'late') await this.pay(checkout, action === 'half' ? 0.5 : 1)
       if (paid && action === 'late') setTimeout(() => void this.pay(checkout).catch(() => {}), LATE).unref()
       return reply.redirect(
         `${this.origin}/${kind === 'coins' ? 'wallet' : 'plus'}?payment=${paid ? 'done' : 'failed'}`,
@@ -256,6 +262,8 @@ export class TestBilling implements PaymentProvider {
             reject: 'Отказать в возврате',
             dispute: 'Спор с банком',
             win: 'Спор выигран',
+            wait: 'На просьбу игрока пока не отвечать',
+            refuse: 'На просьбу игрока ответить отказом',
           },
           '/wallet',
         ),

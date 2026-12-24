@@ -28,8 +28,11 @@ test('разбор без подписки: пометка и дорога на 
   const entry = page
     .getByRole('dialog', { name: 'Итог партии' })
     .getByRole('link', { name: 'Разобрать партию' })
-  await expect(entry).toContainText('Дубль+')
+  await expect(entry.getByRole('img', { name: 'Подписка Дубль+' })).toBeVisible()
   await entry.click()
+  await expect(page.getByRole('heading', { name: 'Разбор входит в «Дубль+»' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.getByRole('link', { name: /^(Подключить от .+ в месяц|Что входит)$/ }).click()
   await expect(page).toHaveURL(/\/plus$/)
   await expect(page.getByRole('row', { name: /Разбор партий/ })).toHaveText(/Разбор партийНетДо 20 в день/)
 
@@ -37,10 +40,15 @@ test('разбор без подписки: пометка и дорога на 
   await link(page, 'Бот').first().click()
   await expect(page.locator('.panel', { hasText: 'Разбор партии' })).toContainText('Дубль+')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  await page.goto(`${page.url()}/analysis`)
-  await expect(page.getByRole('heading', { name: 'Входит в «Дубль+»' })).toBeVisible()
-  await link(page, 'О подписке').click()
-  await expect(page).toHaveURL(/\/plus$/)
+  await link(page, 'Подробнее').click()
+  await expect(page.getByRole('heading', { name: 'Разбор входит в «Дубль+»' })).toBeVisible()
+  await link(page, 'К партии').click()
+  await expect(page.locator('.panel', { hasText: 'Разбор партии' })).toBeVisible()
+  // Разбор сделали, пока подписка была.
+  await page.route('**/api/matches/*/analysis', (r) => r.fulfill({ json: { status: 'locked', ready: true } }))
+  await link(page, 'Подробнее').click()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Разбор сохранился' })).toBeVisible()
 })
 
 test('разбор с подпиской: готовый открывается снова', async ({ browser }) => {

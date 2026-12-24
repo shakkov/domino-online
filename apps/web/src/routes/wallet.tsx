@@ -9,11 +9,12 @@ import {
 } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useSearch } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { boughtNow, packOf } from '../features/coins/coins.ts'
 import { Debt } from '../features/coins/Debt.tsx'
 import { Packs } from '../features/coins/Packs.tsx'
 import { CoinsPayment } from '../features/coins/Payment.tsx'
+import { closeRefund, Refund, RefundLink } from '../features/coins/Refund.tsx'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { price } from '../features/plus/plus.ts'
 import { isHidden, questOf, seriesName } from '../features/progress/quests.ts'
@@ -49,7 +50,7 @@ const KINDS: Record<WalletEntry['kind'], { icon: IconName; tone: string; title: 
   relief: { icon: 'gift', tone: 'y', title: 'Помощь' },
 }
 
-function titleOf({ kind, amount, item, level, season, quest, achievement }: WalletEntry) {
+function titleOf({ kind, amount, payment, item, level, season, quest, achievement }: WalletEntry) {
   if (item) return fullName(item)
   if (season) return `Сезон, ${season.step}-й шаг`
   if (level && kind === 'chest') return `Сундук за ${level}-й уровень`
@@ -58,15 +59,21 @@ function titleOf({ kind, amount, item, level, season, quest, achievement }: Wall
   if (quest?.id === 'w') return 'Закрыты все задания недели'
   if (quest) return `Задание «${questOf({ questId: quest.id, target: quest.target }).text}»`
   if (achievement) return `Достижение «${seriesName(achievement)}»`
-  if (kind === 'coin_refund' && amount > 0) return 'Монеты возвращены'
+  if (kind === 'coin_refund' && amount > 0)
+    return payment?.refund === 'refused' ? 'Монеты вернулись' : 'Монеты возвращены'
+  if (kind === 'coin_purchase' && !amount) return 'Монеты не зачислены'
   return KINDS[kind].title
 }
 
 function about({ kind, amount, payment, game, opponent, cancelled, achievement }: WalletEntry) {
   if (payment) {
     const sum = price(payment.amount, payment.currency)
-    if (kind === 'coin_purchase') return sum
-    return amount > 0 ? 'возврат денег отменён' : `${sum} вернутся на карту`
+    const { refund } = payment
+    if (kind === 'coin_purchase' && amount) return sum
+    if (amount > 0) return refund === 'refused' ? `сервис отказал в возврате ${sum}` : 'возврат денег отменён'
+    if (refund === 'refused') return `${sum}, отказ`
+    if (refund === 'waiting') return `${sum}, ${amount ? 'ждём ответ сервиса' : 'возвращаем деньги'}`
+    return `${sum} вернули`
   }
   if (kind === 'topup') return 'тестовое'
   if (kind === 'topup_reset') return 'покупки остались у вас'
@@ -81,18 +88,21 @@ function about({ kind, amount, payment, game, opponent, cancelled, achievement }
 }
 
 function EntryRow({ entry }: { entry: WalletEntry }) {
-  const { icon, tone } = KINDS[entry.kind]
+  const { kind, payment, amount } = entry
+  const wrong = kind === 'coin_purchase' && !amount
+  const { icon, tone } = wrong ? { icon: 'alert' as const, tone: '' } : KINDS[kind]
   return (
     <li className="li">
-      <span className={`ic ${tone}`}>
+      <span className={`ic ${payment?.refund === 'refused' && amount > 0 ? 'y' : tone}`}>
         <Icon name={entry.item ? KIND[entry.item.kind].icon : icon} />
       </span>
       <div>
         <b>{titleOf(entry)}</b>
         <div className="mute sm">{[when(entry.createdAt), about(entry)].filter(Boolean).join(' · ')}</div>
+        {kind === 'coin_purchase' && !wrong && payment && <RefundLink id={payment.purchaseId} />}
       </div>
       <span className="hide" />
-      <span className={`amt ${entry.amount > 0 ? 'plus' : ''}`}>{signed(entry.amount)}</span>
+      <span className={`amt ${amount > 0 ? 'plus' : ''}`}>{signed(amount)}</span>
     </li>
   )
 }
@@ -100,9 +110,10 @@ function EntryRow({ entry }: { entry: WalletEntry }) {
 export function Wallet() {
   const me = useQuery(queries.me).data
   const balance = me?.balance ?? 0
-  const { payment } = useSearch({ strict: false })
+  const { payment, show } = useSearch({ strict: false })
   const waiting = useWaiting()
-  const [kind, setKind] = useState<'all' | WalletFilter>('all')
+  const [kind, setKind] = useState<'all' | WalletFilter>(show ?? 'all')
+  useEffect(() => closeRefund, [])
   const entries = useInfiniteQuery(queries.entries(kind === 'all' ? undefined : kind))
   const items = entries.data?.pages.flatMap((p) => p.items)
   const pending = (kind === 'all' || kind === 'purchase') && waiting
@@ -116,7 +127,7 @@ export function Wallet() {
     </section>
   )
   return (
-    <Shell section="wallet" overlay={payment && <CoinsPayment payment={payment} />}>
+    <Shell section="wallet" overlay={payment ? <CoinsPayment payment={payment} /> : <Refund />}>
       <main className="main">
         <h1>Кошелёк</h1>
         {me && me.coinDebt > 0 && <Debt me={me} />}

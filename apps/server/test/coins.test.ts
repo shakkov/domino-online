@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto'
-import type { CoinsInfo, Me } from '@domino/contracts'
+import type { CoinsInfo, Me, WalletEntry } from '@domino/contracts'
 import { uuidv7 } from 'uuidv7'
 import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.ts'
@@ -60,6 +60,11 @@ async function buyer() {
   expect(await send(eventFor(id))).toBe(200)
   return { p, id, start }
 }
+const history = async (p: P) => (await p.http('GET', '/api/wallet/entries?kind=purchase')).body.items
+const ask = async (p: P) => {
+  const [purchase] = (await info(p)).purchases
+  return p.http('POST', `/api/coins/purchases/${purchase?.id}/refund`)
+}
 /** Тратит монеты, не трогая правила магазина: журнал и баланс остаются в согласии. */
 async function spend(p: P, amount: number) {
   await query(
@@ -89,8 +94,8 @@ describe('покупка монет', () => {
     const { monthSpent, purchases: list } = await info(p)
     expect(monthSpent).toBe(PRICE)
     expect(list).toMatchObject([{ status: 'paid', coins: COINS, amount: PRICE }])
-    const history = (await p.http('GET', '/api/wallet/entries?kind=purchase')).body.items
-    expect(history).toMatchObject([{ kind: 'coin_purchase', amount: COINS }])
+    const payment = { amount: PRICE, currency: 'USD', purchaseId: list[0]?.id, refund: null }
+    expect(await history(p)).toMatchObject([{ kind: 'coin_purchase', amount: COINS, payment }])
   })
 
   it('другой набор, цена, валюта, заказ или номер оплаты не начисляют ничего', async () => {
@@ -123,10 +128,15 @@ describe('покупка монет', () => {
       refund.mockRejectedValue(new Error('нет связи'))
       expect(await send(wrong)).toBe(502)
       expect((await info(p)).purchases).toMatchObject([{ coins: 0, amount: 1, status: 'refunding' }])
+      const row = { kind: 'coin_purchase', amount: 0, payment: { amount: 1, refund: 'waiting' } }
+      expect(await history(p)).toMatchObject([row])
       refund.mockResolvedValue(true)
       expect(await send(wrong)).toBe(200)
       await send(eventFor(id, 'refund_rejected'))
-      expect((await info(p)).purchases).toMatchObject([{ coins: 0, status: 'paid', refundUntil: null }])
+      expect((await info(p)).purchases).toMatchObject([{ coins: 0, status: 'paid', refundable: false }])
+      expect((await ask(p)).body.code).toBe('REFUND_UNAVAILABLE')
+      // Деньги игроку всё равно должны.
+      expect(await history(p)).toMatchObject([row])
     } finally {
       refund.mockRestore()
     }
@@ -135,6 +145,7 @@ describe('покупка монет', () => {
     const back = await checkout(p)
     expect(await send(eventFor(back, 'paid', { packId: 'coins_290k' }))).toBe(200)
     expect((await purchases(back))[0]?.status).toBe('refunded')
+    expect(await history(p)).toMatchObject([{ amount: 0, payment: { refund: 'done' } }, { amount: 0 }])
     expect(await balance(p)).toBe(start)
     expect(await ledger(p)).toBe(start)
   })
@@ -292,16 +303,18 @@ describe('возврат денег', () => {
 })
 
 describe('возврат по просьбе', () => {
-  const ask = async (p: P) => {
-    const [purchase] = (await info(p)).purchases
-    return p.http('POST', `/api/coins/purchases/${purchase?.id}/refund`)
-  }
-
   it('нетронутый набор возвращается, повтор ничего не списывает', async () => {
     const { p, start } = await buyer()
-    expect((await info(p)).purchases[0]?.refundUntil).toBeTruthy()
+    const [bought] = (await info(p)).purchases
+    expect(bought).toMatchObject({ refundable: true })
+    expect(Date.parse(bought?.refundUntil ?? '') - Date.parse(bought?.paidAt ?? '')).toBe(14 * DAY)
     const { body } = await ask(p)
-    expect(body.purchases[0]).toMatchObject({ status: 'refunded', refundUntil: null })
+    expect(body.purchases[0]).toMatchObject({ status: 'refunded', refundUntil: null, refundable: false })
+    expect(await p.wait('coins:refund')).toEqual({ purchaseId: bought?.id, approved: true })
+    expect(await history(p)).toMatchObject([
+      { kind: 'coin_refund', amount: -COINS, payment: { amount: PRICE, refund: 'done' } },
+      { kind: 'coin_purchase', payment: { refund: null } },
+    ])
     expect(await balance(p)).toBe(start)
     expect((await ask(p)).body.code).toBe('REFUND_UNAVAILABLE')
     expect(await balance(p)).toBe(start)
@@ -313,14 +326,17 @@ describe('возврат по просьбе', () => {
     await spend(spent.p, spent.start + 1)
     // Баланс снова больше набора, но опускался ниже.
     await spend(spent.p, -5_000)
-    expect((await info(spent.p)).purchases[0]?.refundUntil).toBeNull()
-    expect((await ask(spent.p)).body.code).toBe('REFUND_UNAVAILABLE')
+    expect((await info(spent.p)).purchases).toMatchObject([
+      { refundable: false, refundUntil: expect.any(String) },
+    ])
+    expect((await ask(spent.p)).body.code).toBe('REFUND_SPENT')
     const old = await buyer()
     await query('update coin_purchases set paid_at = $2 where checkout_id = $1', [
       old.id,
       new Date(Date.now() - 15 * DAY),
     ])
-    expect((await ask(old.p)).body.code).toBe('REFUND_UNAVAILABLE')
+    expect((await info(old.p)).purchases).toMatchObject([{ refundable: false, refundUntil: null }])
+    expect((await ask(old.p)).body.code).toBe('REFUND_LATE')
     const id = (await info(old.p)).purchases[0]?.id
     expect((await spent.p.http('POST', `/api/coins/purchases/${id}/refund`)).status).toBe(404)
   })
@@ -345,8 +361,24 @@ describe('возврат по просьбе', () => {
       answers.set(`txn_${later.id}`, async () => true)
       expect((await ask(later.p)).body.purchases[0].status).toBe('refunding')
       expect(await balance(later.p)).toBe(later.start)
+      expect((await history(later.p))[0]).toMatchObject({ amount: -COINS, payment: { refund: 'waiting' } })
+      expect(later.p.seen['coins:refund'] ?? []).toEqual([])
       await send(eventFor(later.id, 'refund_rejected'))
       expect(await balance(later.p)).toBe(later.start + COINS)
+      expect(await later.p.wait('coins:refund')).toMatchObject({ approved: false })
+      expect(await history(later.p)).toMatchObject([
+        { amount: COINS, payment: { amount: PRICE, refund: 'refused' } },
+        { amount: -COINS, payment: { amount: PRICE, refund: 'refused' } },
+        { kind: 'coin_purchase' },
+      ])
+      // Вторая просьба: прежний отказ на неё не переносится.
+      expect((await ask(later.p)).body.purchases[0].status).toBe('refunding')
+      expect((await history(later.p)).map((e: WalletEntry) => e.payment?.refund)).toEqual([
+        'waiting',
+        'refused',
+        'refused',
+        null,
+      ])
       const failed = await buyer()
       answers.set(`txn_${failed.id}`, async () => {
         throw new Error('нет связи')
@@ -410,7 +442,7 @@ describe('возврат по просьбе', () => {
       expect(await balance(p)).toBe(start)
       await send(eventFor(id, 'refund_rejected'))
       await spend(p, start + 1)
-      expect((await ask(p)).body.code).toBe('REFUND_UNAVAILABLE')
+      expect((await ask(p)).body.code).toBe('REFUND_SPENT')
     } finally {
       refund.mockRestore()
     }

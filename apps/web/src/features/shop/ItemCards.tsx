@@ -6,6 +6,7 @@ import { Icon } from '../../ui/icons.tsx'
 import { ItemThumb, isSet, KIND, type ShopKind } from '../../ui/items.tsx'
 import { RARITY, themeOf } from '../../ui/season.tsx'
 import { Coin, FramedAvatar, PlusMark } from '../../ui/ui.tsx'
+import { useCost } from '../coins/Cost.tsx'
 import { sameItem } from './purchase.ts'
 
 type Props = {
@@ -35,6 +36,8 @@ const note = ({ price, level, step, rarity, owned, plus, month }: ShopItem) => {
 }
 
 function Card({ item, shop, kind, shown, onPick }: Props & { item: ShopItem }) {
+  const cost = useCost()
+  const inMoney = item.price && !item.owned ? cost?.of(item.price) : null
   return (
     <button type="button" className="fc" aria-pressed={item.id === shown} onClick={() => onPick(item.id)}>
       <ItemThumb kind={kind} id={item.id} />
@@ -52,7 +55,10 @@ function Card({ item, shop, kind, shown, onPick }: Props & { item: ShopItem }) {
             {kind === 'background' ? 'На столе' : 'Стоит'}
           </small>
         ) : (
-          <small className="num">{note(item)}</small>
+          <small className={`num ${inMoney ? 'prc' : ''}`}>
+            {note(item)}
+            {inMoney && <span>{inMoney}</span>}
+          </small>
         )}
       </span>
     </button>

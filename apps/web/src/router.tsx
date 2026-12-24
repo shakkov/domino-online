@@ -249,7 +249,12 @@ const routes = [
       path: '/wallet',
       component: Wallet,
       staticData: { title: 'Кошелёк' },
-      validateSearch: fromPayment,
+      validateSearch: (
+        s: Record<string, unknown>,
+      ): ReturnType<typeof fromPayment> & { show?: 'purchase' } => ({
+        ...fromPayment(s),
+        ...(s.show === 'purchase' ? { show: 'purchase' } : {}),
+      }),
     }),
     createRoute({
       ...inApp,

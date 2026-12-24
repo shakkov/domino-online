@@ -10,8 +10,9 @@ import {
   type WalletEntry,
   type WalletFilter,
   type WalletKind,
+  type WalletPayment,
 } from '@domino/contracts'
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import type { Db, Tx } from '../../db/index.ts'
 import {
   coinPurchases,
@@ -52,6 +53,9 @@ export class TestProvider implements TopupProvider {
   }
 }
 
+type Row = typeof walletEntries.$inferSelect
+const isPaid = ({ kind }: Row) => kind === 'coin_purchase' || kind === 'coin_refund'
+
 type Entry = {
   userId: string
   kind: WalletKind
@@ -66,7 +70,7 @@ export type Gift = Pick<Entry, 'userId' | 'amount' | 'key' | 'item'> & {
   kind: 'daily_bonus' | 'quest' | 'level' | 'achievement' | 'season' | 'chest'
 }
 
-/** item: «сумма:валюта». */
+/** item: «сумма:валюта:покупка», а у просьбы вернуть деньги ещё и «:номер». */
 type Paid = { key: string; item: string }
 
 const itemOf = (item: string) => {
@@ -88,8 +92,8 @@ const tierOf = (item: string | null) => {
   return { series, tier }
 }
 const paymentOf = (item: string | null) => {
-  const [amount, currency = ''] = (item ?? '').split(':')
-  return { amount: Number(amount), currency }
+  const [amount, currency = '', purchaseId = '', ask] = (item ?? '').split(':')
+  return { amount: Number(amount), currency, purchaseId, asked: ask !== undefined }
 }
 const stepOf = (item: string | null) => {
   const [id, step] = parts(item)
@@ -229,7 +233,12 @@ export class Wallet {
     await this.setDebt(tx, userId, debt + amount - taken)
   }
 
-  /** Возврат не состоялся: сначала уменьшает долг, остальное возвращает на счёт. */
+  /** Сервис отказал в просьбе. Монеты по ней брали только со счёта, туда же и возвращаем, даже если есть долг. */
+  returnCoins(tx: Tx, userId: string, amount: number, back: Paid) {
+    return this.post(tx, [{ userId, kind: 'coin_refund', amount, ...back }])
+  }
+
+  /** Спор или возврат отменили: сначала уменьшает долг, остальное возвращает на счёт. */
   async restoreCoins(tx: Tx, userId: string, amount: number, back: Paid) {
     const { debt } = await this.coins(tx, userId)
     const forgiven = Math.min(debt, amount)
@@ -440,7 +449,9 @@ export class Wallet {
       )
       .orderBy(desc(walletEntries.id))
       .limit(PAGE + 1)
-    const items = rows.slice(0, PAGE).map(
+    const page = rows.slice(0, PAGE)
+    const refundOf = await this.refunds(page.map((r) => r.entry))
+    const items = page.map(
       ({ entry, game, status, opponent }): WalletEntry => ({
         id: entry.id,
         kind: entry.kind,
@@ -450,8 +461,7 @@ export class Wallet {
         game,
         cancelled: status === 'cancelled',
         item: entry.kind === 'purchase' ? itemOf(entry.item ?? `background:${entry.backgroundId}`) : null,
-        payment:
-          entry.kind === 'coin_purchase' || entry.kind === 'coin_refund' ? paymentOf(entry.item) : null,
+        payment: isPaid(entry) ? refundOf(entry) : null,
         level: entry.kind === 'level' || entry.kind === 'chest' ? Number(entry.item) : null,
         quest: entry.kind === 'quest' ? questOf(entry.item) : null,
         achievement: entry.kind === 'achievement' ? tierOf(entry.item) : null,
@@ -460,5 +470,42 @@ export class Wallet {
       }),
     )
     return { items, nextCursor: rows.length > PAGE ? (items.at(-1)?.id ?? null) : null }
+  }
+
+  /** Чем кончились возвраты денег в этих записях. Отказ виден по записи, которая вернула монеты. */
+  private async refunds(entries: Row[]): Promise<(entry: Row) => WalletPayment> {
+    const paid = entries.filter(isPaid)
+    const items = paid.flatMap(({ item }) => (item && paymentOf(item).asked ? [item] : []))
+    const ids = [...new Set(paid.map(({ item }) => paymentOf(item).purchaseId).filter(Boolean))]
+    const statuses = ids.length
+      ? await this.db
+          .select({ id: coinPurchases.id, status: coinPurchases.status })
+          .from(coinPurchases)
+          .where(inArray(coinPurchases.id, ids))
+      : []
+    const [owner] = paid
+    const refused =
+      items.length && owner
+        ? await this.db
+            .select({ item: walletEntries.item })
+            .from(walletEntries)
+            .where(
+              and(
+                eq(walletEntries.userId, owner.userId),
+                eq(walletEntries.kind, 'coin_refund'),
+                gt(walletEntries.amount, 0),
+                inArray(walletEntries.item, items),
+              ),
+            )
+        : []
+    return ({ item, amount }) => {
+      const { asked, ...payment } = paymentOf(item)
+      const status = statuses.find(({ id }) => id === payment.purchaseId)?.status
+      // Монет в покупке не было: оплата не совпала с заказом. Деньги должны вернуть, даже если сервис отказал.
+      if (amount === 0) return { ...payment, refund: status === 'refunded' ? 'done' : 'waiting' }
+      if (!asked) return { ...payment, refund: null }
+      if (refused.some((r) => r.item === item)) return { ...payment, refund: 'refused' }
+      return { ...payment, refund: status === 'refunding' ? 'waiting' : 'done' }
+    }
   }
 }

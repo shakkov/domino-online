@@ -216,7 +216,8 @@ describe('заказ разбора', { timeout: 60_000 }, () => {
     const [a, b] = [await w.player(), await w.player()]
     const first = await played(a)
     const refused = { status: 403, body: { code: 'PLUS_REQUIRED' } }
-    expect(await state(a, first)).toMatchObject(refused)
+    const locked = (ready: boolean) => ({ status: 200, body: { status: 'locked', ready } })
+    expect(await state(a, first)).toEqual(expect.objectContaining(locked(false)))
     expect(await state(a, first, 'POST')).toMatchObject(refused)
 
     await giveDays(a, 5)
@@ -232,7 +233,7 @@ describe('заказ разбора', { timeout: 60_000 }, () => {
 
     // Срок вышел: разбор закрыт, но не удалён, и с новой подпиской открывается сразу.
     await giveDays(a, -1)
-    expect(await state(a, first)).toMatchObject(refused)
+    expect(await state(a, first)).toEqual(expect.objectContaining(locked(true)))
     expect(await state(a, first, 'POST')).toMatchObject(refused)
     await giveDays(a, 5)
     expect((await state(a, first)).body).toMatchObject({ status: 'ready', analysis: { game: 'domino' } })
@@ -250,7 +251,7 @@ describe('заказ разбора', { timeout: 60_000 }, () => {
        select match_id, seat, 100 + n, result from match_analysis, generate_series(1, 18) n where match_id = $1`,
       [first],
     )
-    expect((await state(a, second)).body.quota.left).toBe(1)
+    expect((await state(a, second)).body).toMatchObject({ quota: { left: 1 } })
     const orders = await Promise.all([second, third].map((id) => state(a, id, 'POST')))
     expect(orders.map((o) => o.body.code).filter(Boolean)).toEqual(['ANALYSIS_LIMIT'])
   })

@@ -100,6 +100,8 @@ export const errorCodes = [
   'COINS_LIMIT',
   'COINS_DEBT',
   'REFUND_UNAVAILABLE',
+  'REFUND_SPENT',
+  'REFUND_LATE',
   'ANALYSIS_LIMIT',
   'ANALYSIS_BUSY',
   'ANALYSIS_UNAVAILABLE',
@@ -444,12 +446,15 @@ export type Analysis =
   | { game: 'domino'; accuracy: number | null; moves: MoveReview<DominoPlay>[] }
   | { game: 'nardy'; accuracy: number | null; moves: MoveReview<NardyStep[]>[] }
 export type AnalysisQuota = { left: number; limit: number; resetsAt: string }
-export type AnalysisState = { quota: AnalysisQuota } & (
-  | { status: 'none' | 'failed' }
-  /** total 0: ждёт очереди. */
-  | { status: 'running'; done: number; total: number }
-  | { status: 'ready'; analysis: Analysis }
-)
+/** locked: подписки нет. ready: разбор этой партии уже есть и ждёт, когда её оформят. */
+export type AnalysisState =
+  | { status: 'locked'; ready: boolean }
+  | ({ quota: AnalysisQuota } & (
+      | { status: 'none' | 'failed' }
+      /** total 0: ждёт очереди. */
+      | { status: 'running'; done: number; total: number }
+      | { status: 'ready'; analysis: Analysis }
+    ))
 export type WalletKind =
   | 'signup_bonus'
   | 'topup'
@@ -471,6 +476,16 @@ export type WalletKind =
   | 'relief'
   | 'season'
   | 'chest'
+/**
+ * purchaseId связывает запись с покупкой в CoinsInfo.
+ * refund: чем кончился возврат денег. null: его не просили или это возврат без просьбы игрока.
+ */
+export type WalletPayment = {
+  amount: number
+  currency: string
+  purchaseId: string
+  refund: 'waiting' | 'done' | 'refused' | null
+}
 export type WalletEntry = {
   id: string
   kind: WalletKind
@@ -481,7 +496,7 @@ export type WalletEntry = {
   game: Game | null
   cancelled: boolean
   /** Деньги за набор монет или вернувшиеся за него, amount в сотых долях. Только у coin_purchase и coin_refund. */
-  payment: { amount: number; currency: string } | null
+  payment: WalletPayment | null
   /** Что куплено. Только у purchase. */
   item: ItemRef | null
   /** За какой уровень награда или сундук. Только у level и chest. */
@@ -690,8 +705,10 @@ export type CoinPurchase = {
   /** refunding: ждём сервис оплаты. disputed: деньги оспорили в банке. Монет 0: оплата не совпала с заказом, деньги возвращаем. */
   status: 'paid' | 'refunding' | 'partially_refunded' | 'refunded' | 'disputed'
   paidAt: string
-  /** До какого времени набор можно вернуть. null: уже нельзя. */
+  /** До какого времени можно просить вернуть деньги. null: срок вышел, деньги уже возвращают или спорят о них. */
   refundUntil: string | null
+  /** false при живом сроке: после покупки монет на счёте бывало меньше, чем в наборе. */
+  refundable: boolean
 }
 export type CoinsInfo = {
   /** false: наборы видны, купить пока нельзя. */
@@ -876,6 +893,8 @@ export type ServerEvents = {
   /** Покупки, возвраты или долг изменились. */
   'coins:updated': (data: Record<string, never>) => void
   'coins:credited': (data: { packId: string; coins: number }) => void
+  /** Сервис ответил на просьбу вернуть деньги. */
+  'coins:refund': (data: { purchaseId: string; approved: boolean }) => void
   'progress:updated': (data: ProgressUpdate) => void
   /** Подписка изменилась: доступ, срок или предметы нужно перечитать. */
   'plus:updated': (data: Record<string, never>) => void

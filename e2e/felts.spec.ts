@@ -14,7 +14,7 @@ test('магазин: предпросмотр бесплатный, покуп�
   await card(page, 'Море').click()
   await expect(preview).toHaveAttribute('data-felt', 'sea')
   await expect(fact(page)).toContainText('Не хватает 10 000 монет, на счёте 10 000.')
-  await expect(page.getByRole('link', { name: 'Где взять монеты' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^(Где взять|Купить) монеты$/ })).toBeVisible()
   // Карточка с кнопкой не прыгает, что бы ни выбрали: на столе, бесплатный, по карману, дорогой, за уровень.
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })

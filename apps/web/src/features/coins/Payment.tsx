@@ -61,18 +61,19 @@ export function CoinsPayment({ payment }: { payment: 'done' | 'failed' }) {
       return (
         <Dialog key="wrong" label="Монеты не зачислены" onClose={finish}>
           <div className="mid col">
-            <span style={{ color: 'var(--err)' }}>
-              <Icon name="alert" size={56} />
+            <span style={{ color: 'var(--act)' }}>
+              <Icon name="alert" size={64} />
             </span>
-            <h2>Монеты не зачислены</h2>
+            <div role="status">
+              <h2>Монеты не зачислены</h2>
+            </div>
             <p className="mute">
-              {bought.status === 'refunded'
-                ? 'Оплата не совпала с ценой набора. Деньги возвращены.'
-                : 'Оплата не совпала с ценой набора. Мы попросили сервис оплаты вернуть деньги.'}
+              Сумма или набор в оплате не совпали с вашим заказом. Деньги вернём тем же способом, которым вы
+              платили. Делать ничего не нужно.
             </p>
           </div>
-          <button type="button" className="b out full" onClick={finish}>
-            Закрыть
+          <button type="button" className="b big full" onClick={finish}>
+            Понятно
           </button>
         </Dialog>
       )

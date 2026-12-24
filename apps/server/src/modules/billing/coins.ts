@@ -24,12 +24,14 @@ type Totals = { back: number; disputed: number }
 
 const DAY = 24 * 60 * 60_000
 const MONTH = 30 * DAY
-const SHOWN = 20
+/** С пределом на месяц столько хватает, чтобы ни одна покупка, которую ещё можно вернуть, не потерялась. */
+const SHOWN = 100
 /** После стольких споров с банком покупка монет закрывается до ручной проверки. */
 const DISPUTES = 2
 
 const creditKey = (p: Pick<Purchase, 'provider' | 'transactionId'>) =>
   `coins:${p.provider}:${p.transactionId}`
+const itemOf = (p: Purchase) => `${p.amountMinor}:${p.currency}:${p.id}`
 /** Монеты, вернувшиеся после отказа в просьбе. У каждой просьбы свои записи в журнале. */
 const refusedKey = (p: Purchase) => `coins_refused:${p.provider}:${p.transactionId}:${p.refundAsks}`
 
@@ -86,7 +88,8 @@ export class Coins {
           currency: row.currency,
           status: row.status,
           paidAt: (row.paidAt ?? row.createdAt).toISOString(),
-          refundUntil: (await this.refundUntil(tx, row))?.toISOString() ?? null,
+          refundUntil: this.refundUntil(row)?.toISOString() ?? null,
+          refundable: await this.untouched(tx, row),
         })
       }
       return {
@@ -136,12 +139,13 @@ export class Coins {
       // Повтор: просьба уже принята.
       if (row.status === 'refunding') return row
       await this.wallet.coins(tx, userId)
-      if (row.provider !== this.provider?.name || !(await this.refundUntil(tx, row)))
-        throw new AppError('REFUND_UNAVAILABLE')
+      if (!this.canAsk(row)) throw new AppError('REFUND_UNAVAILABLE')
+      if (!this.refundUntil(row)) throw new AppError('REFUND_LATE')
+      if (!(await this.untouched(tx, row))) throw new AppError('REFUND_SPENT')
       const refundAsks = row.refundAsks + 1
       await this.wallet.revokeCoins(tx, userId, row.coins, {
         key: `coins_refund_ask:${row.provider}:${row.transactionId}:${refundAsks}`,
-        item: `${row.amountMinor}:${row.currency}`,
+        item: `${itemOf(row)}:${refundAsks}`,
       })
       return this.save(tx, row, {
         status: 'refunding',
@@ -210,13 +214,19 @@ export class Coins {
         const { purchase: paid, credited } = await this.credit(tx, purchase, event, alive)
         return { userId, alive, purchase: paid, credited }
       }
-      return { userId, alive, purchase: await this.adjust(tx, purchase, event), credited: 0 }
+      const asked = purchase.status === 'refunding' && purchase.refundAsks > 0
+      return { userId, alive, purchase: await this.adjust(tx, purchase, event), credited: 0, asked }
     })
     const { purchase } = done
     if (done.alive) {
       await this.tell(done.userId)
       if (done.credited && purchase)
         this.rt.send(done.userId, 'coins:credited', { packId: purchase.packId, coins: done.credited })
+      if ('asked' in done && done.asked && purchase && purchase.status !== 'refunding')
+        this.rt.send(done.userId, 'coins:refund', {
+          purchaseId: purchase.id,
+          approved: purchase.status !== 'paid',
+        })
     }
     // Аккаунт удалили, пока шла оплата, или она не совпала с заказом. Не вышло вернуть: ответим ошибкой,
     // и сервис пришлёт событие ещё раз.
@@ -300,6 +310,9 @@ export class Coins {
       })
       .returning()
     if (!row) throw new Error('Покупка не записана')
+    // Монет нет, но в истории видно, куда делись деньги.
+    if (wrong && row.userId)
+      await this.wallet.creditCoins(tx, row.userId, 0, { key: creditKey(row), item: itemOf(row) })
     return row
   }
 
@@ -312,8 +325,8 @@ export class Coins {
       return { purchase: await this.save(tx, purchase, { paidAt: event.at, ...back }), credited: 0 }
     }
     if (left) {
-      const item = `${purchase.amountMinor}:${purchase.currency}`
-      await this.wallet.creditCoins(tx, purchase.userId, left, { key: creditKey(purchase), item })
+      const paid = { key: creditKey(purchase), item: itemOf(purchase) }
+      await this.wallet.creditCoins(tx, purchase.userId, left, paid)
     }
     return { purchase: await this.save(tx, purchase, { paidAt: event.at }), credited: left }
   }
@@ -354,14 +367,16 @@ export class Coins {
     if (purchase.userId && purchase.paidAt) {
       // Спор и возврат могут прийти под одним номером, поэтому в ключе есть и вид.
       const id = `${purchase.provider}:${type}:${adjustmentId}`
-      const item = `${event.amount}:${event.currency}`
+      const item = `${event.amount}:${event.currency}:${purchase.id}`
       if (change > 0)
         await this.wallet.revokeCoins(tx, purchase.userId, change, { key: `coins_refund:${id}`, item })
-      if (change < 0)
-        await this.wallet.restoreCoins(tx, purchase.userId, -change, {
-          key: refused ? refusedKey(purchase) : `coins_restore:${id}`,
-          item,
+      if (change < 0 && refused)
+        await this.wallet.returnCoins(tx, purchase.userId, -change, {
+          key: refusedKey(purchase),
+          item: `${itemOf(purchase)}:${purchase.refundAsks}`,
         })
+      else if (change < 0)
+        await this.wallet.restoreCoins(tx, purchase.userId, -change, { key: `coins_restore:${id}`, item })
     }
     if (purchase.userId && type === 'chargeback') await this.countDisputes(tx, purchase.userId)
     return this.save(tx, purchase, {
@@ -393,16 +408,26 @@ export class Coins {
     return { ...purchase, ...set }
   }
 
-  /** До какого времени набор можно вернуть. null: срок вышел или монеты уже тратили. */
-  private async refundUntil(tx: Tx, purchase: Purchase): Promise<Date | null> {
-    const { userId, paidAt, status, coins } = purchase
-    if (!userId || !paidAt || status !== 'paid') return null
-    const until = new Date(paidAt.getTime() + COINS_REFUND_DAYS * DAY)
-    if (until.getTime() <= Date.now()) return null
+  /** Набор куплен, деньги не возвращали, и сервис, через который платили, подключён. */
+  private canAsk({ provider, status, coins }: Purchase): boolean {
+    return status === 'paid' && coins > 0 && provider === this.provider?.name
+  }
+
+  /** До какого времени можно просить вернуть деньги. */
+  private refundUntil(purchase: Purchase): Date | null {
+    if (!purchase.paidAt || !this.canAsk(purchase)) return null
+    const until = new Date(purchase.paidAt.getTime() + COINS_REFUND_DAYS * DAY)
+    return until.getTime() > Date.now() ? until : null
+  }
+
+  /** Срок не вышел, и после покупки на счёте всегда было не меньше монет, чем в наборе. */
+  private async untouched(tx: Tx, purchase: Purchase): Promise<boolean> {
+    const { userId, coins } = purchase
+    if (!userId || !this.refundUntil(purchase)) return false
     // Своё же списание по прошлой просьбе тратой не считаем: до неё набор уже проверили.
     const from = purchase.refundAsks ? refusedKey(purchase) : creditKey(purchase)
     const lowest = await this.wallet.lowestSince(tx, userId, from)
-    return lowest !== null && lowest >= coins ? until : null
+    return lowest !== null && lowest >= coins
   }
 
   /** Сколько потрачено за 30 дней и когда освободится место хотя бы для самого маленького набора. */

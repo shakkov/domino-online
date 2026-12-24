@@ -7,6 +7,7 @@ import { toast } from '../../lib/toast.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { fullName, ItemThumb, KIND, type ShopKind } from '../../ui/items.tsx'
 import { Alert, Button, Dialog, FramedAvatar } from '../../ui/ui.tsx'
+import { useCost } from '../coins/Cost.tsx'
 import { useHoldToasts } from '../progress/rewards.ts'
 import { bought, buyItem, rereadShop, useEquip } from './purchase.ts'
 
@@ -106,6 +107,7 @@ export function BuyDialog({ kind, id, price: shown, balance, playing, onClose }:
           <p className="mute">
             Не удалось узнать, прошла ли она. Можно повторить: дважды за одну покупку монеты не спишутся.
           </p>
+          <InMoney coins={price} />
         </div>
         <Button className="big full" busy={busy} busyLabel="Покупаем" onClick={buy}>
           Повторить
@@ -125,6 +127,7 @@ export function BuyDialog({ kind, id, price: shown, balance, playing, onClose }:
           <p>
             {name} теперь стоит {money(price)} монет, раньше было {money(shown)}. Монеты не списаны.
           </p>
+          <InMoney coins={price} />
         </div>
         {act(`Купить за ${money(price)}`)}
       </Dialog>
@@ -139,6 +142,7 @@ export function BuyDialog({ kind, id, price: shown, balance, playing, onClose }:
         <h2>
           Купить {name} за {money(price)} монет?
         </h2>
+        <InMoney coins={price} />
         <p className="mute">
           Останется {money(Math.max(0, balance - price))}.{' '}
           {felt ? 'Фон ваш навсегда, для домино и нард.' : 'Скин ваш навсегда, его увидит и соперник.'}{' '}
@@ -147,6 +151,17 @@ export function BuyDialog({ kind, id, price: shown, balance, playing, onClose }:
       </div>
       {act('Купить')}
     </Dialog>
+  )
+}
+
+function InMoney({ coins }: { coins: number }) {
+  const cost = useCost()
+  return (
+    cost && (
+      <p>
+        <b className="num">{cost.of(coins)}</b> <span className="mute sm">{cost.pack}</span>
+      </p>
+    )
   )
 }
 

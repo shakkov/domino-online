@@ -17,7 +17,17 @@ import { Icon } from '../ui/icons.tsx'
 import { feltOf } from '../ui/items.tsx'
 import { Board, BorneOff, positionOf, RollItem } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Alert, BackLink, Button, CoinIcon, CopyButton, LoadError, Nick, Skeleton } from '../ui/ui.tsx'
+import {
+  Alert,
+  BackLink,
+  Button,
+  CoinIcon,
+  CopyButton,
+  LoadError,
+  Nick,
+  PlusMark,
+  Skeleton,
+} from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
 const detailRoute = getRouteApi('/app/profile/history/$id')
@@ -82,23 +92,24 @@ function ToAnalysis({ id }: { id: string }) {
   const state = useQuery({ ...queries.analysis(id), enabled: plus === true }).data
   const order = useAnalysis(id)
   if (plus && !state) return null
+  const locked = !plus || !state || state.status === 'locked'
   const status = state?.status
   return (
     <section className="panel row sp wrap">
-      <span>
-        <b>Разбор партии</b> {!plus && <span className="tag pls">Дубль+</span>}
-        <br />
+      <span style={{ flex: '1 1 260px' }}>
+        <b className="row" style={{ gap: 8 }}>
+          <PlusMark size={22} plain />
+          Разбор партии
+        </b>
         <span className="mute">
-          Где вы выбрали лучший ход, а где был ход сильнее.
-          {plus &&
-            state &&
-            status !== 'ready' &&
-            ` Сегодня осталось ${state.quota.left} из ${state.quota.limit}.`}
+          {locked
+            ? 'Где вы выбрали лучший ход, а где был ход сильнее. Входит в «Дубль+».'
+            : `Где был ход сильнее.${status === 'ready' ? '' : ` Сегодня осталось ${state.quota.left} из ${state.quota.limit}.`}`}
         </span>
       </span>
-      {!plus ? (
-        <Link className="b" to="/plus">
-          Разобрать
+      {locked ? (
+        <Link className="b" to="/profile/history/$id/analysis" params={{ id }}>
+          Подробнее
         </Link>
       ) : status === 'ready' || status === 'running' ? (
         <Link className="b" to="/profile/history/$id/analysis" params={{ id }}>
