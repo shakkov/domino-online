@@ -95,6 +95,11 @@ body:has(.stage, .game) {
 .z .game {
   height: 100dvh;
 }
+/* 100vh в Safari больше видимой части: без этого под столом видна белая полоса обёртки. */
+.z:has(.game) {
+  min-height: 100dvh;
+  background: var(--table);
+}
 .z .tm.spend small {
   display: inline;
 }
@@ -112,6 +117,26 @@ body:has(.stage, .game) {
 }
 .z .bone .fly {
   display: block;
+  position: relative;
+}
+/* Safari не перерисовывает outline у svg, пока кость сдвигается. Та же рамка отдельным слоем рисуется целиком. */
+.z .bone.can svg,
+.z .bone.sel svg {
+  outline: 0;
+}
+.z .bone.can .fly::after,
+.z .bone.sel .fly::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 3px solid var(--saf);
+  border-radius: 18px;
+  pointer-events: none;
+}
+.z .bone.sel .fly::after {
+  inset: -7px;
+  border-width: 5px;
+  border-radius: 20px;
 }
 .z .side section {
   min-height: 0;
