@@ -256,6 +256,18 @@ describe('заказ разбора', () => {
     expect((await w.pool.query('select 1 from match_analysis where match_id = $1', [id])).rowCount).toBe(0)
   })
 
+  it('один подписчик занимает не больше трёх мест в очереди', async () => {
+    const [a, b] = [await w.player(), await w.player()]
+    await giveDays(a, 5)
+    const ids = [await played(a, 'nardy'), await played(a), await played(a), await played(a)]
+    const orders = await Promise.all(ids.map((id) => state(a, id, 'POST')))
+    expect(orders.map((o) => o.body.code).filter(Boolean)).toEqual(['ANALYSIS_BUSY'])
+    expect((await state(b, await played(b), 'POST')).status).toBe(200)
+    for (const [i, id] of ids.entries()) if (orders[i]?.status === 200) await ready(a, id)
+    const left = ids[orders.findIndex((o) => o.status !== 200)] as string
+    expect((await state(a, left, 'POST')).status).toBe(200)
+  })
+
   it('неудача попытку не тратит', async () => {
     const a = await w.player()
     const id = await played(a)

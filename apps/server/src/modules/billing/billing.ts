@@ -1,13 +1,13 @@
 import type { IncomingHttpHeaders } from 'node:http'
 import type { PlusInfo, PlusPlanId, Subscription } from '@domino/contracts'
-import { and, desc, eq, ne } from 'drizzle-orm'
+import { and, desc, eq, isNull, ne } from 'drizzle-orm'
 import type { Db, Tx } from '../../db/index.ts'
 import { billingCheckouts, billingEvents, plusAccess, profiles, subscriptions } from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
 import type { Plus } from '../plus/plus.ts'
-import type { PaymentProvider } from './provider.ts'
+import type { BillingEvent, PaymentProvider } from './provider.ts'
 
 type Row = typeof subscriptions.$inferSelect
 
@@ -22,6 +22,17 @@ function accessOf({ status, periodEnd, lastEventAt }: Row): number {
   if (status === 'refunded') return Math.min(end, lastEventAt.getTime())
   return end + (status === 'active' ? RENEWAL_LAG : status === 'past_due' ? PAST_DUE : 0)
 }
+
+/**
+ * Меняет ли событие подписку. Более старые уже ничего не меняют. Возврат денег окончательный: снимает его
+ * только новая оплата, а сам он действует, даже если отмена дошла раньше.
+ */
+function applies(known: Row, { type, at, periodEnd }: BillingEvent): boolean {
+  const newer = at >= known.lastEventAt
+  if (known.status === 'refunded') return newer && type === 'active' && periodEnd > known.periodEnd
+  return newer || (type === 'refunded' && periodEnd >= known.periodEnd)
+}
+const renews = (status?: Row['status']) => status === 'active' || status === 'past_due'
 
 /** Оплата подписки. Доступ даёт только подтверждённое уведомление сервиса, а не возврат игрока на сайт. */
 export class Billing {
@@ -50,10 +61,22 @@ export class Billing {
 
   async checkout(userId: string, plan: PlusPlanId): Promise<{ url: string }> {
     const provider = this.open()
-    if (await this.live(userId)) throw new AppError('ALREADY_SUBSCRIBED')
-    const [row] = await this.db.insert(billingCheckouts).values({ userId, plan }).returning()
-    if (!row) throw new Error('Оплата не записана')
-    return { url: await this.ask(() => provider.createCheckout(row.id, plan)) }
+    // Замок держим до ответа сервиса: два запроса сразу иначе открыли бы две страницы оплаты.
+    return this.db.transaction(async (tx) => {
+      await this.lock(tx, userId)
+      if (await this.live(userId, tx)) throw new AppError('ALREADY_SUBSCRIBED')
+      const open = await tx
+        .select()
+        .from(billingCheckouts)
+        .where(and(eq(billingCheckouts.userId, userId), isNull(billingCheckouts.closedAt)))
+      for (const { id } of open) {
+        if (!(await this.ask(() => provider.closeCheckout(id)))) throw new AppError('PAYMENT_PENDING')
+        await this.close(tx, id)
+      }
+      const [row] = await tx.insert(billingCheckouts).values({ userId, plan }).returning()
+      if (!row) throw new Error('Оплата не записана')
+      return { url: await this.ask(() => provider.createCheckout(row.id, plan)) }
+    })
   }
 
   async portal(userId: string): Promise<{ url: string }> {
@@ -110,9 +133,10 @@ export class Billing {
         .values({ provider: name, eventId: event.id, type: status, occurredAt: lastEventAt })
         .onConflictDoNothing()
         .returning()
-      if (!fresh.length) return null
       const [known] = await tx.select().from(subscriptions).where(key(name, providerId))
-      if (known && (known.userId !== userId || known.lastEventAt > lastEventAt)) return null
+      if (!fresh.length || (known && (known.userId !== userId || !applies(known, event))))
+        return { userId, alive, changed: false, renews: renews(known?.status) }
+      if (status === 'active') await this.close(tx, checkout.id)
       await tx
         .insert(subscriptions)
         .values({ provider: name, providerId, userId, plan, status, periodEnd, lastEventAt })
@@ -121,15 +145,16 @@ export class Billing {
           set: { status, periodEnd, lastEventAt },
         })
       if (alive) await this.recount(tx, userId)
-      return { userId, alive }
+      return { userId, alive, changed: true, renews: renews(status) }
     })
-    if (!done) return
     if (done.alive) {
+      if (!done.changed) return
       // Доступ уже открыт. Если скины не выдались, их выдаст следующий вход.
       await this.plus.give(done.userId).catch((err) => this.log.error({ err }, 'plus items failed'))
       this.rt.send(done.userId, 'plus:updated', {})
-    } else if (status === 'active') {
-      // Аккаунт удалили, пока шла оплата: больше списаний быть не должно.
+    } else if (renews(status) && done.renews) {
+      // Аккаунт удалили, пока шла оплата: больше списаний быть не должно. Не вышло отменить: ответим ошибкой,
+      // сервис пришлёт событие ещё раз, и повтор снова попробует.
       await this.ask(() => provider.cancel(providerId))
     }
   }
@@ -150,8 +175,8 @@ export class Billing {
   }
 
   /** Подписка, которая ещё даёт доступ. Из нескольких та, что дольше. */
-  private async live(userId: string): Promise<Row | null> {
-    const rows = await this.db
+  private async live(userId: string, db: Db | Tx = this.db): Promise<Row | null> {
+    const rows = await db
       .select()
       .from(subscriptions)
       .where(eq(subscriptions.userId, userId))
@@ -163,6 +188,13 @@ export class Billing {
   private async lock(tx: Tx, userId: string): Promise<boolean> {
     const [profile] = await tx.select().from(profiles).where(eq(profiles.userId, userId)).for('update')
     return Boolean(profile && !profile.deletedAt)
+  }
+
+  private async close(tx: Tx, checkoutId: string) {
+    await tx
+      .update(billingCheckouts)
+      .set({ closedAt: new Date() })
+      .where(and(eq(billingCheckouts.id, checkoutId), isNull(billingCheckouts.closedAt)))
   }
 
   private async recount(tx: Tx, userId: string) {

@@ -23,7 +23,12 @@ export interface PaymentProvider {
   readonly plans: PlusPlan[]
   /** Адрес страницы оплаты. */
   createCheckout(checkoutId: string, plan: PlusPlanId): Promise<string>
-  /** Проверяет подпись по исходному телу. Неверная: ошибка. null: событие нам не нужно. */
+  /**
+   * Закрывает страницу, чтобы по двум открытым не списали дважды. Повтор ничего не меняет.
+   * false: по ней уже заплатили, уведомление ещё в пути.
+   */
+  closeCheckout(checkoutId: string): Promise<boolean>
+  /** Проверяет подпись по исходному телу. Неверная или испорченное тело: ошибка 4xx. null: событие нам не нужно. */
   parseWebhook(body: Buffer, headers: IncomingHttpHeaders): BillingEvent | null
   /** Адрес страницы, где меняют карту, смотрят чеки и возобновляют подписку. */
   portalUrl(subscriptionId: string): Promise<string>

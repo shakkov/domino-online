@@ -3,6 +3,7 @@ import type { ItemRef, Me, PlusInfo } from '@domino/contracts'
 import { uuidv7 } from 'uuidv7'
 import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.ts'
+import { TestBilling } from '../src/modules/billing/test.ts'
 import { type PlayedMatch, summarize } from '../src/modules/plus/stats.ts'
 import { startWorld, type World } from './harness.ts'
 
@@ -41,9 +42,9 @@ type Event = {
 /** Уведомление, как его прислал бы сервис: без кук и без Origin. */
 async function send(
   event: Partial<Event>,
-  { time = Date.now(), secret = SECRET, provider = 'test', cut = '' } = {},
+  { time = Date.now(), secret = SECRET, provider = 'test', cut = '', raw = '' } = {},
 ) {
-  const body = JSON.stringify(event)
+  const body = raw || JSON.stringify(event)
   const signature = createHmac('sha256', secret).update(`${time}.${body}`).digest('hex')
   const res = await fetch(`${w.base()}/api/billing/webhook/${provider}`, {
     method: 'POST',
@@ -103,6 +104,9 @@ describe('оплата', () => {
     expect(await send(eventFor(randomUUID()))).toBe(404)
     const bare = await fetch(`${w.base()}/api/billing/webhook/test`, { method: 'POST', body: '{}' })
     expect(bare.status).toBe(403)
+    // Подпись верная, а содержимое нет.
+    for (const raw of ['не json', '{}', JSON.stringify({ ...event, type: 'gift' })])
+      expect(await send({}, { raw })).toBe(422)
     expect((await plusOf(p)).active).toBe(false)
     // Обычные адреса без своего Origin по-прежнему закрыты.
     const res = await fetch(`${w.base()}/api/billing/cancel`, {
@@ -160,6 +164,61 @@ describe('оплата', () => {
     expect(await checkout(p)).toBeTruthy()
   })
 
+  it('возврат окончательный, пока не придёт новая оплата', async () => {
+    const p = await w.player()
+    const id = await checkout(p)
+    const from = Date.now()
+    const end = new Date(from + 20 * DAY)
+    const at = (ms: number) => new Date(from + ms)
+    await send(eventFor(id, { at: at(-900), periodEnd: end }))
+    // Отмена случилась позже возврата, а дошла раньше.
+    await send(eventFor(id, { type: 'cancelled', at: at(-300), periodEnd: end }))
+    expect(await send(eventFor(id, { type: 'refunded', at: at(-600), periodEnd: end }))).toBe(200)
+    expect((await plusOf(p)).active).toBe(false)
+    for (const type of ['cancelled', 'past_due', 'active']) {
+      expect(await send(eventFor(id, { type, at: at(5_000), periodEnd: end }))).toBe(200)
+      expect((await plusOf(p)).active).toBe(false)
+    }
+    const next = new Date(from + 50 * DAY)
+    await send(eventFor(id, { at: at(6_000), periodEnd: next }))
+    expect((await plusOf(p)).active).toBe(true)
+    // Опоздавший возврат за прошлый срок новую оплату не отбирает.
+    await send(eventFor(id, { type: 'refunded', at: at(5_500), periodEnd: end }))
+    expect((await plusOf(p)).active).toBe(true)
+  })
+
+  it('по двум страницам оплаты дважды не заплатить', async () => {
+    const p = await w.player()
+    const page = (id: string) => `${w.base()}/billing-test/checkout/${id}`
+    const press = async (id: string, action: string) => {
+      const res = await fetch(page(id), {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { origin: 'http://domino.test', 'content-type': 'application/x-www-form-urlencoded' },
+        body: `action=${action}`,
+      })
+      return res.headers.get('location')?.split('=')[1]
+    }
+    const count = async () =>
+      (await query('select 1 from subscriptions where user_id = $1', [p.me.id])).length
+    // Две вкладки сразу: действует только одна страница.
+    await Promise.all([checkout(p, 'year'), checkout(p)])
+    const pages = await query('select id, closed_at from billing_checkouts where user_id = $1', [p.me.id])
+    expect(pages.filter((x) => x.closed_at === null)).toHaveLength(1)
+    const [closed, open] = [...pages].sort((x) => (x.closed_at ? -1 : 1)).map((x) => x.id as string)
+    expect(await (await fetch(page(closed as string))).text()).toContain('уже не действует')
+    expect(await press(closed as string, 'pay')).toBe('failed')
+    expect(await count()).toBe(0)
+    // Заплатили, подтверждение ещё в пути: новую страницу не открываем.
+    expect(await press(open as string, 'late')).toBe('done')
+    expect(await code(p, 'POST', '/api/billing/checkout', { plan: 'year' })).toBe('PAYMENT_PENDING')
+    expect(await press(open as string, 'pay')).toBe('failed')
+    await send(eventFor(open as string))
+    expect((await plusOf(p)).active).toBe(true)
+    expect(await count()).toBe(1)
+    expect(await code(p, 'POST', '/api/billing/checkout', { plan: 'year' })).toBe('ALREADY_SUBSCRIBED')
+  })
+
   it('страницы тестовой оплаты проходят весь путь', async () => {
     const p = await w.player()
     const form = async (url: string, action: string) =>
@@ -208,6 +267,26 @@ describe('оплата', () => {
     await send(eventFor(id, { at: new Date(Date.now() + 5_000) }))
     await send(eventFor(id, { at: new Date(Date.now() + 6_000) }))
     expect(await query('select 1 from plus_access where user_id = $1', [p.me.id])).toHaveLength(0)
+  })
+
+  it('оплата после удаления: не вышло отменить, повтор события пробует снова', async () => {
+    const p = await w.player()
+    const event = eventFor(await checkout(p))
+    expect((await p.http('DELETE', '/api/me', PASSWORD)).status).toBe(200)
+    const cancel = vi.spyOn(TestBilling.prototype, 'cancel').mockRejectedValueOnce(new Error('нет связи'))
+    try {
+      expect(await send(event)).toBe(502)
+      expect(await send(event)).toBe(200)
+      expect(cancel).toHaveBeenCalledTimes(2)
+      const status = async () =>
+        (await query('select status from subscriptions where user_id = $1', [p.me.id]))[0].status
+      expect(await status()).toBe('cancelled')
+      // Отменено: дальше повторы ничего не просят.
+      expect(await send(event)).toBe(200)
+      expect(cancel).toHaveBeenCalledTimes(2)
+    } finally {
+      cancel.mockRestore()
+    }
   })
 
   it('на сайте тестовую оплату нужно разрешить отдельно', () => {

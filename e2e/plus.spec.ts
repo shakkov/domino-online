@@ -10,6 +10,11 @@ async function playBot(page: Page) {
   await expect(page.locator('.bone')).toHaveCount(7)
   await playOut(page)
 }
+/** На сервере без BILLING_PROVIDER=test платить негде. */
+async function needsBilling(page: Page) {
+  const { plans } = await (await page.request.get('/api/plus')).json()
+  test.skip(plans.length === 0, 'оплата закрыта')
+}
 /** Тестовая оплата: нужен сервер с BILLING_PROVIDER=test. */
 async function pay(page: Page, action: string) {
   await page.goto('/plus')
@@ -47,6 +52,7 @@ test('разбор: один бесплатный, готовый открыва
 
 test('подписка: оплата не прошла, прошла с задержкой, отмена оставляет доступ', async ({ browser }) => {
   const { page, nickname } = await newPlayer(browser)
+  await needsBilling(page)
   await page.goto('/profile/stats')
   await expect(page.getByRole('heading', { name: 'Входит в «Дубль+»' })).toBeVisible()
   await pay(page, 'decline')
@@ -90,6 +96,7 @@ test('подписка: оплата не прошла, прошла с заде
 
 test('наборы: без подписки один, с подпиской пять, вид меняется одним нажатием', async ({ browser }) => {
   const { page } = await newPlayer(browser, { width: 390, height: 844 })
+  await needsBilling(page)
   const cards = page.locator('.lks > li:not(.new)')
   const save = async (name?: string) => {
     await page.goto('/shop')

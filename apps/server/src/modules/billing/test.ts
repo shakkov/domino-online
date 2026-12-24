@@ -42,6 +42,8 @@ export class TestBilling implements PaymentProvider {
   private readonly origin: string
   private readonly secret: string
   private deliver: Deliver = async () => {}
+  /** Оплачено, но уведомление могло ещё не дойти. */
+  private readonly paid = new Set<string>()
 
   constructor(db: Db, config: Config) {
     this.db = db
@@ -51,6 +53,9 @@ export class TestBilling implements PaymentProvider {
 
   async createCheckout(checkoutId: string) {
     return `${this.origin}${TEST_PATH}/checkout/${checkoutId}`
+  }
+  async closeCheckout(checkoutId: string) {
+    return !this.paid.has(checkoutId)
   }
   async portalUrl(subscriptionId: string) {
     return `${this.origin}${TEST_PATH}/portal/${subscriptionId}`
@@ -65,7 +70,9 @@ export class TestBilling implements PaymentProvider {
     const known = this.sign(time, body)
     const same = given && timingSafeEqual(Buffer.from(given, 'hex'), known)
     if (!same || Math.abs(Date.now() - Number(time)) > MAX_AGE) throw new AppError('FORBIDDEN')
-    return eventSchema.parse(JSON.parse(body.toString()))
+    const event = eventSchema.safeParse(jsonOf(body))
+    if (!event.success) throw new AppError('VALIDATION_FAILED')
+    return event.data
   }
 
   private sign(time: string, body: Buffer | string): Buffer {
@@ -127,7 +134,8 @@ export class TestBilling implements PaymentProvider {
     const actionOf = (body: unknown) => String((body as { action?: string } | null)?.action)
 
     app.get(`${TEST_PATH}/checkout/:id`, async (req, reply) => {
-      const { plan } = await this.checkout(idOf(req.params))
+      const { plan, closedAt } = await this.checkout(idOf(req.params))
+      if (closedAt) return reply.type('text/html').send(page('Эта страница оплаты уже не действует', {}))
       const amount = (this.plans.find((p) => p.id === plan)?.amount ?? 0) / 100
       return reply.type('text/html').send(
         page(`Подписка на ${plan === 'year' ? 'год' : 'месяц'}, ${amount} $`, {
@@ -138,11 +146,12 @@ export class TestBilling implements PaymentProvider {
       )
     })
     app.post(`${TEST_PATH}/checkout/:id`, async (req, reply) => {
-      const { id, plan } = await this.checkout(idOf(req.params))
+      const { id, plan, closedAt } = await this.checkout(idOf(req.params))
       const action = actionOf(req.body)
-      if (action === 'pay') await this.pay(id, plan)
-      if (action === 'late') setTimeout(() => void this.pay(id, plan).catch(() => {}), LATE).unref()
-      const paid = action === 'pay' || action === 'late'
+      const paid = !closedAt && !this.paid.has(id) && (action === 'pay' || action === 'late')
+      if (paid) this.paid.add(id)
+      if (paid && action === 'pay') await this.pay(id, plan)
+      if (paid && action === 'late') setTimeout(() => void this.pay(id, plan).catch(() => {}), LATE).unref()
       return reply.redirect(`${this.origin}/plus?payment=${paid ? 'done' : 'failed'}`, 303)
     })
     app.get(`${TEST_PATH}/portal/:id`, async (req, reply) => {
@@ -162,6 +171,14 @@ export class TestBilling implements PaymentProvider {
       await this.act(idOf(req.params), actionOf(req.body))
       return reply.redirect(`${this.origin}/plus`, 303)
     })
+  }
+}
+
+function jsonOf(body: Buffer): unknown {
+  try {
+    return JSON.parse(body.toString())
+  } catch {
+    return null
   }
 }
 

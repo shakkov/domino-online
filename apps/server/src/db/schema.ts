@@ -358,6 +358,8 @@ export const billingCheckouts = pgTable('billing_checkouts', {
   userId: userRef(),
   plan: text('plan').$type<PlusPlanId>().notNull(),
   createdAt: createdAt(),
+  /** По этой странице больше не заплатить: оплата прошла или её заменила новая. */
+  closedAt: time('closed_at'),
 })
 
 export const subscriptions = pgTable(

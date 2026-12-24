@@ -71,6 +71,13 @@
       "when": 1798136439212,
       "tag": "0009_plus",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798145374176,
+      "tag": "0010_checkout_closed",
+      "breakpoints": true
     }
   ]
 }

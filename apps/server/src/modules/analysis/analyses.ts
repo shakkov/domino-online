@@ -19,6 +19,8 @@ const LIMIT_MS = 4 * 60_000
 const FORGET_MS = 10 * 60_000
 /** Больше ждущих не берём: последнему пришлось бы ждать слишком долго. */
 const QUEUE = 20
+/** Столько мест может занять один игрок, чтобы очередь досталась и другим. */
+const PER_PLAYER = 3
 
 /** Разбор законченных партий: по одному, в отдельном потоке, чтобы не тормозить идущие. */
 export class Analyses {
@@ -63,7 +65,9 @@ export class Analyses {
       // С этого места до записи в очередь ожиданий нет: два запроса сразу лишнего не займут.
       const waiting = [...this.tasks.values()].filter((t) => !t.failed)
       if (!this.isWaiting(key)) {
-        if (left <= waiting.filter((t) => t.userId === userId).length) throw new AppError('ANALYSIS_LIMIT')
+        const mine = waiting.filter((t) => t.userId === userId).length
+        if (left <= mine) throw new AppError('ANALYSIS_LIMIT')
+        if (mine >= PER_PLAYER) throw new AppError('ANALYSIS_BUSY')
         if (waiting.length >= QUEUE) throw new AppError('RATE_LIMITED')
         this.tasks.delete(key)
         this.tasks.set(key, { key, userId, job, done: 0, total: 0, failed: false })
