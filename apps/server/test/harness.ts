@@ -66,7 +66,13 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
   let app: App
   let base = ''
   const boot = async (next = timing) => {
-    app = await buildApp(config, { mailer, logger: false, timing: next, sessionCheckMs: 150 })
+    app = await buildApp(config, {
+      mailer,
+      logger: false,
+      timing: next,
+      sessionCheckMs: 150,
+      leaseCheckMs: 50,
+    })
     await app.listen({ port: 0, host: '127.0.0.1' })
     base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   }
@@ -272,6 +278,7 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
     pool,
     mails,
     config,
+    adminUrl: ADMIN_URL,
     newPlayer: () => {
       const p = new Player()
       players.push(p)
@@ -284,6 +291,12 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
     restart: async (next?: Partial<Timing>) => {
       await app.close()
       await boot(next)
+    },
+    /** Запускает новый сервер, не останавливая прежний, как при обновлении на хостинге. Возвращает прежний. */
+    takeOver: async (next?: Partial<Timing>) => {
+      const old = { app, base }
+      await boot(next)
+      return old
     },
     /** Меняет базу, пока сервер выключен. */
     restartWith: async (change: () => Promise<void>) => {

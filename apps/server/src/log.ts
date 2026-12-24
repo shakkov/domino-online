@@ -24,10 +24,10 @@ export const loggerOptions = {
   serializers: {
     err: safeError,
     // Без строки запроса и без кода комнаты: по нему можно сесть за чужой стол.
-    req: (req: { method?: string; url?: string; ip?: string }) => ({
+    req: (req: { method?: string; url?: string; clientIp?: string }) => ({
       method: req.method,
       url: req.url?.split('?')[0]?.replace(/^(\/(?:api\/rooms|room)\/)[^/]+/, '$1…'),
-      ip: req.ip,
+      ip: req.clientIp,
     }),
   },
 }

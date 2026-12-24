@@ -23,6 +23,7 @@ const sessionRoom = (id: string) => `session:${id}`
 /** Подключения Socket.IO: проверка сессии, личные комнаты, кто в сети. */
 export class Realtime {
   private io: Server<ClientEvents, ServerEvents, Record<string, never>, SocketData> | null = null
+  private retired = false
   private readonly counts = new Map<string, number>()
   private readonly commands = new Limiter(20, 5_000)
 
@@ -32,6 +33,16 @@ export class Realtime {
 
   send<E extends keyof ServerEvents>(userId: string, event: E, ...data: Parameters<ServerEvents[E]>) {
     this.io?.to(userRoom(userId)).emit(event, ...data)
+  }
+
+  hasSockets(): boolean {
+    return this.counts.size > 0
+  }
+
+  /** Партии ведёт уже другой сервер: отпускаем игроков к нему и новых не берём. */
+  retire() {
+    this.retired = true
+    this.io?.disconnectSockets(true)
   }
 
   sessionIds(): string[] {
@@ -73,6 +84,7 @@ export class Realtime {
       try {
         const found = await authenticate(socket.request.headers.cookie ?? '')
         if (!found) return next(new Error('UNAUTHORIZED'))
+        if (this.retired) return next(new Error('INTERNAL'))
         if ((this.counts.get(found.userId) ?? 0) >= MAX_SOCKETS) return next(new Error('RATE_LIMITED'))
         socket.data = found
         next()

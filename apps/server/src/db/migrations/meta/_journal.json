@@ -15,6 +15,13 @@
       "when": 1798108586150,
       "tag": "0001_nardy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798113312973,
+      "tag": "0002_lease",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,7 @@ import { createSecret } from '@domino/fair'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
+import type { Lease } from '../../db/lease.ts'
 import { matchEvents, matches, matchPlayers, playerStats, profiles } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Log } from '../../log.ts'
@@ -89,13 +90,15 @@ export class Matches {
   private readonly rt: Realtime
   private readonly log: Log
   private readonly timing: Timing
+  private readonly lease: Lease
   private readonly live = new Map<string, Live>()
   private readonly byUser = new Map<string, string>()
   private hooks: MatchHooks = { onCreated() {}, onFinished() {} }
   private stopped = false
 
-  constructor(db: Db, wallet: Wallet, rt: Realtime, log: Log, timing: Timing) {
+  constructor(db: Db, wallet: Wallet, rt: Realtime, log: Log, timing: Timing, lease: Lease) {
     this.timing = timing
+    this.lease = lease
     this.db = db
     this.wallet = wallet
     this.rt = rt
@@ -108,6 +111,14 @@ export class Matches {
 
   isPlaying(userId: string) {
     return this.byUser.has(userId)
+  }
+
+  /** Транзакция над партией. Проходит, только пока партии ведёт этот сервер. */
+  private write<T>(job: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      await this.lease.guard(tx)
+      return job(tx)
+    })
   }
 
   // ---- создание
@@ -124,7 +135,7 @@ export class Matches {
     let found: (typeof profiles.$inferSelect)[] = []
     let ratings = new Map<string, number>()
     try {
-      await this.db.transaction(async (tx) => {
+      await this.write(async (tx) => {
         startsAt = Date.now() + this.timing.startDelay
         // Блокировка не даёт удалить аккаунт, пока матч создаётся.
         found = await tx
@@ -270,7 +281,7 @@ export class Matches {
       if (live.closed || live.state || mine.seed !== null || Date.now() > live.seedBy) {
         throw new AppError('ILLEGAL_MOVE')
       }
-      await this.db.update(matchPlayers).set({ seed }).where(this.seatRow(matchId, seat))
+      await this.write((tx) => tx.update(matchPlayers).set({ seed }).where(this.seatRow(matchId, seat)))
       mine.seed = seed
       if (live.seats.every((s) => s.seed !== null)) await this.deal(live)
     })
@@ -285,7 +296,7 @@ export class Matches {
     if (live.state) return
     const { state, events, dealTiles } = await live.rules.start(this.fairInput(live))
     const turnEndsAt = Math.max(Date.now(), live.startsAt) + this.timing.turn
-    await this.db.transaction(async (tx) => {
+    await this.write(async (tx) => {
       await tx
         .update(matches)
         .set({ state, dealTiles, version: 1, turnEndsAt: new Date(turnEndsAt) })
@@ -365,7 +376,7 @@ export class Matches {
     if (rules.mustPass(state)) turnEndsAt = Math.max(turnEndsAt, now + this.timing.pass * 2)
 
     const version = live.version + 1
-    const settled = await this.db.transaction(async (tx) => {
+    const settled = await this.write(async (tx) => {
       await tx
         .update(matches)
         .set({ state, version, turnEndsAt: new Date(turnEndsAt) })
@@ -419,7 +430,7 @@ export class Matches {
       this.remove(live)
       return
     }
-    const settled = await this.db.transaction((tx) => this.settle(tx, live, live.state, reason, winner))
+    const settled = await this.write((tx) => this.settle(tx, live, live.state, reason, winner))
     this.announce(live, settled, reason)
   }
 
@@ -722,7 +733,7 @@ export class Matches {
   }
 
   private async cancel(matchId: string, stake: number, users: string[]) {
-    const balances = await this.db.transaction(async (tx) => {
+    const balances = await this.write(async (tx) => {
       await tx
         .update(matches)
         .set({ status: 'cancelled', finishedAt: new Date() })

@@ -34,6 +34,8 @@ export class Rooms {
 
   start() {
     this.timer = setInterval(() => {
+      // Без игроков сообщать некому, а запросы не дали бы бесплатной базе уснуть.
+      if (!this.rt.hasSockets()) return
       this.expire().catch((err) => this.log.error({ err }, 'room expiry failed'))
     }, 5_000)
   }

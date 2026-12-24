@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import {
   botMatchSchema,
@@ -20,12 +21,13 @@ import Fastify, { type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { Config } from './config.ts'
 import { openDb } from './db/index.ts'
+import { Lease } from './db/lease.ts'
 import { session } from './db/schema.ts'
 import { AppError } from './errors.ts'
 import { Limiter } from './limiter.ts'
 import { loggerOptions } from './log.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
-import { type Mailer, smtpMailer } from './modules/auth/mailer.ts'
+import { createMailer, type Mailer } from './modules/auth/mailer.ts'
 import { authRoutes } from './modules/auth/routes.ts'
 import { Chat } from './modules/chat/chat.ts'
 import { History } from './modules/match/history.ts'
@@ -39,7 +41,23 @@ import { Wallet } from './modules/wallet/wallet.ts'
 import { Realtime } from './realtime/realtime.ts'
 
 const WEB_ROOT = fileURLToPath(new URL('../../web/dist', import.meta.url))
-type Options = { mailer?: Mailer; logger?: boolean; timing?: Partial<Timing>; sessionCheckMs?: number }
+type Options = {
+  mailer?: Mailer
+  logger?: boolean
+  timing?: Partial<Timing>
+  sessionCheckMs?: number
+  leaseCheckMs?: number
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** Адрес посетителя, который нельзя подделать. */
+    clientIp: string
+  }
+}
+
+/** Прежнему серверу не сменили смену: новый забрал партии, но так и не заработал. */
+const HANDOVER_MS = 5 * 60_000
 
 /** Проверяет вход по схеме и называет поля, которые не подошли. */
 function parse<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
@@ -57,17 +75,31 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   // Простая форма с чужого сайта шлёт text/plain без проверки CORS. Принимаем только JSON.
   app.removeContentTypeParser('text/plain')
+  app.decorateRequest('clientIp', {
+    getter(this: FastifyRequest) {
+      const given = config.CLIENT_IP_HEADER && this.headers[config.CLIENT_IP_HEADER]
+      return typeof given === 'string' && isIP(given) ? given : this.ip
+    },
+  })
   const log = app.log
   const { db, pool } = openDb(config.DATABASE_URL)
   pool.on('error', (err) => log.error({ err }, 'database connection lost'))
 
   const rt = new Realtime()
-  const mailer = options.mailer ?? smtpMailer(config.SMTP_URL, config.MAIL_FROM)
+  const mailer = options.mailer ?? createMailer(config)
   const auth = createAuth(config, db, mailer, (ended) => rt.endSession(ended.id))
   const wallet = new Wallet(db)
   const profiles = new Profiles(db, wallet)
   const timing = { ...defaultTiming, ...options.timing }
-  const matches = new Matches(db, wallet, rt, log, timing)
+  const lease = new Lease(db, () => {
+    log.info({}, 'another server took over')
+    queue.stop()
+    rooms.stop()
+    rematches.stop()
+    matches.stop().catch(logFailure('match stop failed'))
+    rt.retire()
+  })
+  const matches = new Matches(db, wallet, rt, log, timing, lease)
   const rematches = new Rematches(matches, wallet, rt, log, timing)
   const queue = new Matchmaking(db, matches, profiles, wallet, rt, log)
   const rooms = new Rooms(db, matches, profiles, wallet, rt, log)
@@ -113,6 +145,7 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   await app.register(rateLimit, {
     global: false,
+    keyGenerator: (req) => req.clientIp,
     errorResponseBuilder: () => new AppError('RATE_LIMITED'),
   })
   app.setErrorHandler((error, _req, reply) => {
@@ -128,7 +161,12 @@ export async function buildApp(config: Config, options: Options = {}) {
     return reply.status(500).send({ code: 'INTERNAL', message: 'Внутренняя ошибка' })
   })
   app.addHook('onRequest', async (req, reply) => {
-    if (secure && config.TRUSTED_PROXIES.length && req.protocol === 'http' && req.url !== '/health') {
+    if (
+      secure &&
+      config.TRUSTED_PROXIES.length &&
+      req.protocol === 'http' &&
+      !req.url.startsWith('/health')
+    ) {
       return reply.redirect(config.APP_URL + req.url, 308)
     }
     if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store')
@@ -143,7 +181,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     for (const [name, value] of Object.entries(req.headers)) {
       if (typeof value === 'string') headers.set(name, value)
     }
-    headers.set(CLIENT_IP_HEADER, req.ip)
+    headers.set(CLIENT_IP_HEADER, req.clientIp)
     return headers
   }
   const renewed = new WeakMap<FastifyRequest, string[]>()
@@ -175,6 +213,11 @@ export async function buildApp(config: Config, options: Options = {}) {
 
   // ---- адреса
 
+  // Для хостинга. Базу не трогаем: её короткий сбой не повод перезапускать сервер, и пусть спит, пока нет игроков.
+  app.get('/health/live', async (_req, reply) => {
+    const stuck = lease.lostAt !== null && Date.now() - lease.lostAt > HANDOVER_MS
+    return reply.status(stuck ? 503 : 200).send({ ok: !stuck })
+  })
   app.get('/health', async (_req, reply) => {
     try {
       await db.execute(sql`select 1`)
@@ -350,13 +393,19 @@ export async function buildApp(config: Config, options: Options = {}) {
     options.sessionCheckMs ?? 60_000,
   )
 
+  const leaseTimer = setInterval(() => {
+    if (rt.hasSockets()) lease.check().catch(logFailure('lease check failed'))
+  }, options.leaseCheckMs ?? 3_000)
+
   app.addHook('onReady', async () => {
+    await lease.claim()
     await matches.restore()
     queue.start()
     rooms.start()
   })
   app.addHook('preClose', async () => {
     clearInterval(sessionTimer)
+    clearInterval(leaseTimer)
     queue.stop()
     rooms.stop()
     rematches.stop()

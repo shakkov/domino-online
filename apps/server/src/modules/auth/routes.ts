@@ -105,7 +105,7 @@ export function authRoutes({ app, auth, db, config, toHeaders }: Options) {
     const email = 'email' in body ? body.email : ''
 
     // Место занимаем до проверки пароля: иначе одновременные запросы прошли бы мимо предела.
-    const pair = `${email}|${req.ip}`
+    const pair = `${email}|${req.clientIp}`
     if (path === 'sign-in/email') {
       if (!fromAddress.take(pair)) throw new AppError('RATE_LIMITED')
       if (!onAccount.take(email)) {

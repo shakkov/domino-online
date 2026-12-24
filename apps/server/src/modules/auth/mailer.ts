@@ -13,6 +13,38 @@ export function smtpMailer(url: string, from: string): Mailer {
   }
 }
 
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email'
+
+/** Письма через HTTPS: на бесплатном Render почтовые порты закрыты. */
+export function brevoMailer(apiKey: string, from: string, url = BREVO_URL): Mailer {
+  const [, name, address] = /^(.*?)\s*<([^<>]+)>$/.exec(from.trim()) ?? [null, '', from.trim()]
+  const sender = { name: name || APP_NAME, email: address }
+  return {
+    async send(mail) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: mail.to }],
+          subject: mail.subject,
+          textContent: mail.text,
+          htmlContent: mail.html,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (res.ok) return void (await res.body?.cancel())
+      const answer = (await res.json().catch(() => null)) as { code?: unknown; message?: unknown } | null
+      // Причина нужна в журнале: неверный ключ, непроверенный отправитель, закрытый IP. Почту игрока туда не пишем.
+      const reason = `${answer?.code ?? ''} ${answer?.message ?? ''}`.replace(/\S+@\S+/g, '…').slice(0, 300)
+      throw new Error(`Brevo не принял письмо: ${res.status} ${reason}`)
+    },
+  }
+}
+
+export const createMailer = (c: { BREVO_API_KEY?: string; SMTP_URL?: string; MAIL_FROM: string }) =>
+  c.BREVO_API_KEY ? brevoMailer(c.BREVO_API_KEY, c.MAIL_FROM) : smtpMailer(c.SMTP_URL ?? '', c.MAIL_FROM)
+
 const page = (title: string, body: string) =>
   `<!doctype html><html lang="ru"><body style="margin:0;padding:32px 16px;background:#EFF1FF;color:#0E1747;font:16px/1.5 system-ui,sans-serif"><div style="max-width:440px;margin:0 auto;padding:32px;border-radius:24px;background:#fff"><p style="margin:0 0 20px;font-size:22px;font-weight:800">${APP_NAME}</p><h1 style="margin:0 0 12px;font-size:26px;line-height:1.2">${title}</h1>${body}</div></body></html>`
 

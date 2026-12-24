@@ -295,3 +295,16 @@ export const walletEntries = pgTable(
     index('wallet_entries_match').on(t.matchId),
   ],
 )
+
+// ---- сервер
+
+/** Одна строка: какой из запущенных серверов ведёт партии. */
+export const serverLease = pgTable(
+  'server_lease',
+  {
+    id: smallint('id').primaryKey(),
+    holder: uuid('holder').notNull(),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('server_lease_single', sql`${t.id} = 1`)],
+)

@@ -1,0 +1,25 @@
+# Бесплатный тестовый сайт на Render, база на Neon, письма через Brevo.
+services:
+  - type: web
+    name: dubl
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health/live
+    autoDeployTrigger: commit
+    envVars:
+      # Эти три значения Render спросит при создании
+      - key: MIGRATION_DATABASE_URL # Neon, Connect, строка postgresql://...
+        sync: false
+      - key: BREVO_API_KEY # Brevo, SMTP & API, API keys
+        sync: false
+      - key: MAIL_FROM # почта отправителя, подтверждённая в Brevo
+        sync: false
+      # Остальное заполняется само
+      - key: DATABASE_APP_PASSWORD
+        generateValue: true
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      # Адрес посетителя ставит Cloudflare перед Render. Запрос, где он уже есть, Cloudflare отклоняет.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
