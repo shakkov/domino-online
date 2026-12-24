@@ -3,10 +3,8 @@ import {
   CODE_ALPHABET,
   changePasswordSchema,
   cleanRecoveryCode,
-  isWeakPassword,
   newRecoverySchema,
   PASSWORD_MAX,
-  PASSWORD_MIN,
   RECOVERY_LENGTH,
   recoverSchema,
   signInSchema,
@@ -21,6 +19,7 @@ import { Limiter, networkOf } from '../../limiter.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
 import { internalEmail, type Profiles } from '../profile/profile.ts'
 import type { Auth } from './auth.ts'
+import { checkNewPassword } from './passwords.ts'
 
 const MINUTE = 60_000
 const QUARTER = 15 * MINUTE
@@ -38,17 +37,13 @@ type Options = {
   toHeaders: (r: FastifyRequest) => Headers
 }
 
+const wrongPassword = () => new AppError('VALIDATION_FAILED', { fields: { password: 'Пароль не подошёл' } })
+
 /** В коде 74 случайных бита, поэтому медленный хеш, как у пароля, ему не нужен. */
 const hashCode = (code: string) => createHash('sha256').update(cleanRecoveryCode(code)).digest('base64url')
 const newCode = () => {
   const chars = Array.from({ length: RECOVERY_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)])
   return chars.join('').replace(/.{4}(?=.)/g, '$&-')
-}
-
-function checkNewPassword(password: string, nickname: string) {
-  if (password.length < PASSWORD_MIN) throw new AppError('PASSWORD_TOO_SHORT')
-  if (password.length > PASSWORD_MAX) throw new AppError('PASSWORD_TOO_LONG')
-  if (isWeakPassword(password, nickname)) throw new AppError('PASSWORD_TOO_WEAK')
 }
 
 /**
@@ -61,6 +56,8 @@ export function authRoutes({ app, auth, profiles, config, rt, parse, account, to
 
   const signUpsHour = new Limiter(config.SIGNUPS_PER_HOUR, HOUR)
   const signUpsDay = new Limiter(config.SIGNUPS_PER_HOUR * 4, 24 * HOUR)
+  /** Все попытки, и с занятым ником тоже. */
+  const signUpTries = new Limiter(20, MINUTE)
   const signIns = new Limiter(10, MINUTE)
   // Неудачные входы. Ник знают соперники, поэтому знакомое устройство считаем отдельно: чужие попытки
   // не закроют вход владельцу.
@@ -97,14 +94,21 @@ export function authRoutes({ app, auth, profiles, config, rt, parse, account, to
   }
 
   /** Проверяет пароль и открывает сессию. null: пароль или аккаунт не подошли. */
-  const openSession = async (req: FastifyRequest, email: string, password: string) => {
+  const openSession = async (
+    req: FastifyRequest,
+    found: { id: string; email: string } | null,
+    password: string,
+  ) => {
+    const before = found && (await profiles.passwordHash(found.id))
     try {
-      const { headers } = await auth.api.signInEmail({
-        body: { email, password },
+      const { headers, response } = await auth.api.signInEmail({
+        body: { email: found?.email ?? internalEmail(), password },
         headers: toHeaders(req),
         returnHeaders: true,
       })
-      return headers
+      // Пока проверяли старый пароль, его могли сбросить, а прежние входы завершить: такой вход не оставляем.
+      const same = before && found && (await profiles.keepSession(found.id, before, response.token))
+      return same ? headers : null
     } catch (e) {
       if (e instanceof APIError && e.statusCode === 401) return null
       throw e
@@ -112,22 +116,26 @@ export function authRoutes({ app, auth, profiles, config, rt, parse, account, to
   }
   const hashPassword = async (password: string) => (await auth.$context).password.hash(password)
 
-  /** Подтверждение паролем внутри аккаунта: с чужой открытой вкладки пароль не подобрать. */
+  /**
+   * Подтверждение паролем внутри аккаунта: с чужой открытой вкладки пароль не подобрать.
+   * Возвращает хеш, который подошёл: запись сверит его ещё раз, пароль могли сменить в ту же секунду.
+   */
   const confirm = async (userId: string, password: string) => {
     if (!confirmations.take(userId)) throw new AppError('RATE_LIMITED')
-    if (!(await profiles.checkPassword(auth, userId, password))) {
-      throw new AppError('VALIDATION_FAILED', { fields: { password: 'Пароль не подошёл' } })
-    }
+    const hash = await profiles.passwordHash(userId)
+    if (!hash || !(await (await auth.$context).password.verify({ hash, password }))) throw wrongPassword()
+    return hash
   }
 
   app.post('/api/auth/sign-up', async (req, reply) => {
     const { nickname, password } = parse(signUpSchema, req.body)
     checkNewPassword(password, nickname)
-    if (!(await profiles.nicknameFree(null, nickname))) throw new AppError('NICKNAME_TAKEN')
     const network = networkOf(req.clientIp)
+    if (!signUpTries.take(network)) throw new AppError('RATE_LIMITED')
     const giveBack = take([signUpsHour, network], [signUpsDay, network])
     const recoveryCode = newCode()
     try {
+      if (!(await profiles.nicknameFree(null, nickname))) throw new AppError('NICKNAME_TAKEN')
       const { headers, response } = await auth.api.signUpEmail({
         body: { email: internalEmail(), name: '', password },
         headers: toHeaders(req),
@@ -158,10 +166,7 @@ export function authRoutes({ app, auth, profiles, config, rt, parse, account, to
     let headers: Headers | null
     try {
       // Незнакомому нику отвечаем через ту же проверку пароля: по времени ответа ник не узнать.
-      headers =
-        password.length > PASSWORD_MAX
-          ? null
-          : await openSession(req, found?.email ?? internalEmail(), password)
+      headers = password.length > PASSWORD_MAX ? null : await openSession(req, found, password)
     } catch (e) {
       giveBack()
       throw e
@@ -200,7 +205,7 @@ export function authRoutes({ app, auth, profiles, config, rt, parse, account, to
     if (!done) throw new AppError('RECOVERY_FAILED')
     rt.endUser(found.id)
     onAccount.forget(found.id)
-    const headers = await openSession(req, found.email, newPassword)
+    const headers = await openSession(req, found, newPassword)
     if (headers) enter(req, reply, headers, found.id)
     return { recoveryCode }
   })
@@ -209,17 +214,21 @@ export function authRoutes({ app, auth, profiles, config, rt, parse, account, to
     const me = await account(req)
     const { current, next } = parse(changePasswordSchema, req.body)
     checkNewPassword(next, (await profiles.ready(me.id)).nickname)
-    await confirm(me.id, current)
-    const ended = await profiles.changePassword(me.id, await hashPassword(next), me.sessionId)
+    const known = await confirm(me.id, current)
+    // Прежний код мог создать тот, кто узнал старый пароль, поэтому гасим и его.
+    const recoveryCode = newCode()
+    const hash = await hashPassword(next)
+    const ended = await profiles.changePassword(me.id, known, hash, hashCode(recoveryCode), me.sessionId)
+    if (!ended) throw wrongPassword()
     for (const id of ended) rt.endSession(id)
-    return { ok: true }
+    return { recoveryCode }
   })
 
   app.post('/api/me/recovery', async (req) => {
     const me = await account(req)
-    await confirm(me.id, parse(newRecoverySchema, req.body).password)
+    const known = await confirm(me.id, parse(newRecoverySchema, req.body).password)
     const recoveryCode = newCode()
-    await profiles.setRecovery(me.id, hashCode(recoveryCode))
+    if (!(await profiles.setRecovery(me.id, known, hashCode(recoveryCode)))) throw wrongPassword()
     return { recoveryCode }
   })
   app.post('/api/me/recovery/confirm', async (req) => {

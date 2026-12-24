@@ -5,7 +5,7 @@ import { safeError } from '../src/log.ts'
 import { startWorld } from './harness.ts'
 
 const w = await startWorld()
-const PASSWORD = 'dominodomino'
+const PASSWORD = 'kettle-on-tuesday'
 
 /** Подключение с произвольными заголовками: код ошибки или null, если пустили. */
 const dial = (headers: Record<string, string>) =>

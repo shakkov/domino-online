@@ -1,5 +1,5 @@
 import { GAMES, type Game, type Me, type Player, START_RATING, type Stats } from '@domino/contracts'
-import { and, count, eq, gt, ne, sql } from 'drizzle-orm'
+import { and, count, eq, gt, isNull, ne, sql } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
 import {
@@ -14,7 +14,6 @@ import {
   user,
 } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
-import type { Auth } from '../auth/auth.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 
 /** За этими именами игра говорит сама, игроку их не отдаём. Записаны в виде, который даёт skeleton. */
@@ -39,6 +38,8 @@ const isReserved = (name: string) =>
 
 /** Вход идёт по нику, но Better Auth требует почту у каждого: даём ей несуществующий адрес. */
 export const internalEmail = () => `${uuidv7()}@players.invalid`
+
+const credential = (userId: string) => and(eq(account.userId, userId), eq(account.providerId, 'credential'))
 
 export type Profile = typeof profiles.$inferSelect
 
@@ -168,7 +169,10 @@ export class Profiles {
     return { rating, games, wins, losses, draws, bestStreak, mars }
   }
 
-  /** Аккаунт по нику в любом регистре. У старых аккаунтов подходит и подтверждённая почта. */
+  /**
+   * Аккаунт по нику в любом регистре. По подтверждённой почте входит только старый аккаунт, который ещё не
+   * выбрал ник: иначе по ответам можно было бы узнать, какая почта у игрока с этим ником.
+   */
   async byLogin(login: string) {
     const [row] = await this.db
       .select({ id: user.id, email: user.email, nickname: profiles.nickname })
@@ -176,7 +180,7 @@ export class Profiles {
       .leftJoin(profiles, eq(profiles.userId, user.id))
       .where(
         login.includes('@')
-          ? and(eq(user.email, login.toLowerCase()), eq(user.emailVerified, true))
+          ? and(eq(user.email, login.toLowerCase()), eq(user.emailVerified, true), isNull(profiles.nickname))
           : sql`lower(${profiles.nickname}) = lower(${login})`,
       )
     return row ?? null
@@ -209,6 +213,8 @@ export class Profiles {
   /** Гасит код, меняет пароль, завершает все входы и кладёт новый код. false: код уже использован. */
   async recover(userId: string, codeHash: string, passwordHash: string, nextHash: string): Promise<boolean> {
     return this.db.transaction(async (tx) => {
+      // Пароль блокируем первым, как и остальные: иначе две записи ждали бы друг друга.
+      await tx.select({ id: account.id }).from(account).where(credential(userId)).for('update')
       const used = await tx
         .update(recoveryCodes)
         .set({ codeHash: nextHash, createdAt: new Date(), confirmedAt: null })
@@ -221,9 +227,17 @@ export class Profiles {
     })
   }
 
-  /** Меняет пароль и завершает остальные входы. Возвращает их номера. */
-  async changePassword(userId: string, passwordHash: string, keep: string): Promise<string[]> {
+  /** Меняет пароль и код, завершает остальные входы и возвращает их номера. null: старый пароль уже не тот. */
+  async changePassword(
+    userId: string,
+    known: string,
+    passwordHash: string,
+    codeHash: string,
+    keep: string,
+  ): Promise<string[] | null> {
     return this.db.transaction(async (tx) => {
+      if (!(await this.passwordIs(tx, userId, known))) return null
+      await this.writeRecovery(tx, userId, codeHash)
       await this.writePassword(tx, userId, passwordHash)
       const ended = await tx
         .delete(session)
@@ -234,14 +248,20 @@ export class Profiles {
   }
 
   private async writePassword(tx: Tx, userId: string, password: string) {
-    await tx
-      .update(account)
-      .set({ password, updatedAt: new Date() })
-      .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
+    await tx.update(account).set({ password, updatedAt: new Date() }).where(credential(userId))
   }
 
-  async setRecovery(userId: string, codeHash: string) {
-    await this.db
+  /** Кладёт новый код. false: пароль, которым его подтвердили, уже сменили. */
+  async setRecovery(userId: string, known: string, codeHash: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      if (!(await this.passwordIs(tx, userId, known))) return false
+      await this.writeRecovery(tx, userId, codeHash)
+      return true
+    })
+  }
+
+  private async writeRecovery(tx: Tx, userId: string, codeHash: string) {
+    await tx
       .insert(recoveryCodes)
       .values({ userId, codeHash })
       .onConflictDoUpdate({
@@ -257,18 +277,34 @@ export class Profiles {
       .where(eq(recoveryCodes.userId, userId))
   }
 
-  async checkPassword(auth: Auth, userId: string, password: string): Promise<boolean> {
-    const [row] = await this.db
+  async passwordHash(userId: string): Promise<string | null> {
+    const [row] = await this.db.select({ hash: account.password }).from(account).where(credential(userId))
+    return row?.hash ?? null
+  }
+
+  /** Блокирует пароль до конца транзакции и отвечает, тот ли он ещё. */
+  private async passwordIs(tx: Tx, userId: string, hash: string): Promise<boolean> {
+    const [row] = await tx
       .select({ hash: account.password })
       .from(account)
-      .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
-    if (!row?.hash) return false
-    return (await auth.$context).password.verify({ hash: row.hash, password })
+      .where(credential(userId))
+      .for('update')
+    return row?.hash === hash
+  }
+
+  /** Оставляет новую сессию, если пароль за время входа не сменили. Иначе удаляет её. */
+  async keepSession(userId: string, hash: string, token: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      if (await this.passwordIs(tx, userId, hash)) return true
+      await tx.delete(session).where(eq(session.token, token))
+      return false
+    })
   }
 
   /** Личные данные стираются, матчи и журнал монет остаются. */
-  async remove(userId: string) {
+  async remove(userId: string, known: string) {
     await this.db.transaction(async (tx) => {
+      if (!(await this.passwordIs(tx, userId, known))) throw new AppError('UNAUTHORIZED')
       const [profile] = await tx.select().from(profiles).where(eq(profiles.userId, userId)).for('update')
       if (!profile) throw new AppError('NOT_FOUND')
       const playing = await tx

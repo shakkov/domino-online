@@ -30,6 +30,8 @@ test('забытый пароль: вход по нику, код восстан
   await page.getByLabel('Новый пароль', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Сменить' }).last().click()
   await expect(page.getByText('Пароль сохранён')).toBeVisible()
+  await expect(page.locator('.rc')).toBeVisible()
+  await page.getByRole('button', { name: 'Код сохранён' }).click()
   await page.getByRole('button', { name: 'Создать новый' }).click()
   await page.getByLabel('Пароль для подтверждения').fill(PASSWORD)
   await page.getByRole('button', { name: 'Создать код' }).click()
@@ -37,4 +39,35 @@ test('забытый пароль: вход по нику, код восстан
   // Код ещё не подтверждён: в лобби об этом напоминаем.
   await page.goto('/lobby')
   await expect(page.getByText('Создайте код восстановления.')).toBeVisible()
+})
+
+test('«Назад» не показывает код и не возвращает к выбору аватара', async ({ browser }) => {
+  const { page, nickname } = await newPlayer(browser)
+  await page.goBack().catch(() => null)
+  await expect(page.getByRole('heading', { name: 'Выберите аватар' })).toBeHidden()
+  await page.goto('/profile/settings')
+  await page.getByRole('button', { name: 'Сменить', exact: true }).click()
+  await page.getByLabel('Новый пароль', { exact: true }).fill('football2024')
+  await page.getByLabel('Старый пароль').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Сменить' }).last().click()
+  await expect(page.getByText('Слишком простой пароль')).toBeVisible()
+  await page.getByRole('button', { name: 'Отмена' }).click()
+  await page.getByRole('button', { name: 'Выйти' }).click()
+  await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
+
+  // Регистрация, уход с экрана кода по логотипу, выход и «Назад».
+  await page.goto('/signup')
+  await page.getByLabel('Ник', { exact: true }).fill(`${nickname}_2`.slice(-16))
+  await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD)
+  await page.getByRole('checkbox').check()
+  await expect(page.getByText('Свободен.')).toBeVisible()
+  await page.getByRole('button', { name: 'Создать аккаунт' }).click()
+  await expect(page.locator('.rc')).toBeVisible()
+  await page.getByRole('link', { name: 'Дубль' }).first().click()
+  await expect(page.locator('.rc')).toBeHidden()
+  for (let i = 0; i < 3; i++) {
+    await page.goBack().catch(() => null)
+    await page.waitForTimeout(300)
+    await expect(page.locator('.rc')).toBeHidden()
+  }
 })

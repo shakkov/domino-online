@@ -504,3 +504,16 @@ body:has(.stage, .game) {
     display: none;
   }
 }
+/* На самых узких экранах текст двух кнопок рядом не помещается */
+@container z (max-width: 350px) {
+  .z .acts2 {
+    flex-direction: column;
+  }
+  .z .dlg .acts {
+    flex-direction: column-reverse;
+  }
+}
+
+.z .set > .link {
+  flex: none;
+}

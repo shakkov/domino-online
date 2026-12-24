@@ -7,7 +7,7 @@ import {
 } from '@domino/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
-import { type FormEvent, type ReactNode, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
 import { freshCode, RecoveryCode } from '../features/profile/recovery.tsx'
 import { api, type FailureCode, failureOf, queries, queryClient } from '../lib/api.ts'
@@ -94,11 +94,12 @@ export function SignUp() {
       await enter()
     },
     onSuccess: () => {
-      return navigate({ to: '/recovery-code' })
+      return navigate({ to: '/recovery-code', replace: true })
     },
     onError: (e) => void nickname.fail(e),
   })
   const failure = signUp.error && failureOf(signUp.error).code
+  const tooWeak = failure === 'PASSWORD_TOO_WEAK' ? errorText(failure) : null
   const submit = (form: HTMLFormElement) => {
     setTried(true)
     if (!nickname.valid) nickname.reject()
@@ -111,7 +112,7 @@ export function SignUp() {
         Уже есть аккаунт? <Link to="/login">Войти</Link>
       </Head>
       <Form onSubmit={submit}>
-        {failure && failure !== 'NICKNAME_TAKEN' && failure !== 'VALIDATION_FAILED' && (
+        {failure && !tooWeak && failure !== 'NICKNAME_TAKEN' && failure !== 'VALIDATION_FAILED' && (
           <Alert>
             {failure === 'RATE_LIMITED'
               ? 'С вашего адреса уже создали несколько аккаунтов. Попробуйте позже или войдите в свой.'
@@ -127,7 +128,7 @@ export function SignUp() {
             autoComplete="new-password"
             hint={`Не меньше ${PASSWORD_MIN} символов`}
             value={password}
-            error={tried ? problem : null}
+            error={tried ? (problem ?? tooWeak) : null}
             onChange={(e) => {
               setPassword(e.target.value)
               signUp.reset()
@@ -162,6 +163,13 @@ export function SignUp() {
 export function SaveCode() {
   const navigate = useNavigate()
   const [{ value, reset }] = useState(() => ({ ...freshCode }))
+  // Ушли с экрана любым путём: «Назад» код больше не покажет.
+  useEffect(
+    () => () => {
+      freshCode.value = null
+    },
+    [],
+  )
   return (
     <Page caption={reset ? undefined : 'Осталось сохранить код и выбрать аватар'}>
       {reset ? (
@@ -183,8 +191,7 @@ export function SaveCode() {
           </Alert>
         }
         onDone={() => {
-          freshCode.value = null
-          void navigate({ to: reset ? returnTo.take() : '/onboard' })
+          void navigate({ to: reset ? returnTo.take() : '/onboard', replace: true })
         }}
       />
     </Page>
@@ -203,7 +210,7 @@ export function Onboard() {
     onSuccess: (me) => {
       queryClient.setQueryData(queries.me.queryKey, me)
       if (!old) toast('coin', 'Начислили 1 000 монет')
-      return navigate({ to: returnTo.take() })
+      return navigate({ to: returnTo.take(), replace: true })
     },
     onError: (e) => void nickname.fail(e),
   })
@@ -346,8 +353,10 @@ export function Forgot() {
       queryClient.clear()
       await enter()
     },
-    onSuccess: () => navigate({ to: '/recovery-code' }),
+    onSuccess: () => navigate({ to: '/recovery-code', replace: true }),
   })
+  const failure = recover.error && failureOf(recover.error).code
+  const tooWeak = failure === 'PASSWORD_TOO_WEAK' ? errorText(failure) : null
   return (
     <Page>
       <BackLink to="/login">Ко входу</BackLink>
@@ -362,7 +371,7 @@ export function Forgot() {
           recover.mutate()
         }}
       >
-        {recover.isError && <Alert>{authError(failureOf(recover.error).code)}</Alert>}
+        {failure && !tooWeak && <Alert>{authError(failure)}</Alert>}
         <div className="col">
           <Field
             label="Ник"
@@ -392,8 +401,11 @@ export function Forgot() {
             autoComplete="new-password"
             hint={`Не меньше ${PASSWORD_MIN} символов`}
             value={password}
-            error={tried ? problems.password : null}
-            onChange={(e) => setPassword(e.target.value)}
+            error={tried ? (problems.password ?? tooWeak) : null}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              recover.reset()
+            }}
           />
         </div>
         <Button type="submit" className="big full" busy={recover.isPending} busyLabel="Сохраняем">

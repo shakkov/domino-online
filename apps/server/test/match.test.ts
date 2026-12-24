@@ -83,7 +83,7 @@ describe('партия из подбора', () => {
     const stranger = await w.player()
     expect((await stranger.emit('match:resign', { matchId })).ok).toBe(false)
     expect((await a.emit('queue:join', { game: 'domino', stake: 50 })).ok).toBe(false)
-    expect((await a.http('DELETE', '/api/me', { password: 'dominodomino' })).body.code).toBe(
+    expect((await a.http('DELETE', '/api/me', { password: 'kettle-on-tuesday' })).body.code).toBe(
       'ALREADY_IN_MATCH',
     )
     // Две сдачи одновременно рассчитываются один раз.

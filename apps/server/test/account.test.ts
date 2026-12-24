@@ -57,6 +57,13 @@ describe('вход', () => {
       'Qwerty123',
       'пароль2026',
       'xladoga_7x',
+      'iloveyou',
+      'sunshine',
+      '1q2w3e4r',
+      'abc12345',
+      'привет123',
+      'dominodomino',
+      '!Football1',
     ]) {
       expect([bad, await code(p, bad)]).toEqual([bad, 'PASSWORD_TOO_WEAK'])
     }
@@ -66,19 +73,21 @@ describe('вход', () => {
     expect(await code(p)).toBeUndefined()
   })
 
-  it('старый аккаунт входит и по нику, и по почте, адрес наружу не отдаём', async () => {
+  it('старый аккаунт входит по нику, а по почте только пока ника нет', async () => {
     const p = await w.player()
     await w.pool.query(`update "user" set email = 'old@domino.test', email_verified = true where id = $1`, [
       p.me.id,
     ])
     await w.pool.query('delete from recovery_codes where user_id = $1', [p.me.id])
-    for (const login of [p.nickname, 'Old@domino.test']) {
-      expect((await w.newPlayer().signIn(undefined, login)).status).toBe(200)
-    }
+    expect((await w.newPlayer().signIn(undefined, p.nickname)).status).toBe(200)
+    expect((await w.newPlayer().signIn(undefined, 'Old@domino.test')).status).toBe(401)
+    await w.pool.query('update profiles set nickname = null where user_id = $1', [p.me.id])
+    expect((await w.newPlayer().signIn(undefined, 'Old@domino.test')).status).toBe(200)
+    await w.pool.query('update profiles set nickname = $2 where user_id = $1', [p.me.id, p.nickname])
     const me = await p.http('GET', '/api/me')
     expect(me.body.recovery).toBe('none')
     expect(JSON.stringify(me.body)).not.toContain('old@')
-    const { body } = await p.http('POST', '/api/me/recovery', { password: 'dominodomino' })
+    const { body } = await p.http('POST', '/api/me/recovery', { password: 'kettle-on-tuesday' })
     expect((await recover(w.newPlayer(), p.nickname, body.recoveryCode)).status).toBe(200)
   })
 
@@ -108,11 +117,58 @@ describe('вход', () => {
     const change = (current: string) =>
       p.http('POST', '/api/me/password', { current, next: 'nine-green-boats' })
     expect((await change('wrong-password')).body.fields).toHaveProperty('password')
-    expect((await change('dominodomino')).status).toBe(200)
+    const changed = await change('kettle-on-tuesday')
+    expect(changed.status).toBe(200)
+    // Прежний код мог создать чужой, узнавший пароль.
+    expect((await recover(w.newPlayer(), p.nickname, p.recoveryCode)).body.code).toBe('RECOVERY_FAILED')
     await closed
     expect((await other.http('GET', '/api/me')).status).toBe(401)
     expect((await p.http('GET', '/api/me')).status).toBe(200)
     expect(p.socket?.connected).toBe(true)
+  })
+
+  it('вход и новый код по старому паролю не переживают сброс', async () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    let resets = 0
+    for (let round = 0; round < 6; round++) {
+      const p = await w.player()
+      const thieves = Array.from({ length: 5 }, () => w.newPlayer())
+      const [, codes] = await Promise.all([
+        recover(w.newPlayer(), p.nickname, p.recoveryCode),
+        Promise.all(
+          Array.from({ length: 2 }, async (_, i) => {
+            await wait(40 + i * 25)
+            return p.http('POST', '/api/me/recovery', { password: 'kettle-on-tuesday' })
+          }),
+        ),
+        ...thieves.map(async (t, i) => {
+          await wait(i * 15)
+          await t.signIn(undefined, p.nickname)
+        }),
+      ])
+      const { rows } = await w.pool.query('select count(*)::int n from session where user_id = $1', [p.me.id])
+      const reset = (await w.newPlayer().signIn('nine-green-boats', p.nickname)).status === 200
+      // Код вора мог успеть раньше сброса, тогда сброс по прежнему коду не прошёл вовсе.
+      if (!reset) continue
+      resets++
+      for (const t of thieves) expect((await t.http('GET', '/api/me')).status).toBe(401)
+      expect(rows[0].n).toBe(1)
+      for (const { body } of codes) {
+        if (!body.recoveryCode) continue
+        expect((await recover(w.newPlayer(), p.nickname, body.recoveryCode)).body.code).toBe(
+          'RECOVERY_FAILED',
+        )
+      }
+    }
+    expect(resets).toBeGreaterThan(0)
+  }, 60_000)
+
+  it('занятый ник тоже ограничен', async () => {
+    const taken = await w.player()
+    const p = w.newPlayer(taken.nickname)
+    const codes = await Promise.all(Array.from({ length: 30 }, () => p.signUp()))
+    expect(codes.filter((c) => c.body.code === 'NICKNAME_TAKEN').length).toBeLessThanOrEqual(20)
+    expect(codes.filter((c) => c.status === 429).length).toBeGreaterThanOrEqual(10)
   })
 
   it('выход закрывает сокет', async () => {
@@ -130,7 +186,7 @@ describe('вход', () => {
     expect(codes).toEqual([...Array(10).fill(401), 429])
     const made = []
     for (let i = 0; i < 6; i++) {
-      const body = { nickname: `flood_${i}`, password: 'dominodomino!', adult: true }
+      const body = { nickname: `flood_${i}`, password: 'kettle-on-tuesday!', adult: true }
       made.push((await p.http('POST', '/api/auth/sign-up', body)).status)
     }
     expect(made).toEqual([...Array(5).fill(200), 429])
@@ -168,7 +224,7 @@ describe('профиль', () => {
   it('удаление аккаунта требует пароль и освобождает ник', async () => {
     const p = await w.player()
     expect((await p.http('DELETE', '/api/me', { password: 'wrong' })).body.code).toBe('VALIDATION_FAILED')
-    expect((await p.http('DELETE', '/api/me', { password: 'dominodomino' })).status).toBe(200)
+    expect((await p.http('DELETE', '/api/me', { password: 'kettle-on-tuesday' })).status).toBe(200)
     expect((await p.http('GET', '/api/me')).status).toBe(401)
     const { rows } = await w.pool.query('select 1 from recovery_codes where user_id = $1', [p.me.id])
     expect(rows).toEqual([])

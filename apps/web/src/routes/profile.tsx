@@ -4,8 +4,8 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { disconnect } from '../features/match/socket.ts'
 import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
-import { CodeDialog } from '../features/profile/recovery.tsx'
-import { api, failureOf, queries, queryClient } from '../lib/api.ts'
+import { CodeDialog, NewCodeDialog } from '../features/profile/recovery.tsx'
+import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { longDate, money } from '../lib/format.ts'
 import { signedIn } from '../lib/session.ts'
@@ -383,11 +383,12 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
   const change = useMutation({
     mutationFn: () => api.changePassword(current, next),
     onSuccess: () => {
+      patchMe({ recovery: 'unconfirmed' })
       toast('check', 'Пароль сохранён')
-      onClose()
     },
   })
   const failure = change.error && failureOf(change.error)
+  const tooWeak = failure?.code === 'PASSWORD_TOO_WEAK' ? errorText(failure.code) : null
   const problem =
     next.length < PASSWORD_MIN
       ? errorText('PASSWORD_TOO_SHORT')
@@ -396,11 +397,12 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
         : isWeakPassword(next, nickname || ' ')
           ? errorText('PASSWORD_TOO_WEAK')
           : null
+  if (change.data) return <NewCodeDialog code={change.data.recoveryCode} onClose={onClose} />
   return (
     <Dialog label="Сменить пароль" onClose={onClose}>
       <DialogHead title="Сменить пароль" onClose={onClose} />
-      <p>Вход на других устройствах завершится.</p>
-      {failure && !failure.fields.password && <Alert>{errorText(failure.code)}</Alert>}
+      <p>Вход на других устройствах завершится, а код восстановления сменится.</p>
+      {failure && !tooWeak && !failure.fields.password && <Alert>{errorText(failure.code)}</Alert>}
       <form
         noValidate
         className="col"
@@ -432,8 +434,11 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
           autoComplete="new-password"
           hint={`Не меньше ${PASSWORD_MIN} символов`}
           value={next}
-          error={tried ? problem : null}
-          onChange={(e) => setNext(e.target.value)}
+          error={tried ? (problem ?? tooWeak) : null}
+          onChange={(e) => {
+            setNext(e.target.value)
+            change.reset()
+          }}
         />
         <p className="sm">
           <Link to="/forgot">Не помню старый пароль</Link>

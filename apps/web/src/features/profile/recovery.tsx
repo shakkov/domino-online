@@ -81,6 +81,21 @@ export function RecoveryCode({
   )
 }
 
+/** Закрыть можно только кнопкой: второй раз код не покажем. */
+export function NewCodeDialog({ code, onClose }: { code: string; onClose: () => void }) {
+  return (
+    <Dialog label="Новый код восстановления" wide>
+      <h2>Сохраните новый код</h2>
+      <RecoveryCode
+        code={code}
+        done="Код сохранён"
+        note={<p className="mute sm">Показываем один раз. Старый код больше не работает.</p>}
+        onDone={onClose}
+      />
+    </Dialog>
+  )
+}
+
 /** Новый код взамен потерянного или для старого аккаунта. */
 export function CodeDialog({ onClose }: { onClose: () => void }) {
   const [password, setPassword] = useState('')
@@ -90,19 +105,7 @@ export function CodeDialog({ onClose }: { onClose: () => void }) {
     onSuccess: () => patchMe({ recovery: 'unconfirmed' }),
   })
   const failure = create.error && failureOf(create.error)
-  if (create.data) {
-    return (
-      <Dialog label="Новый код восстановления" wide>
-        <h2>Сохраните новый код</h2>
-        <RecoveryCode
-          code={create.data.recoveryCode}
-          done="Код сохранён"
-          note={<p className="mute sm">Показываем один раз. Старый код больше не работает.</p>}
-          onDone={onClose}
-        />
-      </Dialog>
-    )
-  }
+  if (create.data) return <NewCodeDialog code={create.data.recoveryCode} onClose={onClose} />
   return (
     <Dialog label="Новый код восстановления" onClose={onClose}>
       <DialogHead title="Новый код восстановления" onClose={onClose} />

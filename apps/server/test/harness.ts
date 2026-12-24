@@ -23,7 +23,7 @@ import type { Timing } from '../src/modules/match/timing.ts'
 
 const ORIGIN = 'http://domino.test'
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://domino:domino@127.0.0.1:5433/domino'
-const PASSWORD = 'dominodomino'
+const PASSWORD = 'kettle-on-tuesday'
 
 export const FAST: Partial<Timing> = { startDelay: 60, seedWindow: 40, pass: 10, bot: () => 1 }
 

@@ -60,7 +60,8 @@ export const api = {
   signIn: (nickname: string, password: string) => post('/api/auth/sign-in', { nickname, password }),
   recover: (nickname: string, code: string, newPassword: string) =>
     post<{ recoveryCode: string }>('/api/auth/recover', { nickname, code, newPassword }),
-  changePassword: (current: string, next: string) => post('/api/me/password', { current, next }),
+  changePassword: (current: string, next: string) =>
+    post<{ recoveryCode: string }>('/api/me/password', { current, next }),
   newRecoveryCode: (password: string) => post<{ recoveryCode: string }>('/api/me/recovery', { password }),
   confirmRecoveryCode: () => post('/api/me/recovery/confirm'),
   signOut: () => post('/api/auth/sign-out'),

@@ -236,11 +236,11 @@ export async function buildApp(config: Config, options: Options = {}) {
     const me = await account(req)
     const { password } = parse(deleteAccountSchema, req.body)
     if (matches.isPlaying(me.id)) throw new AppError('ALREADY_IN_MATCH')
-    await confirm(me.id, password)
+    const known = await confirm(me.id, password)
     queue.leave(me.id)
     rematches.leave(me.id)
     await rooms.closeOwn(me.id)
-    await profiles.remove(me.id)
+    await profiles.remove(me.id, known)
     rt.endUser(me.id)
     chat.forget(me.id)
     return { ok: true }
