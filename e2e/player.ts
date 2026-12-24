@@ -78,12 +78,33 @@ export async function step(page: Page): Promise<boolean> {
   return false
 }
 
+/** Один шаг в нардах: бросок, выбор шашки, выбор места или «Готово». */
+export async function nardyStep(page: Page): Promise<boolean> {
+  if (await page.getByRole('dialog', { name: 'Итог партии' }).isVisible()) return true
+  const roll = page.getByRole('button', { name: 'Бросить кости' })
+  const done = page.getByRole('button', { name: 'Готово' })
+  const spot = (kind: string) => page.locator(`.nb svg:visible [data-kind="${kind}"]`)
+  try {
+    if (await roll.isVisible()) await roll.click({ timeout: 1000 })
+    else if (await done.isEnabled({ timeout: 50 }).catch(() => false)) await done.click({ timeout: 1000 })
+    else if (await spot('target').count()) await spot('target').first().click({ timeout: 1000 })
+    else if (await spot('checker').count()) await spot('checker').last().click({ timeout: 1000 })
+  } catch {
+    // Доска изменилась между проверкой и нажатием: попробуем на следующем шаге.
+  }
+  return false
+}
+
 export async function playOut(...pages: Page[]) {
-  for (let i = 0; i < 600; i++) {
+  return playWith(step, 600, pages)
+}
+
+export async function playWith(turn: typeof step, limit: number, pages: Page[]) {
+  for (let i = 0; i < limit; i++) {
     const over = []
-    for (const page of pages) over.push(await step(page))
+    for (const page of pages) over.push(await turn(page))
     if (over.every(Boolean)) return
-    await pages[0]?.waitForTimeout(120)
+    await pages[0]?.waitForTimeout(turn === step ? 120 : 20)
   }
   throw new Error('Партия не закончилась')
 }
