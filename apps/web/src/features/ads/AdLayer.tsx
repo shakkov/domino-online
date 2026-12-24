@@ -8,9 +8,10 @@ import { useNow } from '../../lib/hooks.ts'
 import { useSettings } from '../../lib/settings.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Dialog } from '../../ui/ui.tsx'
-import { useLive } from '../match/store.ts'
+import { leaveRematch } from '../match/socket.ts'
+import { live, useLive } from '../match/store.ts'
 import { AdFrame } from './AdFrame.tsx'
-import { type Goal, LOAD_MS, signal, useAds } from './ads.ts'
+import { type Goal, LOAD_MS, signal, stopAds, useAds } from './ads.ts'
 import { FullDialog } from './FullDialog.tsx'
 import { PauseScreen } from './PauseScreen.tsx'
 
@@ -64,7 +65,7 @@ function FullAd({ ads }: { ads: AdsInfo }) {
           <span className="mute sm">
             {rematch ? 'Реклама. Ставка спишется, когда вернутся оба' : 'Реклама открывается после партии'}
           </span>
-          <NoAds />
+          <NoAds onLeave={leaveAd} />
         </footer>
         {ad && !shown && (
           <div className="ctr adw">
@@ -83,11 +84,25 @@ function FullAd({ ads }: { ads: AdsInfo }) {
   )
 }
 
-const NoAds = () => (
-  <Link to="/plus" className="row" style={{ gap: 6, minHeight: 44 }}>
+const NoAds = ({ onLeave }: { onLeave?: () => void }) => (
+  <Link
+    to="/plus"
+    className="row"
+    style={{ gap: 6, minHeight: 44 }}
+    onClick={(e) => {
+      // С этими клавишами подписка открывается в новой вкладке, а реклама здесь остаётся.
+      if (!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) onLeave?.()
+    }}
+  >
     Играть без рекламы
   </Link>
 )
+/** Игрок ушёл с рекламы по ссылке: прежний путь отменяется, а от реванша он отказался. */
+function leaveAd() {
+  stopAds()
+  const { pause } = live.get()
+  if (pause) leaveRematch(pause.matchId)
+}
 
 function RematchClock() {
   const until = useLive((s) => s.pause?.until ?? 0)

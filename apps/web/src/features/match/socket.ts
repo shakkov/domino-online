@@ -110,6 +110,8 @@ export function connect() {
     clockFrom(pause.serverNow)
     // Лобби в соседней вкладке паузы не касается. Зашли заново сразу в лобби: это уход, его заметит PauseScreen.
     if (location.pathname === '/lobby' && !pause.again) return
+    // Отказ ещё в пути или потерялся вместе со связью: повторяем, чтобы это не сошло за возвращение.
+    if (pause.matchId === left) return leaveRematch(pause.matchId)
     live.set({ pause: { ...pause, lost: null } })
     void watchInPause(pause, () => void comeBack(pause.matchId))
   })
@@ -162,6 +164,13 @@ export async function comeBack(matchId: string) {
   if ((await send('rematch:ready', { matchId })) !== 'REMATCH_UNAVAILABLE') return
   // Так же он отвечает, когда партия уже создаётся. Даём ей секунду.
   setTimeout(() => loseRematch(matchId), 1_000)
+}
+let left = ''
+/** Игрок ушёл с паузы перед реваншем: соперник узнаёт сразу, ставка не списывается. */
+export function leaveRematch(matchId: string) {
+  left = matchId
+  live.set({ pause: null })
+  void send('rematch:decline', { matchId })
 }
 export function loseRematch(matchId: string) {
   const { pause } = live.get()

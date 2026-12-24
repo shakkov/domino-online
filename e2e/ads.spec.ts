@@ -39,6 +39,19 @@ async function veteran(p: Player) {
   return p
 }
 
+/** Партия в комнате, после которой обоим доступен реванш. */
+async function roomGame(a: Player, b: Player) {
+  await a.page.goto('/room/new')
+  await a.page.getByRole('button', { name: 'Открыть комнату' }).click()
+  await expect(a.page.getByRole('heading', { name: 'Ждём друга' })).toBeVisible()
+  await b.page.goto(new URL(a.page.url()).pathname)
+  await b.page.getByRole('button', { name: 'Сесть за стол' }).click()
+  for (const { page } of [a, b]) await expect(page.locator('.bone')).toHaveCount(7)
+  await expect(a.page.getByRole('status').getByText('Начинаем через')).toBeHidden()
+  await a.page.getByRole('button', { name: 'Сдаться' }).click()
+  await a.page.getByRole('dialog').getByRole('button', { name: 'Сдаться' }).click()
+}
+
 test.beforeEach(async ({ request }) => {
   // На сервере без рекламы проверять нечего.
   const page = await request.get('/')
@@ -152,15 +165,7 @@ test('чужое сообщение рекламу не закрывает', asy
 test('реванш: ставки списываются, когда вернулись оба', async ({ browser }) => {
   const [a, b] = await Promise.all([newPlayer(browser).then(veteran), newPlayer(browser)])
   await answer(a.page, 'Разрешить')
-  await a.page.goto('/room/new')
-  await a.page.getByRole('button', { name: 'Открыть комнату' }).click()
-  await expect(a.page.getByRole('heading', { name: 'Ждём друга' })).toBeVisible()
-  await b.page.goto(new URL(a.page.url()).pathname)
-  await b.page.getByRole('button', { name: 'Сесть за стол' }).click()
-  for (const { page } of [a, b]) await expect(page.locator('.bone')).toHaveCount(7)
-  await expect(a.page.getByRole('status').getByText('Начинаем через')).toBeHidden()
-  await a.page.getByRole('button', { name: 'Сдаться' }).click()
-  await a.page.getByRole('dialog').getByRole('button', { name: 'Сдаться' }).click()
+  await roomGame(a, b)
   const balance = async (page: Page) => (await (await page.request.get('/api/me')).json()).balance
   await a.page.getByRole('button', { name: /^Реванш/ }).click()
   await b.page.getByRole('button', { name: 'Играть реванш' }).click()
@@ -205,15 +210,7 @@ test('связь пропала на паузе перед реваншем и �
     ws.connectToServer()
     open.add(() => void ws.close())
   })
-  await a.page.goto('/room/new')
-  await a.page.getByRole('button', { name: 'Открыть комнату' }).click()
-  await expect(a.page.getByRole('heading', { name: 'Ждём друга' })).toBeVisible()
-  await b.page.goto(new URL(a.page.url()).pathname)
-  await b.page.getByRole('button', { name: 'Сесть за стол' }).click()
-  for (const { page } of [a, b]) await expect(page.locator('.bone')).toHaveCount(7)
-  await expect(a.page.getByRole('status').getByText('Начинаем через')).toBeHidden()
-  await a.page.getByRole('button', { name: 'Сдаться' }).click()
-  await a.page.getByRole('dialog').getByRole('button', { name: 'Сдаться' }).click()
+  await roomGame(a, b)
   await a.page.getByRole('button', { name: /^Реванш/ }).click()
   await b.page.getByRole('button', { name: 'Играть реванш' }).click()
   await expect(b.page.getByRole('heading', { name: 'Соперник скоро вернётся' })).toBeVisible()
@@ -239,4 +236,38 @@ test('двойное нажатие на «Закрыть» не нажимае�
   await expect(adOf(page)).toBeHidden()
   await page.waitForTimeout(700)
   await expect(page).toHaveURL(/\/lobby$/)
+})
+
+test('«Играть без рекламы» открывает подписку, а не прежний путь', async ({ browser }) => {
+  const { page } = await veteran(await newPlayer(browser, { width: 390, height: 844 }))
+  await answer(page, 'Разрешить')
+  await botGame(page)
+  await page.waitForTimeout(500)
+  await toLobby(page)
+  await expect(demo(page)).toBeVisible()
+  await adOf(page).getByRole('link', { name: 'Играть без рекламы' }).click()
+  await expect(adOf(page)).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Дубль+', level: 1 })).toBeVisible()
+  // Дольше, чем шёл отсчёт на рекламе.
+  await page.waitForTimeout(6_000)
+  await expect(page).toHaveURL(/\/plus$/)
+})
+
+test('ушёл с рекламы за подпиской перед реваншем: это отказ, ставка не списана', async ({ browser }) => {
+  const [a, b] = await Promise.all([newPlayer(browser).then(veteran), newPlayer(browser)])
+  await answer(a.page, 'Разрешить')
+  await roomGame(a, b)
+  const balance = async (page: Page) => (await (await page.request.get('/api/me')).json()).balance
+  await a.page.getByRole('button', { name: /^Реванш/ }).click()
+  const before = await Promise.all([a, b].map((p) => balance(p.page)))
+  await b.page.getByRole('button', { name: 'Играть реванш' }).click()
+  await expect(b.page.getByRole('heading', { name: 'Соперник скоро вернётся' })).toBeVisible()
+  await expect(demo(a.page)).toBeVisible()
+  await adOf(a.page).getByRole('link', { name: 'Играть без рекламы' }).click()
+  await expect(b.page.getByRole('heading', { name: 'Соперник не вернулся' })).toBeVisible()
+  await expect(a.page.getByRole('heading', { name: 'Дубль+', level: 1 })).toBeVisible()
+  await expect(a.page.getByRole('dialog')).toHaveCount(0)
+  await a.page.waitForTimeout(6_000)
+  await expect(a.page).toHaveURL(/\/plus$/)
+  expect(await Promise.all([a, b].map((p) => balance(p.page)))).toEqual(before)
 })

@@ -12,7 +12,7 @@ export type Goal = 'lobby' | 'search' | 'bot' | 'rematch'
 /** Спрашиваем согласие, спрашиваем сервер, открываем кадр, показываем. */
 type Step = 'consent' | 'asking' | 'opening' | 'shown'
 type Ad = { id: number; goal: Goal; step: Step }
-/** go: можно идти дальше. taken: показ забрала другая вкладка. stopped: началась партия или игрок вышел. */
+/** go: можно идти дальше. taken: показ забрала другая вкладка. stopped: началась партия или игрок ушёл сам. */
 type Outcome = 'go' | 'taken' | 'stopped'
 
 export const useAds = create<{ ad: Ad | null; prepared: boolean }>()(() => ({ ad: null, prepared: false }))
@@ -93,7 +93,7 @@ export async function showAd(matchId: string, goal: Goal): Promise<Outcome> {
   return end('go')
 }
 
-/** Началась партия или игрок вышел: реклама сразу исчезает. */
+/** Началась партия, игрок вышел или ушёл с рекламы по ссылке: она сразу исчезает и никуда не ведёт. */
 export function stopAds() {
   useAds.setState({ ad: null, prepared: false })
   signal('stopped')
