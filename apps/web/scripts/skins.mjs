@@ -16,8 +16,8 @@ const { BONES, CHECK, DICE } = design('skins.js')
 const { F, defs, css } = design('felts.js')
 const out = (name, text) => writeFileSync(new URL(`../src/ui/${name}`, import.meta.url), text)
 
-/** Сундук, сезоны и подписка появятся в своих обновлениях. */
-const LATER = ['rar', 'sea', 'plus', 'month', 'sh']
+/** Предметы подписки появятся вместе с ней. */
+const LATER = ['plus', 'month']
 const map = (all, of) =>
   Object.fromEntries(
     Object.entries(all)

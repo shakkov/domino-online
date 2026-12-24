@@ -963,3 +963,55 @@ body:has(.game[data-felt="carpet"]) {
     font-size: 17px;
   }
 }
+/* Рядом с длинным заголовком полоса уровня выходила за край блока */
+.z .ll .bar {
+  max-width: 100%;
+}
+/* На низком экране плашка опыта сжималась меньше своего текста */
+.z .dlg .xp {
+  flex: none;
+}
+/* Полоса сезона, пока данные загружаются: пустая, но уже нужной высоты */
+.z .sea.wait {
+  visibility: hidden;
+}
+.z .sea.wait > span {
+  display: flex;
+  align-items: center;
+  min-height: 76px;
+  padding: 12px 18px;
+}
+@container z (max-width: 720px) {
+  .z .sea.wait > span {
+    min-height: 68px;
+  }
+}
+/* Крышка сундука качается, пока сервер не ответит */
+.z .chs.shake .lid {
+  transform-origin: 60px 50px;
+  animation: lid 0.3s ease-in-out infinite alternate;
+}
+@keyframes lid {
+  from {
+    transform: rotate(-3deg) translateY(-1px);
+  }
+  to {
+    transform: rotate(3deg) translateY(-5px);
+  }
+}
+/* Длинный ник в таблице сезона: одна строка с многоточием */
+.z .ldb .ln {
+  white-space: nowrap;
+}
+.z .ldb .ln .lvl {
+  flex: none;
+}
+@container z (max-width: 350px) {
+  .z .lad b {
+    font-size: 10px;
+  }
+  .z .odds li {
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+}

@@ -1,13 +1,14 @@
 import { type ItemKind, MAX_LEVEL } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useRouterState } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { queries } from '../../lib/api.ts'
 import { coins } from '../../lib/format.ts'
 import { fullName, ItemPicture } from '../../ui/items.tsx'
+import { ChestArt } from '../../ui/season.tsx'
 import { CoinIcon, Dialog, Level, RANKS, rankOf } from '../../ui/ui.tsx'
 import { live, useLive } from '../match/store.ts'
 import { useEquip } from '../shop/purchase.ts'
-import { coinsBetween, useHoldToasts } from './rewards.ts'
+import { chestsBetween, coinsBetween, useHoldToasts } from './rewards.ts'
 
 /** Последний уровень звания словами: «Дальше уровни до сорокового». */
 const TENS = [
@@ -34,7 +35,7 @@ const PUT: Record<ItemKind, string> = {
 /** Новый уровень, звание или звезда. Новость, которая пришла на другом экране, ждёт спокойного. */
 export function LevelUp() {
   const news = useLive((s) => s.levelUp)
-  const busy = useRouterState({ select: (s) => /^\/(search|room)/.test(s.location.pathname) })
+  const busy = useRouterState({ select: (s) => /^\/(search|room|chest)/.test(s.location.pathname) })
   return news && !busy ? <News key={news.to} {...news} /> : null
 }
 
@@ -42,6 +43,7 @@ type News = NonNullable<ReturnType<typeof live.get>['levelUp']>
 function News({ from, to, items }: News) {
   const me = useQuery(queries.me).data
   const equip = useEquip()
+  const navigate = useNavigate()
   useHoldToasts(true)
   const close = () => live.set({ levelUp: null })
   const level = Math.min(to, MAX_LEVEL)
@@ -55,6 +57,7 @@ function News({ from, to, items }: News) {
         ? `Теперь вы ${RANKS[rank]?.[0].toLowerCase()}`
         : `${level}-й уровень`
   const last = items.at(-1)
+  const chests = chestsBetween(from, to)
   return (
     <Dialog label={newRank ? 'Новое звание' : 'Новый уровень'} onClose={close}>
       <div className="mid col" style={{ gap: 14 }}>
@@ -81,24 +84,44 @@ function News({ from, to, items }: News) {
               <b>{fullName(item)}</b>
             </span>
           ))}
+          {chests > 0 && (
+            <span className="gift">
+              <ChestArt size={66} />
+              <b>{chests > 1 ? `Сундуки: ${chests}` : 'Сундук'}</b>
+            </span>
+          )}
         </div>
       </div>
       <div className="col" style={{ gap: 12 }}>
-        {last && (
+        {chests > 0 && (
           <button
             type="button"
             className="b big full"
             onClick={() => {
-              equip.mutate(last)
               close()
+              void navigate({ to: '/chest' })
             }}
           >
-            {PUT[last.kind]}
+            Открыть сундук
           </button>
         )}
-        <button type="button" className={last ? 'b out full' : 'b big full'} onClick={close}>
-          Дальше
-        </button>
+        <div className={chests && last ? 'acts' : 'col'} style={{ gap: 12 }}>
+          {last && (
+            <button
+              type="button"
+              className={chests ? 'b out' : 'b big full'}
+              onClick={() => {
+                equip.mutate(last)
+                close()
+              }}
+            >
+              {PUT[last.kind]}
+            </button>
+          )}
+          <button type="button" className={chests || last ? 'b out full' : 'b big full'} onClick={close}>
+            Дальше
+          </button>
+        </div>
       </div>
     </Dialog>
   )

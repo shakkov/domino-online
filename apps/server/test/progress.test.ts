@@ -172,9 +172,9 @@ describe('правила без базы', () => {
     expect(startOf(200)).toBe(285_764)
   })
 
-  it('каталог: 22 дневных, 17 недельных, 39 цепочек без сезонных и 12 скрытых', () => {
+  it('каталог: 22 дневных, 17 недельных, 41 цепочка и 12 скрытых', () => {
     expect([REWARDS.daily, REWARDS.weekly].map((s) => s.quests.length)).toEqual([22, 17])
-    expect([SERIES.length, SERIES.flatMap((s) => s.tiers).length, hidden.ids.length]).toEqual([39, 272, 12])
+    expect([SERIES.length, SERIES.flatMap((s) => s.tiers).length, hidden.ids.length]).toEqual([41, 282, 12])
     expect(Object.keys(HIDDEN).sort()).toEqual(hidden.ids.map((h) => h.id).sort())
   })
 
@@ -663,9 +663,9 @@ describe('задания', () => {
       ],
     )
     const { mine } = await finished(a, b)
-    // Партия 30, дневное 20, пять недельных по 60 и 150 за все: 500 опыта, седьмой уровень с 510.
+    // Партия 30, дневное 20, пять недельных по 60 и 150 за все: 500 опыта, седьмой уровень с 510. Первый шаг сезона с 350 очков, 40 монет.
     expect(mine.sets).toEqual([{ period: 'w', coins: 100, xp: 150 }])
-    expect(mine).toMatchObject({ levelAfter: 6, coins: 20 + 5 * 40 + 100 + 5 * 50 })
+    expect(mine).toMatchObject({ levelAfter: 6, coins: 20 + 5 * 40 + 100 + 5 * 50 + 40 })
     const keys = (await entries(a, 'quest')).map((e) => e.idempotency_key.split(':').slice(2).join(':'))
     const monday = weekOf('w', new Date().toISOString().slice(0, 10))
     expect(keys.filter((k) => k.startsWith('w')).sort()).toEqual(
@@ -719,7 +719,7 @@ describe('достижения', () => {
     // 30 за партию и 10 ступеней по 30: 330 опыта, пятый уровень с 284. «items» взята рамкой за третий.
     expect(mine).toMatchObject({ xp: 30, levelAfter: 5, coins: 10 * 20 + 4 * 50 })
     const { series, hidden: found } = (await a.http('GET', '/api/achievements')).body
-    expect(series).toHaveLength(39)
+    expect(series).toHaveLength(41)
     expect(found).toEqual({ found: [], total: 12 })
     expect(series.find((s: { id: string }) => s.id === 'games')).toMatchObject({
       ...{ group: 'Партии', tier: 1, progress: 1, next: 10, doneAt: expect.any(String) },

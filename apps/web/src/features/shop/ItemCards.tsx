@@ -1,9 +1,10 @@
 import type { Shop, ShopItem } from '@domino/contracts'
 import { Link } from '@tanstack/react-router'
 import type { Ref } from 'react'
-import { money } from '../../lib/format.ts'
+import { lowerFirst, money } from '../../lib/format.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { ItemThumb, isSet, KIND, type ShopKind } from '../../ui/items.tsx'
+import { RARITY, themeOf } from '../../ui/season.tsx'
 import { Coin, FramedAvatar } from '../../ui/ui.tsx'
 import { sameItem } from './purchase.ts'
 
@@ -14,14 +15,14 @@ type Props = {
   onPick: (id: string) => void
 }
 
-const note = ({ price, level, owned }: ShopItem) => {
+const note = ({ price, level, step, rarity, owned }: ShopItem) => {
   if (price === 0) return 'Бесплатно'
-  if (owned) return level ? 'Получен' : 'Куплен'
+  if (owned) return price === null ? 'Получен' : 'Куплен'
   if (price !== null) return <Coin size={16}>{money(price)}</Coin>
   return (
     <>
       <Icon name="lock" size={15} />
-      Уровень {level}
+      {rarity ? RARITY[rarity] : step ? `Шаг ${step}` : `Уровень ${level}`}
     </>
   )
 }
@@ -66,10 +67,19 @@ export const ItemCards = ({
 )
 
 const GROUPS: [string, (item: ShopItem) => boolean][] = [
-  ['За монеты', (i) => i.price !== null && !isSet(i.id)],
+  ['За монеты', (i) => i.price !== null && !i.season && !isSet(i.id)],
   ['Эксклюзивные', (i) => isSet(i.id)],
+  ['Новинки сезона', (i) => i.price !== null && i.season !== null],
   ['За уровень', (i) => i.level !== null],
+  ['Сезон', (i) => i.step !== null],
+  ['Из сундука', (i) => i.rarity !== null],
 ]
+/** Пока все предметы полки из одного сезона, называем его. */
+const titled = (title: string, items: ShopItem[]) => {
+  const names = new Set(items.map((i) => themeOf(i.season)))
+  const [name] = names
+  return title === 'Сезон' && names.size === 1 && name ? `Сезон «${name}»` : title
+}
 
 /** Полки одного раздела. Внутри полки порядок сервера. */
 export function Shelves({ avatarId, ...props }: Props & { avatarId: number }) {
@@ -82,9 +92,13 @@ export function Shelves({ avatarId, ...props }: Props & { avatarId: number }) {
         const rare = here.some((i) => isSet(i.id))
         return (
           <div key={title} className={`col ${rare ? 'exs' : ''}`} style={{ gap: 10 }}>
-            <h3>{title}</h3>
+            <h3>{titled(title, here)}</h3>
             {/* biome-ignore lint/a11y/useSemanticElements: набор кнопок, а не поля формы */}
-            <div className="fgr" role="group" aria-label={`${KIND[props.kind].word}: ${title.toLowerCase()}`}>
+            <div
+              className="fgr"
+              role="group"
+              aria-label={`${KIND[props.kind].word}: ${lowerFirst(titled(title, here))}`}
+            >
               {here.map((item) => (
                 <Card key={item.id} item={item} {...props} />
               ))}

@@ -1,5 +1,5 @@
 import type { Equipped, Goal, ItemKind, ItemPurchase, Look, Shop } from '@domino/contracts'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import type { Db, Tx } from '../../db/index.ts'
 import { playerProgress, profiles, userEquipped, userItems } from '../../db/schema.ts'
 import { AppError } from '../../errors.ts'
@@ -138,6 +138,24 @@ export class Items {
       .insert(userEquipped)
       .values({ userId, kind, itemId })
       .onConflictDoUpdate({ target: [userEquipped.userId, userEquipped.kind], set: { itemId } })
+    // Копия на прежнем месте. Если она разойдётся с user_equipped, фон сменили на старом сервере.
+    if (kind === 'background')
+      await tx.update(profiles).set({ backgroundId: itemId }).where(eq(profiles.userId, userId))
+  }
+
+  /** При обновлении старый сервер ещё работает рядом. Переносит фоны, которые за это время купили и выбрали на нём. */
+  async adoptBackgrounds() {
+    await this.db.execute(sql`
+      insert into user_items (user_id, kind, item_id, source, price, created_at)
+      select b.user_id, 'background', b.background_id, 'purchase', b.price, b.created_at
+      from user_backgrounds b join profiles p on p.user_id = b.user_id and p.deleted_at is null
+      on conflict do nothing`)
+    await this.db.execute(sql`
+      insert into user_equipped (user_id, kind, item_id)
+      select p.user_id, 'background', p.background_id
+      from profiles p left join user_equipped e on e.user_id = p.user_id and e.kind = 'background'
+      where p.deleted_at is null and p.background_id <> coalesce(e.item_id, ${DEFAULTS.background})
+      on conflict (user_id, kind) do update set item_id = excluded.item_id`)
   }
 
   /** Профиль блокируем раньше кошелька, как при создании матча. */
@@ -146,7 +164,7 @@ export class Items {
     if (!profile || profile.deletedAt) throw new AppError('UNAUTHORIZED')
   }
 
-  /** Бесплатное есть у всех, остальное куплено, открыто уровнем или получено за комплект. */
+  /** Бесплатное есть у всех, остальное куплено, выиграно, открыто уровнем или получено за комплект. */
   private async ownership(tx: Tx, userId: string): Promise<(item: CatalogItem) => boolean> {
     const bought = await tx
       .select({ kind: userItems.kind, id: userItems.itemId })
@@ -161,6 +179,6 @@ export class Items {
       item.price === 0 ||
       (item.level !== null && item.level <= level) ||
       bought.some((b) => b.kind === item.kind && b.id === item.id) ||
-      (item.price === null && item.level === null && wholeSet(item, bought))
+      wholeSet(item, bought)
   }
 }

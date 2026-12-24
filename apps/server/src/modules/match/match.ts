@@ -11,7 +11,8 @@ import type {
 } from '@domino/contracts'
 import { IllegalMoveError, other } from '@domino/engine'
 import { createSecret } from '@domino/fair'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, isNotNull } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
 import type { Lease } from '../../db/lease.ts'
@@ -23,6 +24,8 @@ import { PLAIN_LOOK } from '../items/catalog.ts'
 import { looksOf } from '../items/items.ts'
 import { BOT, toPlayer } from '../profile/profile.ts'
 import { lockStats, openStats, ratingOf } from '../profile/stats.ts'
+import { dayOf } from '../progress/quests.ts'
+import type { Seasons } from '../seasons/seasons.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 import { type AnyCommand, type AnyEvent, type AnyModule, type AnyState, games } from './games/index.ts'
 import { nextRating } from './rating.ts'
@@ -87,10 +90,13 @@ type Settled = { finished: [MatchFinished, MatchFinished]; balances: Map<string,
 
 const SEATS = [0, 1] as const
 const RETRY_MS = 2_000
+/** Сколько партий пары за день меняют рейтинг. Иначе его можно поднять со второго аккаунта. */
+const RATED_PER_PAIR = 3
 
 export class Matches {
   private readonly db: Db
   private readonly wallet: Wallet
+  private readonly seasons: Seasons
   private readonly rt: Realtime
   private readonly log: Log
   private readonly timing: Timing
@@ -100,11 +106,20 @@ export class Matches {
   private hooks: MatchHooks = { onCreated() {}, onFinished() {} }
   private stopped = false
 
-  constructor(db: Db, wallet: Wallet, rt: Realtime, log: Log, timing: Timing, lease: Lease) {
+  constructor(
+    db: Db,
+    wallet: Wallet,
+    seasons: Seasons,
+    rt: Realtime,
+    log: Log,
+    timing: Timing,
+    lease: Lease,
+  ) {
     this.timing = timing
     this.lease = lease
     this.db = db
     this.wallet = wallet
+    this.seasons = seasons
     this.rt = rt
     this.log = log
   }
@@ -449,9 +464,10 @@ export class Matches {
     reason: FinishReason,
     winner: Seat | null,
   ): Promise<Settled> {
+    const { at, season } = await this.seasons.finish(tx)
     const closed = await tx
       .update(matches)
-      .set({ status: 'finished', reason, winnerSeat: winner, finishedAt: new Date() })
+      .set({ status: 'finished', reason, winnerSeat: winner, finishedAt: at })
       .where(and(eq(matches.id, live.id), eq(matches.status, 'active')))
       .returning({ id: matches.id })
     if (!closed.length) throw new Error('Матч уже рассчитан')
@@ -466,21 +482,24 @@ export class Matches {
         : await this.wallet.refund(tx, live.id, live.stake, humans)
     }
 
+    const { game } = live.rules
     const ratings: [[number | null, number | null], [number | null, number | null]] = [
       [null, null],
       [null, null],
     ]
+    let rated = false
     if (live.mode !== 'bot') {
-      const rows = await lockStats(tx, live.rules.game, humans)
+      const rows = await lockStats(tx, game, humans)
+      rated = live.mode === 'ranked' && (await this.ratedToday(tx, humans, at)) < RATED_PER_PAIR
       for (const seat of SEATS) {
         const me = rows.find((r) => r.userId === users[seat])
         const rival = rows.find((r) => r.userId === users[other(seat)])
         if (!me || !rival) continue
         const score = winner === null ? 0.5 : winner === seat ? 1 : 0
-        const rating =
-          live.mode === 'ranked' ? nextRating(me.rating, rival.rating, me.games, score) : me.rating
+        const rating = rated ? nextRating(me.rating, rival.rating, me.games, score) : me.rating
         const streak = score === 1 ? me.streak + 1 : 0
-        if (live.mode === 'ranked') ratings[seat] = [me.rating, rating]
+        if (live.mode === 'ranked') ratings[seat] = [me.rating, rated ? rating : null]
+        if (rated && season) await this.seasons.rate(tx, season, me.userId, game, rating, at)
         await tx
           .update(playerStats)
           .set({
@@ -521,9 +540,30 @@ export class Matches {
         delta: outcome === 'win' ? live.stake : outcome === 'loss' ? -live.stake : 0,
         ratingBefore: ratings[seat][0],
         ratingAfter: ratings[seat][1],
+        rated,
+        unratedReason: live.mode === 'ranked' && !rated ? 'same_opponent' : null,
       }
     }
     return { finished: [result(0), result(1)], balances }
+  }
+
+  /** Сколько партий этой пары за день уже изменили рейтинг, в обеих играх вместе. */
+  private async ratedToday(tx: Tx, users: string[], at: Date): Promise<number> {
+    const rival = alias(matchPlayers, 'rival')
+    const [first = '', second = ''] = users
+    const [row] = await tx
+      .select({ n: count() })
+      .from(matchPlayers)
+      .innerJoin(rival, and(eq(rival.matchId, matchPlayers.matchId), eq(rival.userId, second)))
+      .innerJoin(matches, eq(matches.id, matchPlayers.matchId))
+      .where(
+        and(
+          eq(matchPlayers.userId, first),
+          isNotNull(matchPlayers.ratingAfter),
+          gte(matches.finishedAt, new Date(dayOf(at))),
+        ),
+      )
+    return row?.n ?? 0
   }
 
   private announce(live: Live, settled: Settled, reason: FinishReason) {

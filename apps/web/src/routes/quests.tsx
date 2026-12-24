@@ -11,19 +11,8 @@ import { longDate, money } from '../lib/format.ts'
 import { toast } from '../lib/toast.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import {
-  Bar,
-  Button,
-  Coin,
-  CoinIcon,
-  Dialog,
-  Filter,
-  LoadError,
-  Medal,
-  Skeleton,
-  Steps,
-  SubTabs,
-} from '../ui/ui.tsx'
+import { ChestArt } from '../ui/season.tsx'
+import { Bar, Button, Coin, Dialog, Filter, LoadError, Medal, Skeleton, Steps, SubTabs } from '../ui/ui.tsx'
 
 const TABS = [
   { to: '/quests', label: 'Сегодня' },
@@ -122,7 +111,7 @@ function SetView({
         </p>
       </div>
       <div className={`qall ${closed ? 'ok' : ''}`}>
-        <CoinIcon size={56} />
+        <ChestArt size={76} open={closed} />
         <div>
           <b>{closed ? words.closed : words.all}</b>
           <Steps value={done} max={items.length} label="Готово" />

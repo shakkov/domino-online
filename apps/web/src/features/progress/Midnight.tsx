@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { queries, queryClient } from '../../lib/api.ts'
-import { plural } from '../../lib/format.ts'
+import { days } from '../../lib/format.ts'
 import { useNow } from '../../lib/hooks.ts'
 import { useLive } from '../match/store.ts'
 
@@ -15,10 +15,7 @@ export function Till({ at }: { at: string }) {
   const offset = useLive((s) => s.offset)
   const now = useNow(true, 5_000) + offset
   const left = Math.max(0, Date.parse(at) - now)
-  if (left > DAY) {
-    const days = Math.floor(left / DAY)
-    return `${days}\u00a0${plural(days, 'день', 'дня', 'дней')}`
-  }
+  if (left > DAY) return days(Math.floor(left / DAY))
   const minutes = Math.ceil(left / MINUTE)
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
 }

@@ -32,13 +32,17 @@ const KINDS: Record<WalletEntry['kind'], { icon: IconName; tone: string; title: 
   signup_bonus: { icon: 'gift', tone: 'y', title: 'Подарок за регистрацию' },
   daily_bonus: { icon: 'gift', tone: 'y', title: 'Бонус дня' },
   quest: { icon: 'check', tone: 'y', title: 'Задание' },
+  season: { icon: 'flag', tone: 'y', title: 'Сезон' },
+  chest: { icon: 'gift', tone: 'y', title: 'Сундук' },
   level: { icon: 'up', tone: 'y', title: 'Новый уровень' },
   achievement: { icon: 'star', tone: 'y', title: 'Достижение' },
   relief: { icon: 'gift', tone: 'y', title: 'Помощь' },
 }
 
-function titleOf({ kind, item, level, quest, achievement }: WalletEntry) {
+function titleOf({ kind, item, level, season, quest, achievement }: WalletEntry) {
   if (item) return fullName(item)
+  if (season) return `Сезон, ${season.step}-й шаг`
+  if (level && kind === 'chest') return `Сундук за ${level}-й уровень`
   if (level) return level > MAX_LEVEL ? `${level - MAX_LEVEL}-я звезда` : `${level}-й уровень`
   if (quest?.id === 'd') return 'Закрыты все задания дня'
   if (quest?.id === 'w') return 'Закрыты все задания недели'
@@ -196,7 +200,7 @@ function Earn() {
         {row(
           <Level n={data?.level ?? 1} size={30} />,
           'Уровни',
-          `${levelCoins(1)} монет за каждый, ${levelCoins(RANK_SIZE)} за каждый двадцатый`,
+          `${levelCoins(1)} монет и сундук за каждый, ${levelCoins(RANK_SIZE)} за двадцатый`,
           <Link className="b sec" to="/profile/levels">
             Уровни
           </Link>,

@@ -555,7 +555,15 @@ export function CopyButton({
 }
 
 /** Синий экран без меню: поиск, ожидание, ошибки. */
-export function Stage({ onClose, children }: { onClose?: () => void; children: ReactNode }) {
+export function Stage({
+  onClose,
+  className = '',
+  children,
+}: {
+  onClose?: () => void
+  className?: string
+  children: ReactNode
+}) {
   return (
     <div className="stage">
       <header className="top dark">
@@ -572,7 +580,7 @@ export function Stage({ onClose, children }: { onClose?: () => void; children: R
           </button>
         )}
       </header>
-      <main className="ctr">{children}</main>
+      <main className={`ctr ${className}`}>{children}</main>
     </div>
   )
 }

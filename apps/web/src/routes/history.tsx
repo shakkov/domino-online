@@ -54,6 +54,8 @@ export function MatchReview() {
                 {m.ratingBefore !== null &&
                   m.ratingAfter !== null &&
                   ` · рейтинг ${money(m.ratingBefore)} → ${money(m.ratingAfter)}`}
+                {m.unratedReason &&
+                  ' · рейтинг не изменился: это уже четвёртая партия с этим соперником за день'}
               </p>
             </>
           )}

@@ -33,6 +33,7 @@ import { loggerOptions } from './log.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
 import { authRoutes } from './modules/auth/routes.ts'
 import { Chat } from './modules/chat/chat.ts'
+import { Chests } from './modules/chests/chests.ts'
 import { Items } from './modules/items/items.ts'
 import { History } from './modules/match/history.ts'
 import { Matches } from './modules/match/match.ts'
@@ -42,6 +43,7 @@ import { Matchmaking } from './modules/matchmaking/matchmaking.ts'
 import { Profiles } from './modules/profile/profile.ts'
 import { Progress } from './modules/progress/progress.ts'
 import { Rooms } from './modules/rooms/rooms.ts'
+import { Seasons } from './modules/seasons/seasons.ts'
 import { Wallet } from './modules/wallet/wallet.ts'
 import { Realtime } from './realtime/realtime.ts'
 
@@ -94,8 +96,10 @@ export async function buildApp(config: Config, options: Options = {}) {
   const auth = createAuth(config, db, (ended) => rt.endSession(ended.id))
   const wallet = new Wallet(db)
   const profiles = new Profiles(db, wallet, config.TOPUP_ENABLED)
-  const progress = new Progress(db, wallet, rt, log)
+  const seasons = new Seasons(db)
+  const progress = new Progress(db, wallet, seasons, rt, log)
   const items = new Items(db, wallet, progress)
+  const chests = new Chests(db, wallet, progress)
   const timing = { ...defaultTiming, ...options.timing }
   const lease = new Lease(db, () => {
     log.info({}, 'another server took over')
@@ -105,7 +109,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     matches.stop().catch(logFailure('match stop failed'))
     rt.retire()
   })
-  const matches = new Matches(db, wallet, rt, log, timing, lease)
+  const matches = new Matches(db, wallet, seasons, rt, log, timing, lease)
   const rematches = new Rematches(matches, wallet, rt, log, timing)
   const queue = new Matchmaking(db, matches, profiles, wallet, rt, log)
   const rooms = new Rooms(db, matches, profiles, wallet, rt, log)
@@ -304,9 +308,29 @@ export async function buildApp(config: Config, options: Options = {}) {
     if (result.granted) rt.send(me.id, 'wallet:balance', { balance: result.balance })
     return result
   })
+  const gameQuery = z.object({ game: gameSchema })
+  app.get('/api/season', async (req) => seasons.get((await player(req)).id))
+  app.get('/api/season/last', async (req) => seasons.last((await player(req)).id))
+  app.post('/api/season/last/seen', async (req) => {
+    await seasons.seen((await changing(req)).id)
+    return { ok: true }
+  })
+  app.get('/api/leaderboard', async (req) => {
+    const me = await player(req)
+    return seasons.leaderboard(me.id, parse(gameQuery, req.query).game)
+  })
+  app.get('/api/chests', async (req) => chests.list((await player(req)).id))
+  app.post('/api/chests/:id/open', async (req) => {
+    const me = await changing(req)
+    const id = z.uuid().safeParse((req.params as { id: string }).id)
+    if (!id.success) throw new AppError('NOT_FOUND')
+    const { first, ...opened } = await chests.open(me.id, id.data)
+    if (first) rt.send(me.id, 'wallet:balance', { balance: opened.balance })
+    return opened
+  })
   app.get('/api/me/stats', async (req) => {
     const me = await account(req)
-    return profiles.stats(me.id, parse(z.object({ game: gameSchema }), req.query).game)
+    return profiles.stats(me.id, parse(gameQuery, req.query).game)
   })
   app.get('/api/me/matches', async (req) => {
     const me = await account(req)
@@ -460,6 +484,8 @@ export async function buildApp(config: Config, options: Options = {}) {
   const catchUp = async () => {
     await progress.readPast()
     await progress.catchUp()
+    await seasons.close()
+    await items.adoptBackgrounds()
     if (!config.TOPUP_ENABLED) await progress.clearTopups()
   }
   const rewardTimer = setInterval(() => {
@@ -468,6 +494,7 @@ export async function buildApp(config: Config, options: Options = {}) {
 
   app.addHook('onReady', async () => {
     await lease.claim()
+    await seasons.at(db, new Date())
     await matches.restore()
     void catchUp().catch(logFailure('reward catch-up failed'))
     queue.start()

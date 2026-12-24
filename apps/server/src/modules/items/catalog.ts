@@ -1,11 +1,30 @@
-import { type Equipped, type Goal, ITEM_KINDS, type ItemKind, type Look, MAX_LEVEL } from '@domino/contracts'
+import {
+  type Equipped,
+  type Goal,
+  ITEM_KINDS,
+  type ItemKind,
+  type ItemOrigin,
+  type ItemRef,
+  type Look,
+  MAX_LEVEL,
+  type Rarity,
+} from '@domino/contracts'
 
-export type CatalogItem = { kind: ItemKind; id: string; price: number | null; level: number | null }
+export type CatalogItem = ItemRef & ItemOrigin
 
-const sold = (kind: ItemKind, prices: Record<string, number>): CatalogItem[] =>
-  Object.entries(prices).map(([id, price]) => ({ kind, id, price, level: null }))
-const earned = (kind: ItemKind, levels: Record<string, number>): CatalogItem[] =>
-  Object.entries(levels).map(([id, level]) => ({ kind, id, price: null, level }))
+const item = (kind: ItemKind, id: string, origin: Partial<ItemOrigin> = {}): CatalogItem => ({
+  ...{ kind, id, price: null, level: null, season: null, step: null, rarity: null },
+  ...origin,
+})
+const sold = (kind: ItemKind, prices: Record<string, number>, season: string | null = null) =>
+  Object.entries(prices).map(([id, price]) => item(kind, id, { price, season }))
+const earned = (kind: ItemKind, levels: Record<string, number>) =>
+  Object.entries(levels).map(([id, level]) => item(kind, id, { level }))
+const inChests = (kind: ItemKind, ids: Record<Rarity, string[]>) =>
+  Object.entries(ids).flatMap(([rarity, list]) =>
+    list.map((id) => item(kind, id, { rarity: rarity as Rarity })),
+  )
+const onTrack = (kind: ItemKind, id: string, season: string, step: number) => item(kind, id, { season, step })
 
 /** Дорогие комплекты: в каждом фон, кости, шашки и кубики по одной цене. */
 const SET_KINDS = ['background', 'tile', 'checkers', 'dice'] as const
@@ -30,18 +49,38 @@ export const CATALOG: CatalogItem[] = [
   ...sold('frame', { none: 0 }),
   ...earned('frame', { bronze: 3, silver: 20, gold: 40, ruby: 60, emerald: 80, sapphire: 100 }),
   ...earned('frame', { amethyst: 120, diamond: 140, obsidian: 160, aurora: 180, legend: 200 }),
-  ...FRAMED.map((id): CatalogItem => ({ kind: 'frame', id, price: null, level: null })),
+  ...FRAMED.map((id) => item('frame', id)),
   ...sold('title', { none: 0 }),
   ...earned('title', { yard: 10, expert: 30, master: 50, veteran: 70, strategist: 90, maestro: 110 }),
   ...earned('title', { grandmaster: 130, champion: 150, titan: 170, myth: 190 }),
+  // Сезон 1. Новинки остаются в продаже и после него.
+  ...sold('background', { blizzard: 30_000 }, 'winter1'),
+  ...sold('tile', { gingerbread: 7_000, spruce: 20_000 }, 'winter1'),
+  ...sold('checkers', { pine: 4_000, lantern: 12_000 }, 'winter1'),
+  ...sold('dice', { bow: 7_000 }, 'winter1'),
+  onTrack('dice', 'ice', 'winter1', 10),
+  onTrack('checkers', 'snow', 'winter1', 20),
+  onTrack('tile', 'frost', 'winter1', 30),
+  ...inChests('tile', {
+    common: ['peach', 'lilac', 'lemon'],
+    rare: ['forest', 'cherry'],
+    special: ['malachite'],
+  }),
+  ...inChests('checkers', {
+    common: ['dots', 'wheel', 'square'],
+    rare: ['clover', 'spiral'],
+    special: ['cup'],
+  }),
+  ...inChests('dice', { common: ['plus', 'tri', 'six'], rare: ['moon', 'drop'], special: ['gem'] }),
 ]
 const byKey = new Map(CATALOG.map((item) => [`${item.kind}:${item.id}`, item]))
 export const findItem = (kind: string, id: string) => byKey.get(`${kind}:${id}`)
 
-type Key = Pick<CatalogItem, 'kind' | 'id'>
-/** Рамка за комплект: предмет без цены и уровня, открытый четырьмя покупками. */
-export const wholeSet = ({ id }: Key, bought: Key[]) =>
-  SET_KINDS.every((kind) => bought.some((b) => b.kind === kind && b.id === id))
+/** Рамка за комплект открывается четырьмя покупками. */
+export const wholeSet = ({ kind, id }: ItemRef, has: ItemRef[]) =>
+  kind === 'frame' &&
+  FRAMED.includes(id) &&
+  SET_KINDS.every((part) => has.some((b) => b.kind === part && b.id === id))
 
 /** Первый предмет каждого вида: он есть у всех и выбран, пока игрок не выберет другой. */
 export const DEFAULTS = Object.fromEntries(

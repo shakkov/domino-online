@@ -1,7 +1,9 @@
 import {
+  type ChestResult,
   type FinishReason,
   type Game,
   type ItemKind,
+  type League,
   type Look,
   type MatchMode,
   type NoRewardReason,
@@ -128,7 +130,7 @@ export const profiles = pgTable(
     /** Пусто до экрана «Ник и аватар» и после удаления аккаунта. */
     nickname: text('nickname'),
     avatarId: smallint('avatar_id').notNull().default(0),
-    /** Прежнее место выбранного фона, теперь он в user_equipped. */
+    /** Копия выбранного фона для старого сервера, главное место user_equipped. */
     backgroundId: text('background_id').notNull().default('dusk'),
     createdAt: createdAt(),
     deletedAt: time('deleted_at'),
@@ -224,14 +226,14 @@ export const playerDays = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.day] })],
 )
 
-/** Покупки. Бесплатное и открытое уровнем сюда не пишем: право на него следует из каталога. */
+/** Купленное и выигранное. Бесплатное и открытое уровнем сюда не пишем: право на него следует из каталога. */
 export const userItems = pgTable(
   'user_items',
   {
     userId: userRef(),
     kind: text('kind').$type<ItemKind>().notNull(),
     itemId: text('item_id').notNull(),
-    source: text('source').$type<'purchase'>().notNull(),
+    source: text('source').$type<'purchase' | 'season' | 'chest'>().notNull(),
     price: integer('price').notNull(),
     createdAt: createdAt(),
   },
@@ -245,7 +247,7 @@ export const userEquipped = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.kind] })],
 )
 
-/** Прежняя таблица фонов: всё уже в user_items. Удалить в следующем обновлении вместе с profiles.background_id. */
+/** Прежняя таблица фонов: в неё ещё пишет старый сервер, пока его сменяет новый. Удалить в следующем обновлении вместе с profiles.background_id. */
 export const userBackgrounds = pgTable(
   'user_backgrounds',
   {
@@ -255,6 +257,71 @@ export const userBackgrounds = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.backgroundId] })],
+)
+
+/** Сезоны идут встык по 8 недель, следующий сервер заводит сам. Пересечься им не даёт ограничение из миграции. */
+export const seasons = pgTable(
+  'seasons',
+  {
+    id: text('id').primaryKey(),
+    number: smallint('number').notNull(),
+    startsAt: time('starts_at').notNull(),
+    endsAt: time('ends_at').notNull(),
+    /** Когда записаны места и лиги. */
+    closedAt: time('closed_at'),
+  },
+  (t) => [uniqueIndex('seasons_number').on(t.number)],
+)
+const seasonRef = () =>
+  text('season_id')
+    .notNull()
+    .references(() => seasons.id)
+
+export const playerSeason = pgTable(
+  'player_season',
+  {
+    seasonId: seasonRef(),
+    userId: userRef(),
+    points: integer('points').notNull(),
+    step: smallint('step').notNull().default(0),
+    /** Когда игрок закрыл окно с итогом. */
+    seenAt: time('seen_at'),
+  },
+  (t) => [primaryKey({ columns: [t.seasonId, t.userId] }), index('player_season_user').on(t.userId)],
+)
+
+/** Рейтинговые партии сезона. Лига и место пустые, пока сезон не закрыт или партий мало. */
+export const seasonRatings = pgTable(
+  'season_ratings',
+  {
+    seasonId: seasonRef(),
+    userId: userRef(),
+    game: text('game').$type<Game>().notNull(),
+    games: integer('games').notNull(),
+    rating: integer('rating').notNull(),
+    lastMatchAt: time('last_match_at').notNull(),
+    league: text('league').$type<League>(),
+    place: integer('place'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.seasonId, t.userId, t.game] }),
+    index('season_ratings_table').on(t.seasonId, t.game, t.rating),
+    index('season_ratings_user').on(t.userId),
+  ],
+)
+
+/** Сундуки за уровни. Что внутри, решается при открытии. */
+export const chests = pgTable(
+  'chests',
+  {
+    id: id(),
+    userId: userRef(),
+    level: smallint('level').notNull(),
+    createdAt: createdAt(),
+    openedAt: time('opened_at'),
+    result: jsonb('result').$type<ChestResult>(),
+  },
+  (t) => [uniqueIndex('chests_level').on(t.userId, t.level)],
 )
 
 /** Рейтинг и статистика отдельно по каждой игре. Нет строки: игрок в неё ещё не играл. */
@@ -460,7 +527,7 @@ export const walletEntries = pgTable(
     topupId: uuid('topup_id').references(() => topups.id),
     /** Фон в прежних покупках. Новые пишут item. */
     backgroundId: text('background_id'),
-    /** Покупка: «вид:id». Уровень: номер. Задание: «id:цель». Достижение: «цепочка:ступень». */
+    /** Покупка: «вид:id». Уровень и сундук: номер. Задание: «id:цель». Достижение: «цепочка:ступень». Сезон: «сезон:шаг». */
     item: text('item'),
     idempotencyKey: text('idempotency_key').notNull(),
     createdAt: createdAt(),

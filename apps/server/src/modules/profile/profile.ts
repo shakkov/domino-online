@@ -12,6 +12,7 @@ import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
 import {
   account,
+  chests,
   matches,
   matchPlayers,
   matchRewards,
@@ -21,10 +22,12 @@ import {
   playerOpponents,
   playerProgress,
   playerQuests,
+  playerSeason,
   playerStats,
   profiles,
   recoveryCodes,
   rooms,
+  seasonRatings,
   session,
   user,
   userBackgrounds,
@@ -33,6 +36,7 @@ import {
 } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import { equippedOf } from '../items/items.ts'
+import { badgesOf } from '../seasons/seasons.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 
 /** За этими именами игра говорит сама, игроку их не отдаём. Записаны в виде, который даёт skeleton. */
@@ -101,7 +105,7 @@ export class Profiles {
 
   async me(account: { id: string }): Promise<Me> {
     const profile = await this.ensure(account.id)
-    const [balance, topupRemaining, [active], [room], stats, [recovery], equipped, [progress]] =
+    const [balance, topupRemaining, [active], [room], stats, [recovery], equipped, [progress], badges] =
       await Promise.all([
         this.wallet.balance(account.id),
         this.wallet.topupRemaining(account.id),
@@ -125,6 +129,7 @@ export class Profiles {
           .select({ level: playerProgress.level })
           .from(playerProgress)
           .where(eq(playerProgress.userId, account.id)),
+        badgesOf(this.db, account.id),
       ])
     const ratings = Object.fromEntries(
       GAMES.map((game) => {
@@ -145,6 +150,7 @@ export class Profiles {
       openRoom: room ?? null,
       equipped: equipped(account.id),
       level: Math.min(progress?.level ?? 1, MAX_LEVEL),
+      badges,
       topupEnabled: this.topupEnabled,
     }
   }
@@ -355,6 +361,9 @@ export class Profiles {
         userBackgrounds,
         userItems,
         userEquipped,
+        chests,
+        playerSeason,
+        seasonRatings,
         matchRewards,
         playerQuests,
         playerCounters,

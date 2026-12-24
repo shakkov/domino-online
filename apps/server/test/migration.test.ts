@@ -8,6 +8,7 @@ import { expect, it } from 'vitest'
 import { openDb, runMigrations } from '../src/db/index.ts'
 import { Items } from '../src/modules/items/items.ts'
 import { Progress } from '../src/modules/progress/progress.ts'
+import { Seasons } from '../src/modules/seasons/seasons.ts'
 import { Wallet } from '../src/modules/wallet/wallet.ts'
 import { Realtime } from '../src/realtime/realtime.ts'
 
@@ -166,7 +167,7 @@ it('купленные фоны, опыт и старые партии пере�
 
     // Прежняя покупка не списывается второй раз и видна в кошельке.
     const wallet = new Wallet(db)
-    const progress = new Progress(db, wallet, new Realtime(), console as never)
+    const progress = new Progress(db, wallet, new Seasons(db), new Realtime(), console as never)
     expect(await new Items(db, wallet, progress).buy(id(1), 'background', 'felt', 300)).toMatchObject({
       charged: false,
       balance: 100,

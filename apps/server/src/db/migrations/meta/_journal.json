@@ -43,6 +43,13 @@
       "when": 1798127467741,
       "tag": "0005_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798131467487,
+      "tag": "0006_seasons",
+      "breakpoints": true
     }
   ]
 }

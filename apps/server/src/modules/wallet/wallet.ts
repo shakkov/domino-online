@@ -27,7 +27,7 @@ const UNCLEARED = and(eq(topups.provider, 'test'), eq(topups.status, 'succeeded'
 /** Что показывает каждый фильтр истории. Старые пополнения видны только среди всех операций. */
 const KINDS: Record<WalletFilter, WalletKind[]> = {
   match: ['stake_hold', 'payout', 'refund'],
-  reward: ['signup_bonus', 'daily_bonus', 'quest', 'level', 'achievement', 'relief'],
+  reward: ['signup_bonus', 'daily_bonus', 'quest', 'level', 'achievement', 'season', 'chest', 'relief'],
   purchase: ['purchase'],
 }
 
@@ -53,9 +53,9 @@ type Entry = {
   topupId?: string
   item?: string
 }
-/** Монеты в подарок: бонус, задание, достижение или уровень. */
+/** Монеты в подарок. */
 export type Gift = Pick<Entry, 'userId' | 'amount' | 'key' | 'item'> & {
-  kind: 'daily_bonus' | 'quest' | 'level' | 'achievement'
+  kind: 'daily_bonus' | 'quest' | 'level' | 'achievement' | 'season' | 'chest'
 }
 
 const itemOf = (item: string) => {
@@ -63,7 +63,7 @@ const itemOf = (item: string) => {
   return { kind: kind as ItemKind, id }
 }
 
-/** item задания: «id:цель», достижения: «цепочка:ступень». */
+/** item задания: «id:цель», достижения: «цепочка:ступень», сезона: «сезон:шаг». */
 const parts = (item: string | null): [string, number] => {
   const [id = '', number] = (item ?? '').split(':')
   return [id, Number(number)]
@@ -75,6 +75,10 @@ const questOf = (item: string | null) => {
 const tierOf = (item: string | null) => {
   const [series, tier] = parts(item)
   return { series, tier }
+}
+const stepOf = (item: string | null) => {
+  const [id, step] = parts(item)
+  return { id, step }
 }
 
 /** Единственное место, где меняется баланс. */
@@ -344,9 +348,10 @@ export class Wallet {
         game,
         cancelled: status === 'cancelled',
         item: entry.kind === 'purchase' ? itemOf(entry.item ?? `background:${entry.backgroundId}`) : null,
-        level: entry.kind === 'level' ? Number(entry.item) : null,
+        level: entry.kind === 'level' || entry.kind === 'chest' ? Number(entry.item) : null,
         quest: entry.kind === 'quest' ? questOf(entry.item) : null,
         achievement: entry.kind === 'achievement' ? tierOf(entry.item) : null,
+        season: entry.kind === 'season' ? stepOf(entry.item) : null,
         createdAt: entry.createdAt.toISOString(),
       }),
     )

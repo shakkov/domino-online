@@ -30,12 +30,13 @@ type Props = {
 
 export function ResultDialog({ result, opponent, ends, waited }: Props) {
   const me = useQuery(queries.me).data
-  const { outcome, mode, you, delta, ratingBefore, ratingAfter } = result
+  const { outcome, mode, you, delta, ratingBefore, ratingAfter, unratedReason } = result
   const rival = you === 0 ? 1 : 0
   const { title, note } = resultText(result, opponent)
   const nardy = result.game === 'nardy'
-  const rating =
-    ratingBefore !== null && ratingAfter !== null
+  const rating = unratedReason
+    ? 'Рейтинг не изменился'
+    : ratingBefore !== null && ratingAfter !== null
       ? ratingBefore === ratingAfter
         ? `Рейтинг ${money(ratingAfter)}`
         : `Рейтинг ${money(ratingBefore)} → ${money(ratingAfter)}`

@@ -23,6 +23,26 @@ export const RANK_SIZE = 20
 /** Сколько опыта от этого уровня до следующего. */
 export const levelStep = (level: number) => (level < MAX_LEVEL ? 50 + 14 * (level - 1) : 3_000)
 export const levelCoins = (level: number) => (level % RANK_SIZE ? 50 : 500)
+/** Сезон: 30 шагов по столько очков. Очки это опыт за партии и задания. */
+export const SEASON_STEPS = 30
+export const SEASON_STEP_XP = 350
+/** Лиги от младшей к старшей: рейтинг, с которого начинается каждая. */
+export const LEAGUES = [
+  { id: 'bronze', from: 0 },
+  { id: 'silver', from: 1_400 },
+  { id: 'gold', from: 1_550 },
+  { id: 'platinum', from: 1_700 },
+  { id: 'diamond', from: 1_850 },
+] as const
+export type League = (typeof LEAGUES)[number]['id']
+export const leagueOf = (rating: number): League => LEAGUES.findLast((l) => rating >= l.from)?.id ?? 'bronze'
+/** Столько рейтинговых партий за сезон нужно для лиги и места в таблице. */
+export const LEAGUE_GAMES = 5
+/** Сколько строк в таблице сезона. */
+export const LEADERS = 100
+/** Скины из сундука, от частых к редким. */
+export const RARITIES = ['common', 'rare', 'special'] as const
+export type Rarity = (typeof RARITIES)[number]
 /** Помощь раз в день: если монет меньше RELIEF_BELOW, доводит счёт до RELIEF_TO. */
 export const RELIEF_BELOW = 50
 export const RELIEF_TO = 200
@@ -165,6 +185,7 @@ export const botMatchSchema = z.strictObject({ game: gameSchema })
 export const purchaseSchema = z.strictObject({ price: z.number().int().min(0) })
 export const ITEM_KINDS = ['background', 'tile', 'checkers', 'dice', 'frame', 'title'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
+export type ItemRef = { kind: ItemKind; id: string }
 export const equipSchema = z.strictObject({ kind: z.enum(ITEM_KINDS), id: z.string().max(40) })
 export const goalSchema = equipSchema.nullable()
 /** Задания дня и недели. */
@@ -238,6 +259,8 @@ export type Me = {
   openRoom: { code: string; game: Game; stake: number } | null
   equipped: Equipped
   level: number
+  /** Лиги прошлых сезонов, от новых к старым. */
+  badges: Badge[]
   /** false: пополнения нет, кнопки прячем. */
   topupEnabled: boolean
 }
@@ -294,7 +317,9 @@ type DetailBase = {
   looks: [Look, Look]
   ratingBefore: number | null
   ratingAfter: number | null
-}
+} & Rated
+/** Изменила ли партия рейтинг. Причина есть только у партии, найденной через поиск. */
+export type Rated = { rated: boolean; unratedReason: 'same_opponent' | null }
 type Proof = { hash: string; secret: string; seeds: [string, string] }
 export type DominoDetail = MatchSummary &
   DetailBase & {
@@ -330,6 +355,8 @@ export type WalletKind =
   | 'level'
   | 'achievement'
   | 'relief'
+  | 'season'
+  | 'chest'
 export type WalletEntry = {
   id: string
   kind: WalletKind
@@ -340,25 +367,29 @@ export type WalletEntry = {
   game: Game | null
   cancelled: boolean
   /** Что куплено. Только у purchase. */
-  item: { kind: ItemKind; id: string } | null
-  /** За какой уровень награда. Только у level. */
+  item: ItemRef | null
+  /** За какой уровень награда или сундук. Только у level и chest. */
   level: number | null
   /** Только у quest. d и w: награда за весь набор дня или недели, target здесь число заданий. */
   quest: { id: string; target: number } | null
   /** Только у achievement. */
   achievement: { series: string; tier: number } | null
+  /** Только у season. */
+  season: { id: string; step: number } | null
   createdAt: string
 }
-/** price пусто у предметов за уровень, level у остальных. */
-export type ShopItem = {
-  kind: ItemKind
-  id: string
+/** Откуда берётся предмет: price за монеты, level за уровень, step за шаг сезона, rarity из сундука. Всё пусто у рамки за комплект. */
+export type ItemOrigin = {
   price: number | null
   level: number | null
-  owned: boolean
+  /** Сезон, в котором предмет появился. Есть и у новинок за монеты. */
+  season: string | null
+  step: number | null
+  rarity: Rarity | null
 }
+export type ShopItem = ItemRef & ItemOrigin & { owned: boolean }
 /** Предмет, на который игрок копит. */
-export type Goal = { kind: ItemKind; id: string; price: number }
+export type Goal = ItemRef & { price: number }
 export type Shop = { items: ShopItem[]; equipped: Equipped; goal: Goal | null }
 export type ItemPurchase = { equipped: Equipped; balance: number }
 /** Условие и слова задания клиент знает по questId, цель приходит готовой. */
@@ -432,7 +463,7 @@ export type ProgressUpdate = {
   /** Больше MAX_LEVEL, когда пошли звёзды. */
   levelBefore: number
   levelAfter: number
-  /** Все монеты: за задания, достижения и уровни. */
+  /** Все монеты: за задания, достижения, уровни и шаги сезона. */
   coins: number
   /** Задания, которые продвинулись. */
   quests: (Quest & { period: Period })[]
@@ -440,8 +471,68 @@ export type ProgressUpdate = {
   sets: { period: Period; coins: number; xp: number }[]
   achievements: TierDone[]
   /** Предметы, открытые новыми уровнями. */
-  items: { kind: ItemKind; id: string }[]
+  items: ItemRef[]
+  /** Очки и шаг сезона после партии. Пусто, если награду дала не партия. */
+  seasonPoints: number | null
+  seasonStep: number | null
+  /** Новые шаги сезона. */
+  seasonSteps: SeasonStep[]
+  /** Сколько сундуков не открыто. */
+  chests: number
 }
+export type SeasonStep = { n: number } & ({ coins: number } | { item: ItemRef })
+/** До LEAGUE_GAMES рейтинговых партий лиги и места нет. */
+export type LeagueStatus = {
+  games: number
+  rating: number | null
+  league: League | null
+  place: number | null
+}
+/** Название сезона клиент знает по id. У сезона без своего оформления названием служит номер. */
+export type Season = {
+  id: string
+  number: number
+  startsAt: string
+  endsAt: string
+  points: number
+  step: number
+  steps: SeasonStep[]
+  myLeague: Record<Game, LeagueStatus>
+}
+/** Итог закрытого сезона. Показываем один раз. */
+export type SeasonResult = {
+  id: string
+  number: number
+  points: number
+  step: number
+  coins: number
+  items: ItemRef[]
+  leagues: Record<Game, { league: League; place: number } | null>
+}
+export type Badge = { seasonId: string; number: number; game: Game; league: League }
+export type Leader = {
+  place: number
+  nickname: string
+  avatarId: number
+  frame: string
+  level: number
+  rating: number
+  league: League
+  mine: boolean
+}
+/** leaders: первые LEADERS и отдельно сам игрок, если он ниже. */
+export type Leaderboard = {
+  season: { id: string; number: number }
+  leaders: Leader[]
+  me: LeagueStatus
+}
+/** Шансы этого игрока. Собранной редкости нет в списке, её процент у 150 монет. Вместе всегда 100. */
+export type ChestOdds =
+  | { kind: 'coins'; amount: number; percent: number }
+  | { kind: 'skin'; rarity: Rarity; percent: number; left: number; total: number }
+export type Chests = { count: number; next: { id: string; level: number; odds: ChestOdds[] } | null }
+export type ChestResult = { kind: 'coins'; amount: number } | { kind: 'skin'; item: ItemRef; rarity: Rarity }
+export type ChestOpened = { result: ChestResult; balance: number }
 export type TopupResult = { balance: number; amount: number; topupRemaining: number }
 export type RoomInfo = {
   code: string
@@ -530,7 +621,7 @@ type FinishedBase = {
   delta: number
   ratingBefore: number | null
   ratingAfter: number | null
-}
+} & Rated
 export type DominoFinished = FinishedBase & {
   game: 'domino'
   hands: [string[], string[]]

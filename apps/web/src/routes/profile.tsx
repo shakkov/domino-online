@@ -1,11 +1,20 @@
-import { type Game, isWeakPassword, type Outcome, PASSWORD_MAX, PASSWORD_MIN } from '@domino/contracts'
+import {
+  type Badge,
+  type Game,
+  isWeakPassword,
+  type Outcome,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+} from '@domino/contracts'
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useId, useState } from 'react'
 import { disconnect } from '../features/match/socket.ts'
+import { GAME_NAME } from '../features/match/texts.ts'
 import { type Honors, HonorsPicker } from '../features/profile/look.tsx'
 import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
 import { CodeDialog, NewCodeDialog } from '../features/profile/recovery.tsx'
+import { SeasonStrip } from '../features/progress/SeasonStrip.tsx'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { longDate, money } from '../lib/format.ts'
@@ -16,6 +25,7 @@ import { NoMatchesArt } from '../ui/brand.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
+import { LeagueBadge, leagueName } from '../ui/season.tsx'
 import { titleOf } from '../ui/skins.ts'
 import {
   Alert,
@@ -112,6 +122,8 @@ export function Profile() {
             </div>
           )}
         </section>
+        <SeasonStrip />
+        {!!me?.badges.length && <Badges badges={me.badges} />}
         {empty ? (
           <section className="empty">
             <NoMatchesArt tile={44} checker={70} />
@@ -128,6 +140,23 @@ export function Profile() {
     </Shell>
   )
 }
+
+const Badges = ({ badges }: { badges: Badge[] }) => (
+  <section className="col">
+    <h2>Значки прошлых сезонов</h2>
+    <ul className="bdg">
+      {badges.map(({ seasonId, number, game, league }) => (
+        <li key={`${seasonId}:${game}`}>
+          <LeagueBadge league={league} size={56} />
+          <b>{leagueName(league)}</b>
+          <span className="sm mute">
+            {GAME_NAME[game]}, сезон {number}
+          </span>
+        </li>
+      ))}
+    </ul>
+  </section>
+)
 
 /** Уровень и опыт. Без данных карточки нет, остальной кабинет работает. */
 function LevelCard() {

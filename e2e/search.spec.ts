@@ -169,3 +169,24 @@ test('«Назад» после партии не ищет соперника с
   await a.page.waitForTimeout(1_000)
   expect(joins.count).toBe(1)
 })
+
+test('выбранная ставка не сбрасывается, когда позже приходит история партий', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/me/matches*', async (r) => {
+    await held
+    await r.continue()
+  })
+  await page.reload()
+  const stake = (sum: string) => page.getByRole('radio', { name: `${sum} монет`, exact: true })
+  await expect(stake('250')).toBeChecked()
+  await stake('500').check({ force: true })
+  release()
+  await expect(page.getByRole('heading', { name: 'Здесь появятся ваши партии' })).toBeVisible()
+  await expect(stake('500')).toBeChecked()
+  await page.getByRole('button', { name: 'Найти соперника' }).click()
+  await expect(page).toHaveURL(/stake=500/)
+})

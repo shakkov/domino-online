@@ -7,6 +7,8 @@ import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
 import { CodeDialog } from '../features/profile/recovery.tsx'
 import { Relief } from '../features/progress/relief.tsx'
+import { SeasonEnd } from '../features/progress/SeasonEnd.tsx'
+import { SeasonStrip, SeasonWait } from '../features/progress/SeasonStrip.tsx'
 import { Today, TodayWait } from '../features/progress/Today.tsx'
 import { ShopStrip, StripWait } from '../features/shop/ShopStrip.tsx'
 import { Doors } from '../features/stake/Doors.tsx'
@@ -62,7 +64,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
             <h1>Во что сыграем?</h1>
             <Doors />
             <Seek
-              key={`${linked}:${isNew}`}
+              key={linked}
               balance={balance}
               start={startStake(linked, balance, isNew ? MIN_STAKE : 250)}
             />
@@ -70,6 +72,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
         </section>
         <div className="main">
           <Today />
+          <SeasonStrip />
           <Ways />
           {!unfinished && balance >= MIN_STAKE && <ShopStrip />}
           {isNew ? (
@@ -89,6 +92,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
         </div>
       </main>
       {renewing && <CodeDialog onClose={() => setRenewing(false)} />}
+      {!unfinished && !overlay && !renewing && <SeasonEnd />}
     </Shell>
   )
 }
@@ -272,6 +276,7 @@ export function LobbyLoading() {
         </section>
         <div className="main">
           <TodayWait />
+          <SeasonWait />
           <div className="ways">
             <Skeleton height={104} radius={22} />
             <Skeleton height={104} radius={22} />

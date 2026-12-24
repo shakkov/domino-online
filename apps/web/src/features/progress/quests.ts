@@ -1,5 +1,5 @@
 import type { Quest, TierDone } from '@domino/contracts'
-import { coins, money, plural } from '../../lib/format.ts'
+import { coins, days, money, plural } from '../../lib/format.ts'
 import type { IconName } from '../../ui/icons.tsx'
 
 /** Слова и картинки заданий и достижений. Условия, цели и награды знает сервер. */
@@ -10,7 +10,6 @@ const games = (n: number) => count(n, 'партию', 'партии', 'парт�
 const doubles = (n: number) => count(n, 'дубль', 'дубля', 'дублей')
 const checkers = (n: number) => count(n, 'шашку', 'шашки', 'шашек')
 const pips = (n: number) => count(n, 'очко', 'очка', 'очков')
-const days = (n: number) => count(n, 'день', 'дня', 'дней')
 const rivals = (n: number) => (n === 1 ? 'одним соперником' : `${money(n)}\u00a0разными соперниками`)
 /** Один раз не называем: «Снимите четыре шашки за один ход, 3 раза». */
 const times = (n: number) => (n > 1 ? `, ${count(n, 'раз', 'раза', 'раз')}` : '')
@@ -103,6 +102,8 @@ const SERIES: Record<string, [IconName, name: string, condition: string]> = {
   weekly: ['check', 'Дело недели', 'Выполнить недельные задания'],
   weekly_all: ['trophy', 'Неделя закрыта', 'Закрыть все задания недели'],
   bonus: ['gift', 'Каждый день', 'Забрать бонус дня'],
+  s_steps: ['up', 'Шаг за шагом', 'Пройти шаги сезонов'],
+  s_full: ['trophy', 'До последнего шага', 'Пройти сезон до конца'],
   items: ['felt', 'Ценитель', 'Собрать предметы'],
   sets: ['shop', 'Свой стиль', 'Сыграть со своим скином'],
 }

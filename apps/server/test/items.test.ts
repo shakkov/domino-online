@@ -1,11 +1,20 @@
 import type { Equipped, Goal } from '@domino/contracts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { startWorld, type World } from './harness.ts'
 
 const w: World = await startWorld()
 type P = Awaited<ReturnType<World['player']>>
 
-type Item = { kind: string; id: string; price: number | null; level: number | null; owned: boolean }
+type Item = {
+  kind: string
+  id: string
+  price: number | null
+  level: number | null
+  season: string | null
+  step: number | null
+  rarity: string | null
+  owned: boolean
+}
 const shop = async (p: P) =>
   (await p.http('GET', '/api/shop')).body as { items: Item[]; equipped: Equipped; goal: Goal | null }
 const buy = (p: P, id: string, price: number, kind = 'background') =>
@@ -59,7 +68,9 @@ describe('магазин', () => {
     expect(equipped).toEqual(PLAIN)
     expect((await me(p)).equipped).toEqual(PLAIN)
     const list = (kind: string) =>
-      items.filter((i) => i.kind === kind).map((i) => `${i.id} ${i.price ?? `L${i.level}`}`)
+      items
+        .filter((i) => i.kind === kind && !i.season && !i.rarity)
+        .map((i) => `${i.id} ${i.price ?? `L${i.level}`}`)
     expect(list('background').join()).toBe(
       'dusk 0,cobalt 0,felt 4000,asphalt 4000,walnut 7000,plum 7000,sea 20000,carpet 20000,jade 30000,amber 50000,living 80000,royal 150000,fire 250000,dawn L35,forest L75,harbor L115,observatory L155,legend L195',
     )
@@ -78,6 +89,18 @@ describe('магазин', () => {
     expect(list('title').join()).toBe(
       'none 0,yard L10,expert L30,master L50,veteran L70,strategist L90,maestro L110,grandmaster L130,champion L150,titan L170,myth L190',
     )
+    const special = items.filter((i) => i.season || i.rarity)
+    expect(special.map((i) => `${i.kind}/${i.id} ${i.price ?? i.step ?? i.rarity}`)).toEqual([
+      ...['background/blizzard 30000', 'tile/gingerbread 7000', 'tile/spruce 20000'],
+      ...['checkers/pine 4000', 'checkers/lantern 12000', 'dice/bow 7000'],
+      ...['dice/ice 10', 'checkers/snow 20', 'tile/frost 30'],
+      ...['tile/peach common', 'tile/lilac common', 'tile/lemon common'],
+      ...['tile/forest rare', 'tile/cherry rare', 'tile/malachite special'],
+      ...['checkers/dots common', 'checkers/wheel common', 'checkers/square common'],
+      ...['checkers/clover rare', 'checkers/spiral rare', 'checkers/cup special'],
+      ...['dice/plus common', 'dice/tri common', 'dice/six common'],
+      ...['dice/moon rare', 'dice/drop rare', 'dice/gem special'],
+    ])
     expect(items.filter((i) => i.owned).every((i) => i.price === 0)).toBe(true)
     expect((await select(p, 'cobalt')).body).toEqual({ equipped: { ...PLAIN, background: 'cobalt' } })
     expect((await me(p)).equipped.background).toBe('cobalt')
@@ -85,6 +108,11 @@ describe('магазин', () => {
 
   it('предмет за уровень открывается уровнем, а купить его нельзя', async () => {
     const p = await w.player()
+    for (const [id, kind] of [
+      ['frost', 'tile'],
+      ['cup', 'checkers'],
+    ] as const)
+      expect((await buy(p, id, 0, kind)).body.code).toBe('ITEM_NOT_FOR_SALE')
     expect((await buy(p, 'sky', 0, 'tile')).body.code).toBe('ITEM_NOT_FOR_SALE')
     expect((await select(p, 'sky', 'tile')).body.code).toBe('ITEM_NOT_OWNED')
     await setLevel(p, 4)
@@ -317,4 +345,27 @@ describe('магазин', () => {
     expect((await p.http('POST', '/api/me/bonus')).status).toBe(429)
     expect((await shop(p)).items.length).toBeGreaterThan(8)
   })
+})
+
+it('фон, купленный и выбранный на старом сервере во время обновления, переходит на новый', async () => {
+  const p = await w.player()
+  const old = async (id: string) => {
+    await w.pool.query('insert into user_backgrounds values ($1, $2, 600) on conflict do nothing', [
+      p.me.id,
+      id,
+    ])
+    await w.pool.query('update profiles set background_id = $2 where user_id = $1', [p.me.id, id])
+  }
+  const background = async () => (await me(p)).equipped.background
+  await old('walnut')
+  await vi.waitFor(async () => expect(await background()).toBe('walnut'))
+  expect((await shop(p)).items.find((i) => i.id === 'walnut')?.owned).toBe(true)
+  // Выбор на новом сервере остаётся, пока на старом не выбрали ещё раз.
+  await select(p, 'cobalt')
+  await new Promise((r) => setTimeout(r, 400))
+  expect(await background()).toBe('cobalt')
+  await select(p, 'dusk')
+  await old('felt')
+  await vi.waitFor(async () => expect(await background()).toBe('felt'))
+  expect(await settled(p)).toBe(1000)
 })

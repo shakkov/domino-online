@@ -5,11 +5,12 @@ import { useState } from 'react'
 import { untilNext } from '../features/progress/Earned.tsx'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
-import { money } from '../lib/format.ts'
+import { money, plural } from '../lib/format.ts'
 import { Icon } from '../ui/icons.tsx'
 import { fullName, ItemPicture } from '../ui/items.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Bar, Coin, CoinIcon, Level, LoadError, RANKS, rankOf, Skeleton } from '../ui/ui.tsx'
+import { ChestArt } from '../ui/season.tsx'
+import { Bar, Coin, Level, LoadError, RANKS, rankOf, Skeleton } from '../ui/ui.tsx'
 
 export function Levels() {
   const progress = useQuery(queries.progress)
@@ -42,6 +43,7 @@ function Scale({ progress }: { progress: Progress }) {
   const { level, stars, xp, xpNext } = progress
   const mine = rankOf(level)
   const [rank, setRank] = useState(mine)
+  const chests = useQuery(queries.chests).data
   const first = rank * RANK_SIZE + 1
   const left = money(xpNext - xp)
   const last = level === MAX_LEVEL
@@ -76,6 +78,24 @@ function Scale({ progress }: { progress: Progress }) {
           </span>
         </div>
       </section>
+      {chests?.next && (
+        <Link className="chb" to="/chest">
+          <ChestArt size={84} />
+          <span>
+            <b>
+              {chests.count > 1
+                ? `${plural(chests.count, 'Ждёт', 'Ждут', 'Ждут')} ${chests.count} ${plural(chests.count, 'сундук', 'сундука', 'сундуков')}`
+                : `Сундук за ${chests.next.level}-й уровень`}
+            </b>
+            <span>
+              {chests.count > 1
+                ? 'Откройте, внутри монеты или скины. Они не сгорят.'
+                : 'Откройте, внутри монеты или скин. Он не сгорит.'}
+            </span>
+          </span>
+          <span className="b">Открыть</span>
+        </Link>
+      )}
       <section className="col">
         <div className="col" style={{ gap: 4 }}>
           <h2>Звания</h2>
@@ -107,8 +127,8 @@ function Scale({ progress }: { progress: Progress }) {
             {RANKS[rank]?.[0]}, уровни {first}–{first + RANK_SIZE - 1}
           </h2>
           <p className="mute">
-            За каждый уровень {levelCoins(1)} монет, за каждый двадцатый {levelCoins(RANK_SIZE)}. Каждый пятый
-            приносит ещё и предмет.
+            За каждый уровень {levelCoins(1)} монет и сундук, за каждый двадцатый {levelCoins(RANK_SIZE)}.
+            Каждый пятый приносит ещё и предмет.
           </p>
         </div>
         <Grid first={first} level={level} />
@@ -124,7 +144,7 @@ function Grid({ first, level }: { first: number; level: number }) {
     <li key={n} className={`${n <= level ? 'got' : n === level + 1 ? 'next' : ''} ${item ? 'it' : ''}`}>
       <span className="lnn">{n}</span>
       <span className="rp">
-        {item ? <ItemPicture {...item} avatarId={me?.avatarId ?? 0} /> : <CoinIcon size={40} />}
+        {item ? <ItemPicture {...item} avatarId={me?.avatarId ?? 0} /> : <ChestArt size={46} />}
       </span>
       {item && <b>{item.kind === 'title' ? 'Титул' : fullName(item)}</b>}
       <span className="sm num">

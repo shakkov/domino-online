@@ -17,7 +17,8 @@
     "amber": "Янтарь",
     "living": "Живая ночь",
     "royal": "Царское золото",
-    "fire": "Жар-птица"
+    "fire": "Жар-птица",
+    "blizzard": "Метель"
   },
   "tile": {
     "classic": {
@@ -76,6 +77,66 @@
       "texture": {
         "size": 60,
         "svg": "<g fill=\"#fff\" fill-opacity=\".28\"><circle cx=\"8\" cy=\"30\" r=\"1\"/><circle cx=\"29\" cy=\"6\" r=\"1.200\"/><circle cx=\"52\" cy=\"29\" r=\"1\"/><circle cx=\"31\" cy=\"53\" r=\"1.200\"/></g>"
+      }
+    },
+    "peach": {
+      "name": "Персик",
+      "face": "#FFEBDD",
+      "edge": "#E5B594",
+      "line": "#D9A480"
+    },
+    "lilac": {
+      "name": "Сирень",
+      "face": "#F3EBFC",
+      "edge": "#C6AFE2",
+      "line": "#B79DD8"
+    },
+    "lemon": {
+      "name": "Лимон",
+      "face": "#FFFBD9",
+      "edge": "#DDD287",
+      "line": "#C9BC66"
+    },
+    "forest": {
+      "name": "Ночной лес",
+      "face": "#143A2C",
+      "edge": "#071C14",
+      "line": "#6FAE8F",
+      "pips": ["", "#FF9C8A", "#7FE0D6", "#FFC861", "#A9B9FF", "#E6A8F2", "#FFFFFF"],
+      "rim": "#6FAE8F",
+      "texture": {
+        "size": 60,
+        "svg": "<path d=\"M0 60L10 40L20 60M18 60L30 34L42 60M40 60L50 42L60 60\" fill=\"none\" stroke=\"#8FD0AE\" stroke-opacity=\"0.2\" stroke-width=\"1.5\"/>"
+      }
+    },
+    "cherry": {
+      "name": "Вишня",
+      "face": "#4A1027",
+      "edge": "#26050F",
+      "line": "#D98AA3",
+      "pips": ["", "#FF9C8A", "#7FE0D6", "#FFC861", "#A9B9FF", "#E6A8F2", "#FFFFFF"],
+      "rim": "#D98AA3"
+    },
+    "malachite": {
+      "name": "Малахит",
+      "face": "#0C4A44",
+      "edge": "#052521",
+      "line": "#E0B65A",
+      "pips": ["", "#FF9C8A", "#7FE0D6", "#FFC861", "#A9B9FF", "#E6A8F2", "#FFFFFF"],
+      "rim": "#E0B65A",
+      "texture": {
+        "size": 90,
+        "svg": "<path d=\"M-5 30C20 10 40 50 95 20M-5 42C20 22 40 62 95 32M-5 54C20 34 40 74 95 44M-5 80C30 60 60 96 95 70\" fill=\"none\" stroke=\"#6FD6C4\" stroke-opacity=\"0.3\" stroke-width=\"2\"/>"
+      }
+    },
+    "frost": {
+      "name": "Иней",
+      "face": "#EDF6FF",
+      "edge": "#9FC0E6",
+      "line": "#8AB0DC",
+      "texture": {
+        "size": 60,
+        "svg": "<path d=\"M0 0L14 14M0 9L9 9M9 0V9M60 60L46 46M60 51H51M51 60V51M60 0L48 12M0 60L12 48\" fill=\"none\" stroke=\"#8DB8E8\" stroke-opacity=\"0.45\" stroke-width=\"1.6\"/>"
       }
     },
     "wave": {
@@ -167,6 +228,23 @@
       "line": "#FFC861",
       "pips": ["", "#FF9C8A", "#7FE0D6", "#FFC861", "#A9B9FF", "#E6A8F2", "#FFFFFF"],
       "lux": "<defs><linearGradient id=\"@a\" x1=\"0\" y1=\"1\" x2=\"0\" y2=\"0\"><stop offset=\"0\" stop-color=\"#FF4B1F\"/><stop offset=\"1\" stop-color=\"#FFC861\"/></linearGradient><linearGradient id=\"@c\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6E0F1D\"/><stop offset=\".6\" stop-color=\"#4A0D12\"/><stop offset=\"1\" stop-color=\"#A32A0C\"/></linearGradient><clipPath id=\"@b\"><rect width=\"60\" height=\"116.400\" rx=\"12\"/></clipPath></defs><g clip-path=\"url(#@b)\"><rect width=\"60\" height=\"117\" fill=\"url(#@c)\"/><g transform=\"translate(30 118) rotate(0)\"><path d=\"M0 0C-9 -16 -6 -30 2 -42C9 -28 10 -14 0 0Z\" fill=\"url(#@a)\" fill-opacity=\".34\"/><path d=\"M0 0C0 -14 1 -24 2 -38\" fill=\"none\" stroke=\"#FFD879\" stroke-opacity=\".5\"/></g><g transform=\"translate(12 120) rotate(-20)\"><path d=\"M0 0C-9 -16 -6 -30 2 -42C9 -28 10 -14 0 0Z\" fill=\"url(#@a)\" fill-opacity=\".34\"/><path d=\"M0 0C0 -14 1 -24 2 -38\" fill=\"none\" stroke=\"#FFD879\" stroke-opacity=\".5\"/></g><g transform=\"translate(48 120) rotate(20)\"><path d=\"M0 0C-9 -16 -6 -30 2 -42C9 -28 10 -14 0 0Z\" fill=\"url(#@a)\" fill-opacity=\".34\"/><path d=\"M0 0C0 -14 1 -24 2 -38\" fill=\"none\" stroke=\"#FFD879\" stroke-opacity=\".5\"/></g><g transform=\"translate(30 62) rotate(0)\"><path d=\"M0 0C-9 -16 -6 -30 2 -42C9 -28 10 -14 0 0Z\" fill=\"url(#@a)\" fill-opacity=\".34\"/><path d=\"M0 0C0 -14 1 -24 2 -38\" fill=\"none\" stroke=\"#FFD879\" stroke-opacity=\".5\"/></g><g transform=\"translate(10 66) rotate(-26)\"><path d=\"M0 0C-9 -16 -6 -30 2 -42C9 -28 10 -14 0 0Z\" fill=\"url(#@a)\" fill-opacity=\".34\"/><path d=\"M0 0C0 -14 1 -24 2 -38\" fill=\"none\" stroke=\"#FFD879\" stroke-opacity=\".5\"/></g><g transform=\"translate(50 66) rotate(26)\"><path d=\"M0 0C-9 -16 -6 -30 2 -42C9 -28 10 -14 0 0Z\" fill=\"url(#@a)\" fill-opacity=\".34\"/><path d=\"M0 0C0 -14 1 -24 2 -38\" fill=\"none\" stroke=\"#FFD879\" stroke-opacity=\".5\"/></g><circle cx=\"14\" cy=\"112\" r=\"1.500\" fill=\"#FFD879\"><animate attributeName=\"cy\" values=\"112;6\" dur=\"3s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"1;0\" dur=\"3s\" repeatCount=\"indefinite\"/></circle><circle cx=\"30\" cy=\"112\" r=\"1.500\" fill=\"#FFD879\"><animate attributeName=\"cy\" values=\"112;6\" dur=\"4.2s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"1;0\" dur=\"4.2s\" repeatCount=\"indefinite\"/></circle><circle cx=\"46\" cy=\"112\" r=\"1.500\" fill=\"#FFD879\"><animate attributeName=\"cy\" values=\"112;6\" dur=\"3.6s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"1;0\" dur=\"3.6s\" repeatCount=\"indefinite\"/></circle></g><rect x=\"3\" y=\"3\" width=\"54\" height=\"110.400\" rx=\"9.500\" fill=\"none\" stroke=\"#FFB33C\" stroke-width=\"2\"/><path transform=\"translate(30 60)\" d=\"M0 -9C6 -3 7 1 4 5C2 8 -2 8 -4 5C-7 1 -3 -1 0 -9Z\" fill=\"#FFC861\" stroke=\"#4A0D12\" stroke-width=\"1.500\"/>"
+    },
+    "gingerbread": {
+      "name": "Пряник",
+      "face": "#F6DDB8",
+      "edge": "#B47A3C",
+      "line": "#fff",
+      "rim": "#fff"
+    },
+    "spruce": {
+      "name": "Ельник",
+      "face": "#E9F5EC",
+      "edge": "#86B795",
+      "line": "#5E9C74",
+      "texture": {
+        "size": 60,
+        "svg": "<path d=\"M0 0L12 12M3 3V10M3 3H10M60 60L48 48M57 57V50M57 57H50M60 0L48 12M57 3V10M57 3H50M0 60L12 48M3 57V50M3 57H10\" fill=\"none\" stroke=\"#7DB491\" stroke-opacity=\"0.5\" stroke-width=\"1.6\"/>"
+      }
     }
   },
   "checkers": {
@@ -204,6 +282,41 @@
       "name": "Компас",
       "mine": "<circle r=\"78\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"7\"/><path d=\"M0.0 -70.0L11.9 -11.9L70.0 0.0L11.9 11.9L0.0 70.0L-11.9 11.9L-70.0 0.0L-11.9 -11.9Z\" fill=\"#B4BBDD\"/><g transform=\"rotate(45) scale(.62)\"><path d=\"M0.0 -70.0L11.9 -11.9L70.0 0.0L11.9 11.9L0.0 70.0L-11.9 11.9L-70.0 0.0L-11.9 -11.9Z\" fill=\"#B4BBDD\"/></g>",
       "rival": "<circle r=\"78\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"7\"/><path d=\"M0.0 -70.0L11.9 -11.9L70.0 0.0L11.9 11.9L0.0 70.0L-11.9 11.9L-70.0 0.0L-11.9 -11.9Z\" fill=\"#8F1B0A\"/><g transform=\"rotate(45) scale(.62)\"><path d=\"M0.0 -70.0L11.9 -11.9L70.0 0.0L11.9 11.9L0.0 70.0L-11.9 11.9L-70.0 0.0L-11.9 -11.9Z\" fill=\"#8F1B0A\"/></g>"
+    },
+    "dots": {
+      "name": "Точки",
+      "mine": "<g transform=\"rotate(0)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(36)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(72)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(108)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(144)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(180)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(216)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(252)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(288)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(324)\"><circle cy=\"-70\" r=\"9\" fill=\"#B4BBDD\"/></g><circle r=\"26\" fill=\"#B4BBDD\"/>",
+      "rival": "<g transform=\"rotate(0)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(36)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(72)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(108)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(144)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(180)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(216)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(252)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(288)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(324)\"><circle cy=\"-70\" r=\"9\" fill=\"#8F1B0A\"/></g><circle r=\"26\" fill=\"#8F1B0A\"/>"
+    },
+    "wheel": {
+      "name": "Колесо",
+      "mine": "<g fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"9\"><circle r=\"76\"/><g transform=\"rotate(0)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(45)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(90)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(135)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(180)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(225)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(270)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(315)\"><path d=\"M0 -20V-72\"/></g><circle r=\"18\"/></g>",
+      "rival": "<g fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"9\"><circle r=\"76\"/><g transform=\"rotate(0)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(45)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(90)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(135)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(180)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(225)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(270)\"><path d=\"M0 -20V-72\"/></g><g transform=\"rotate(315)\"><path d=\"M0 -20V-72\"/></g><circle r=\"18\"/></g>"
+    },
+    "square": {
+      "name": "Квадрат",
+      "mine": "<circle r=\"82\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"7\"/><g fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"10\"><rect x=\"-42\" y=\"-42\" width=\"84\" height=\"84\" rx=\"8\"/><rect x=\"-18\" y=\"-18\" width=\"36\" height=\"36\" rx=\"4\"/></g>",
+      "rival": "<circle r=\"82\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"7\"/><g fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"10\"><rect x=\"-42\" y=\"-42\" width=\"84\" height=\"84\" rx=\"8\"/><rect x=\"-18\" y=\"-18\" width=\"36\" height=\"36\" rx=\"4\"/></g>"
+    },
+    "clover": {
+      "name": "Клевер",
+      "mine": "<circle r=\"82\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"7\"/><g transform=\"rotate(0)\"><path transform=\"rotate(45)\" d=\"M0 -6C-34 -28 -30 -62 -12 -60C-4 -59 0 -52 0 -48C0 -52 4 -59 12 -60C30 -62 34 -28 0 -6Z\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(90)\"><path transform=\"rotate(45)\" d=\"M0 -6C-34 -28 -30 -62 -12 -60C-4 -59 0 -52 0 -48C0 -52 4 -59 12 -60C30 -62 34 -28 0 -6Z\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(180)\"><path transform=\"rotate(45)\" d=\"M0 -6C-34 -28 -30 -62 -12 -60C-4 -59 0 -52 0 -48C0 -52 4 -59 12 -60C30 -62 34 -28 0 -6Z\" fill=\"#B4BBDD\"/></g><g transform=\"rotate(270)\"><path transform=\"rotate(45)\" d=\"M0 -6C-34 -28 -30 -62 -12 -60C-4 -59 0 -52 0 -48C0 -52 4 -59 12 -60C30 -62 34 -28 0 -6Z\" fill=\"#B4BBDD\"/></g>",
+      "rival": "<circle r=\"82\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"7\"/><g transform=\"rotate(0)\"><path transform=\"rotate(45)\" d=\"M0 -6C-34 -28 -30 -62 -12 -60C-4 -59 0 -52 0 -48C0 -52 4 -59 12 -60C30 -62 34 -28 0 -6Z\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(90)\"><path transform=\"rotate(45)\" d=\"M0 -6C-34 -28 -30 -62 -12 -60C-4 -59 0 -52 0 -48C0 -52 4 -59 12 -60C30 -62 34 -28 0 -6Z\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(180)\"><path transform=\"rotate(45)\" d=\"M0 -6C-34 -28 -30 -62 -12 -60C-4 -59 0 -52 0 -48C0 -52 4 -59 12 -60C30 -62 34 -28 0 -6Z\" fill=\"#8F1B0A\"/></g><g transform=\"rotate(270)\"><path transform=\"rotate(45)\" d=\"M0 -6C-34 -28 -30 -62 -12 -60C-4 -59 0 -52 0 -48C0 -52 4 -59 12 -60C30 -62 34 -28 0 -6Z\" fill=\"#8F1B0A\"/></g>"
+    },
+    "spiral": {
+      "name": "Завиток",
+      "mine": "<circle r=\"82\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"7\"/><g transform=\"rotate(0)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(60)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(120)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(180)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(240)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(300)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"10\" stroke-linecap=\"round\"/></g>",
+      "rival": "<circle r=\"82\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"7\"/><g transform=\"rotate(0)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(60)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(120)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(180)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(240)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"10\" stroke-linecap=\"round\"/></g><g transform=\"rotate(300)\"><path d=\"M0 0C-6 -30 26 -34 30 -58\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"10\" stroke-linecap=\"round\"/></g>"
+    },
+    "cup": {
+      "name": "Кубок",
+      "mine": "<circle r=\"80\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"9\"/><path d=\"M-28 -44H28V-14A28 28 0 01-28 -14Z\" fill=\"#E0A62E\"/><path d=\"M-28 -34H-46C-46 -10 -36 -4 -24 -2M28 -34H46C46 -10 36 -4 24 -2\" fill=\"none\" stroke=\"#E0A62E\" stroke-width=\"8\"/><path d=\"M0 12V32M-24 40H24\" stroke=\"#E0A62E\" stroke-width=\"12\"/>",
+      "rival": "<circle r=\"80\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"9\"/><path d=\"M-28 -44H28V-14A28 28 0 01-28 -14Z\" fill=\"#E0A62E\"/><path d=\"M-28 -34H-46C-46 -10 -36 -4 -24 -2M28 -34H46C46 -10 36 -4 24 -2\" fill=\"none\" stroke=\"#E0A62E\" stroke-width=\"8\"/><path d=\"M0 12V32M-24 40H24\" stroke=\"#E0A62E\" stroke-width=\"12\"/>"
+    },
+    "snow": {
+      "name": "Снежинка",
+      "mine": "<g fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"9\" stroke-linecap=\"round\"><g transform=\"rotate(0)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(60)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(120)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(180)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(240)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(300)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g></g>",
+      "rival": "<g fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"9\" stroke-linecap=\"round\"><g transform=\"rotate(0)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(60)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(120)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(180)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(240)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g><g transform=\"rotate(300)\"><path d=\"M0 0V-76M-18 -66L0 -48L18 -66M-14 -40L0 -26L14 -40\"/></g></g>"
     },
     "leaf": {
       "name": "Лист",
@@ -249,6 +362,16 @@
       "name": "Жар-птица",
       "mine": "<defs><linearGradient id=\"@a\" x1=\"0\" y1=\"1\" x2=\"0\" y2=\"0\"><stop offset=\"0\" stop-color=\"#FF4B1F\"/><stop offset=\"1\" stop-color=\"#FFD879\"/></linearGradient></defs><circle r=\"80\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"4\"/><circle r=\"64\" fill=\"#4A0D12\"/><circle r=\"64\" fill=\"none\" stroke=\"#FFB33C\" stroke-width=\"5\"/><path transform=\"rotate(-64 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(-64 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><path transform=\"rotate(-32 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(-32 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><path transform=\"rotate(0 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(0 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><path transform=\"rotate(32 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(32 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><path transform=\"rotate(64 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(64 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><circle cy=\"38\" r=\"9\" fill=\"#FFD879\"/>",
       "rival": "<defs><linearGradient id=\"@a\" x1=\"0\" y1=\"1\" x2=\"0\" y2=\"0\"><stop offset=\"0\" stop-color=\"#FF4B1F\"/><stop offset=\"1\" stop-color=\"#FFD879\"/></linearGradient></defs><circle r=\"80\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"4\"/><circle r=\"64\" fill=\"#4A0D12\"/><circle r=\"64\" fill=\"none\" stroke=\"#FFB33C\" stroke-width=\"5\"/><path transform=\"rotate(-64 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(-64 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><path transform=\"rotate(-32 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(-32 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><path transform=\"rotate(0 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(0 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><path transform=\"rotate(32 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(32 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><path transform=\"rotate(64 0 40)\" d=\"M0 40C-15 6 -8 -26 0 -48C8 -26 15 6 0 40Z\" fill=\"url(#@a)\" stroke=\"#4A0D12\" stroke-width=\"2\"/><circle transform=\"rotate(64 0 40)\" cy=\"-22\" r=\"4.500\" fill=\"#1F8FB8\"/><circle cy=\"38\" r=\"9\" fill=\"#FFD879\"/>"
+    },
+    "pine": {
+      "name": "Шишка",
+      "mine": "<circle r=\"82\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"7\"/><g fill=\"#B4BBDD\"><path transform=\"translate(0 -46)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(-18 -24)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(18 -24)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(-30 0)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(0 0)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(30 0)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(-18 24)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(18 24)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(0 46)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/></g>",
+      "rival": "<circle r=\"82\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"7\"/><g fill=\"#8F1B0A\"><path transform=\"translate(0 -46)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(-18 -24)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(18 -24)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(-30 0)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(0 0)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(30 0)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(-18 24)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(18 24)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/><path transform=\"translate(0 46)\" d=\"M0 -14L14 0L0 14L-14 0Z\"/></g>"
+    },
+    "lantern": {
+      "name": "Фонарь",
+      "mine": "<circle r=\"82\" fill=\"none\" stroke=\"#B4BBDD\" stroke-width=\"7\"/><path d=\"M-26 -22H26L18 36H-18Z\" fill=\"#E0A62E\"/><path d=\"M-32 -22H32L0 -52ZM-22 36H22V48H-22Z\" fill=\"#B4BBDD\"/>",
+      "rival": "<circle r=\"82\" fill=\"none\" stroke=\"#8F1B0A\" stroke-width=\"7\"/><path d=\"M-26 -22H26L18 36H-18Z\" fill=\"#E0A62E\"/><path d=\"M-32 -22H32L0 -52ZM-22 36H22V48H-22Z\" fill=\"#8F1B0A\"/>"
     }
   },
   "dice": {
@@ -287,6 +410,43 @@
       "name": "Черви",
       "mine": "<path d=\"M0 1.2C-1.9 -.1 -1.3 -1.3 -.6 -1.2C-.2 -1.15 0 -.8 0 -.6C0 -.8 .2 -1.15 .6 -1.2C1.3 -1.3 1.9 -.1 0 1.2Z\" fill=\"#0E1747\"/>",
       "rival": "<path d=\"M0 1.2C-1.9 -.1 -1.3 -1.3 -.6 -1.2C-.2 -1.15 0 -.8 0 -.6C0 -.8 .2 -1.15 .6 -1.2C1.3 -1.3 1.9 -.1 0 1.2Z\" fill=\"#fff\"/>"
+    },
+    "plus": {
+      "name": "Плюсы",
+      "mine": "<path d=\"M-.4 -1.150H.4V-.4H1.150V.4H.4V1.150H-.4V.4H-1.150V-.4H-.4Z\" fill=\"#0E1747\"/>",
+      "rival": "<path d=\"M-.4 -1.150H.4V-.4H1.150V.4H.4V1.150H-.4V.4H-1.150V-.4H-.4Z\" fill=\"#fff\"/>"
+    },
+    "tri": {
+      "name": "Треугольники",
+      "mine": "<path d=\"M0 -1.150L1.2 .95H-1.2Z\" fill=\"#0E1747\"/>",
+      "rival": "<path d=\"M0 -1.150L1.2 .95H-1.2Z\" fill=\"#fff\"/>"
+    },
+    "six": {
+      "name": "Соты",
+      "mine": "<path transform=\"scale(.05)\" d=\"M0.0 -22.0L19.1 -11.0L19.1 11.0L0.0 22.0L-19.1 11.0L-19.1 -11.0Z\" fill=\"#0E1747\"/>",
+      "rival": "<path transform=\"scale(.05)\" d=\"M0.0 -22.0L19.1 -11.0L19.1 11.0L0.0 22.0L-19.1 11.0L-19.1 -11.0Z\" fill=\"#fff\"/>"
+    },
+    "moon": {
+      "name": "Луны",
+      "mine": "<path d=\"M.5 -1.1A1.150 1.150 0 10.95 .7A1 1 0 01.5 -1.1Z\" fill=\"#0E1747\"/>",
+      "rival": "<path d=\"M.5 -1.1A1.150 1.150 0 10.95 .7A1 1 0 01.5 -1.1Z\" fill=\"#fff\"/>"
+    },
+    "drop": {
+      "name": "Капли",
+      "mine": "<path d=\"M0 -1.4C.5 -.6 1 -.1 1 .4A1 1 0 01-1 .4C-1 -.1 -.5 -.6 0 -1.4Z\" fill=\"#0E1747\"/>",
+      "rival": "<path d=\"M0 -1.4C.5 -.6 1 -.1 1 .4A1 1 0 01-1 .4C-1 -.1 -.5 -.6 0 -1.4Z\" fill=\"#fff\"/>"
+    },
+    "gem": {
+      "name": "Самоцветы",
+      "rim": "#2BA69B",
+      "mine": "<path d=\"M-.65 -.95H.65L1.250 -.2L0 1.250L-1.250 -.2Z\" fill=\"#0B7674\"/><path d=\"M-1.250 -.2H1.250M-.4 -.2L0 1.1L.4 -.2\" stroke=\"#8BE3DB\" stroke-width=\".16\" fill=\"none\"/>",
+      "rival": "<path d=\"M-.65 -.95H.65L1.250 -.2L0 1.250L-1.250 -.2Z\" fill=\"#B9FFF5\"/><path d=\"M-1.250 -.2H1.250M-.4 -.2L0 1.1L.4 -.2\" stroke=\"#0B7674\" stroke-width=\".16\" fill=\"none\"/>"
+    },
+    "ice": {
+      "name": "Льдинки",
+      "rim": "#8AB0DC",
+      "mine": "<path transform=\"scale(.05)\" d=\"M0.0 -26.0L6.5 -11.3L22.5 -13.0L13.0 0.0L22.5 13.0L6.5 11.3L0.0 26.0L-6.5 11.3L-22.5 13.0L-13.0 0.0L-22.5 -13.0L-6.5 -11.3Z\" fill=\"#23538F\"/>",
+      "rival": "<path transform=\"scale(.05)\" d=\"M0.0 -26.0L6.5 -11.3L22.5 -13.0L13.0 0.0L22.5 13.0L6.5 11.3L0.0 26.0L-6.5 11.3L-22.5 13.0L-13.0 0.0L-22.5 -13.0L-6.5 -11.3Z\" fill=\"#fff\"/>"
     },
     "comet": {
       "name": "Кометы",
@@ -348,6 +508,11 @@
       },
       "mine": "<path d=\"M0 -1.550C1 -.6 1.300 0 1.100 .55C.8 1.350 -.8 1.350 -1.100 .55C-1.300 -.1 -.5 -.4 0 -1.550Z\" fill=\"#8C1A12\"/><path d=\"M0 -.3C.5 .1 .6 .4 .4 .7C.2 1 -.2 1 -.4 .7C-.6 .4 -.2 .2 0 -.3Z\" fill=\"#FFB33C\"/>",
       "rival": "<path d=\"M0 -1.550C1 -.6 1.300 0 1.100 .55C.8 1.350 -.8 1.350 -1.100 .55C-1.300 -.1 -.5 -.4 0 -1.550Z\" fill=\"#FFE08A\"/><path d=\"M0 -.3C.5 .1 .6 .4 .4 .7C.2 1 -.2 1 -.4 .7C-.6 .4 -.2 .2 0 -.3Z\" fill=\"#CB2E16\"/>"
+    },
+    "bow": {
+      "name": "Бантики",
+      "mine": "<path d=\"M0 0L-1.200 -.8V.8ZM0 0L1.200 -.8V.8Z\" fill=\"#0E1747\"/><circle r=\".42\" fill=\"#0E1747\"/>",
+      "rival": "<path d=\"M0 0L-1.200 -.8V.8ZM0 0L1.200 -.8V.8Z\" fill=\"#fff\"/><circle r=\".42\" fill=\"#fff\"/>"
     }
   }
 }

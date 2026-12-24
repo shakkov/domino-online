@@ -58,27 +58,28 @@ export const fullName = ({ kind, id }: { kind: ItemKind; id: string }) => {
   return known ? `${known.word} «${known.name(id)}»` : 'Новый предмет'
 }
 
-/** Предмет сам по себе, без карточки: на шкале уровней, в комплекте, в окне нового уровня. */
-export function ItemPicture({ kind, id, avatarId = 0 }: { kind: ItemKind; id: string; avatarId?: number }) {
+/** Предмет сам по себе, без карточки: на шкале уровней, на дорожке сезона, в комплекте, в окне нового уровня. */
+type Picture = { kind: ItemKind; id: string; avatarId?: number; scale?: number }
+export function ItemPicture({ kind, id, avatarId = 0, scale = 1 }: Picture) {
   switch (kind) {
     case 'background':
       return <FeltThumb id={id} />
     case 'tile':
-      return <Tile a={6} b={5} width={28} skin={id} />
+      return <Tile a={6} b={5} width={28 * scale} skin={id} />
     case 'checkers':
       return (
-        <svg width="56" height="60" viewBox="0 0 64 68" aria-hidden="true">
+        <svg width={56 * scale} height={60 * scale} viewBox="0 0 64 68" aria-hidden="true">
           <Checker x={32} y={32} r={30} rival={false} skin={id} live />
         </svg>
       )
     case 'dice':
       return (
-        <svg width="56" height="62" viewBox="0 0 64 70" aria-hidden="true">
+        <svg width={56 * scale} height={62 * scale} viewBox="0 0 64 70" aria-hidden="true">
           <Die x={2} y={2} size={58} n={5} skin={id} live />
         </svg>
       )
     case 'frame':
-      return <FramedAvatar id={avatarId} frame={id} size={56} />
+      return <FramedAvatar id={avatarId} frame={id} size={56 * scale} />
     case 'title':
       return <b className="tt">{KIND.title.name(id)}</b>
   }

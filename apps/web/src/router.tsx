@@ -17,6 +17,7 @@ import { returnTo, seeking, signedIn } from './lib/session.ts'
 import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
 import { Forgot, Login, Onboard, SaveCode, SignUp } from './routes/auth.tsx'
+import { Chest } from './routes/chest.tsx'
 import { NotFound, ServerError } from './routes/errors.tsx'
 import { FairCheck, MatchReview } from './routes/history.tsx'
 import { Landing } from './routes/landing.tsx'
@@ -28,6 +29,7 @@ import { AchievementList, Quests } from './routes/quests.tsx'
 import { Room, RoomJoin, RoomNew } from './routes/rooms.tsx'
 import { Rules } from './routes/rules.tsx'
 import { Search } from './routes/search.tsx'
+import { Leaders, Season } from './routes/season.tsx'
 import { SetPage, Sets, Shop } from './routes/shop.tsx'
 import { Wallet } from './routes/wallet.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -205,6 +207,9 @@ const routes = [
     }),
     createRoute({ ...inApp, path: '/room/$code', component: Room, staticData: { title: 'Комната' } }),
     createRoute({ ...inApp, path: '/match/$id', component: Match, staticData: { title: 'Партия' } }),
+    createRoute({ ...inApp, path: '/season', component: Season, staticData: { title: 'Сезон' } }),
+    createRoute({ ...inApp, path: '/leaders', component: Leaders, staticData: { title: 'Таблица сезона' } }),
+    createRoute({ ...inApp, path: '/chest', component: Chest, staticData: { title: 'Сундук' } }),
     createRoute({ ...inApp, path: '/wallet', component: Wallet, staticData: { title: 'Кошелёк' } }),
     createRoute({
       ...inApp,

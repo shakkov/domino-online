@@ -7,7 +7,7 @@ import { Shelves } from '../features/shop/ItemCards.tsx'
 import { sameItem, setFrame, setItems, useEquip, useGoal } from '../features/shop/purchase.ts'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
-import { coins, coinsLack, money, reducedMotion } from '../lib/format.ts'
+import { coins, coinsLack, lowerFirst, money, reducedMotion } from '../lib/format.ts'
 import { useSettings } from '../lib/settings.ts'
 import { type ChainData, TableChain, Tile } from '../ui/domino.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
@@ -26,6 +26,7 @@ import {
 } from '../ui/items.tsx'
 import { Board, MIDDLE } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
+import { RARITY, seasonName, themeOf } from '../ui/season.tsx'
 import { Bar, Button, Coin, FramedAvatar, Level, LoadError, Skeleton, Steps, SubTabs } from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
@@ -127,6 +128,8 @@ function Section({ shop, kind, first }: Section) {
   const stateOf = (i: ShopItem): FactState => {
     if (i.id === equipped) return 'equipped'
     if (i.owned) return 'owned'
+    if (i.rarity) return 'chest'
+    if (i.step) return 'season'
     if (i.price === null) return 'level'
     if (balance >= i.price) return 'buy'
     return sameItem(shop.goal, i) ? 'goal' : 'short'
@@ -182,13 +185,14 @@ function Section({ shop, kind, first }: Section) {
   )
 }
 
-type FactState = 'equipped' | 'owned' | 'buy' | 'short' | 'goal' | 'level'
+type FactState = 'equipped' | 'owned' | 'buy' | 'short' | 'goal' | 'level' | 'season' | 'chest'
 type FactProps = { item: ShopItem; state: FactState; balance: number; level: number; onBuy?: () => void }
 
 /** Что можно сделать с предметом: поставить, купить, копить или дорасти до него. */
 function Fact({ item, state, balance, level, onBuy }: FactProps) {
   const equip = useEquip()
   const goal = useGoal()
+  const chest = useQuery(queries.chests).data?.next
   const kind = item.kind as ShopKind
   const words = wordsOf(kind)
   const price = item.price ?? 0
@@ -247,6 +251,13 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
           </div>
         </>
       )}
+      {state === 'season' && <SeasonGift item={item} />}
+      {state === 'chest' && item.rarity && (
+        <p>
+          Этот скин не продаётся. Это {lowerFirst(RARITY[item.rarity])} скин из бесплатного сундука, сундук
+          дают за каждый уровень.
+        </p>
+      )}
       <div className="do">
         {state === 'equipped' && (
           <button type="button" className="b big full" disabled>
@@ -293,6 +304,21 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
             Как получить уровень
           </Link>
         )}
+        {state === 'season' && (
+          <Link className="b sec white big full" to="/season">
+            К сезону
+          </Link>
+        )}
+        {state === 'chest' &&
+          (chest ? (
+            <Link className="b big full" to="/chest">
+              Открыть сундук
+            </Link>
+          ) : (
+            <Link className="b sec white big full" to="/profile/levels">
+              Как получить уровень
+            </Link>
+          ))}
         {isSet(item.id) && (
           <Link className="row stl2" to="/shop/sets/$id" params={{ id: item.id }}>
             Часть комплекта «{KIND[kind].name(item.id)}»
@@ -304,9 +330,32 @@ function Fact({ item, state, balance, level, onBuy }: FactProps) {
   )
 }
 
+/** Скин за шаг сезона: сколько осталось пройти, а после конца сезона только где его давали. */
+function SeasonGift({ item }: { item: ShopItem }) {
+  const season = useQuery(queries.season).data
+  const need = item.step ?? 1
+  const now = season?.id === item.season ? season : null
+  const name = now ? seasonName(now) : themeOf(item.season)
+  return (
+    <>
+      <p>
+        Не продаётся. {now || !season ? 'Дают' : 'Давали'} за {need}-й шаг сезона{name && ` «${name}»`}.
+      </p>
+      {now && (
+        <div>
+          <Bar value={now.step} max={need} label="Шаги сезона" />
+          <span className="sm mute">
+            Пройдено шагов: {now.step} из {now.steps.length}
+          </span>
+        </div>
+      )}
+    </>
+  )
+}
+
 function Price({ item }: { item: ShopItem }) {
   if (item.price === 0) return <span className="tag n">Бесплатно</span>
-  if (item.owned) return <span className="tag n">{item.level ? 'Получен' : 'Куплен'}</span>
+  if (item.owned) return <span className="tag n">{item.price === null ? 'Получен' : 'Куплен'}</span>
   if (item.price)
     return (
       <span style={{ fontSize: 22 }}>
@@ -316,7 +365,7 @@ function Price({ item }: { item: ShopItem }) {
   return (
     <span className="tag s">
       <Icon name="lock" size={16} />
-      За уровень
+      {item.rarity ? 'Из сундука' : item.step ? 'За сезон' : 'За уровень'}
     </span>
   )
 }

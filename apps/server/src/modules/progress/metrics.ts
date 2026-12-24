@@ -115,10 +115,10 @@ export const COUNTERS: Record<string, Count> = {
   bw: only((f) => !human(f), COUNTS.wins),
   skin: COUNTS.skin,
 }
-/** Счётчики, которые зависят не от одной партии: дни, соперники, серии, задания, бонус, предметы. */
+/** Счётчики, которые зависят не от одной партии: дни, соперники, серии, задания, бонус, предметы, сезоны. */
 export const OTHER_COUNTERS = [
   ...['day', 'opp', 'oppw', 'both', 'st', 'mxw', 'wk5'],
-  ...['dq', 'da', 'wq', 'wa', 'bon', 'it'],
+  ...['dq', 'da', 'wq', 'wa', 'bon', 'it', 'sst', 'sfull'],
 ]
 
 const distinct = (keys: (string | null)[]) => new Set(keys.filter((k) => k !== null)).size

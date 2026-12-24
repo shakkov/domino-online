@@ -105,8 +105,9 @@ export function connect() {
   s.on('progress:updated', (progress) => {
     if (progress.matchId) live.set({ progress })
     patchMe({ level: Math.min(MAX_LEVEL, progress.levelAfter) })
-    for (const key of ['progress', 'achievements', 'entries', ...(progress.items.length ? ['shop'] : [])])
-      void queryClient.invalidateQueries({ queryKey: [key] })
+    const items = progress.items.length || progress.seasonSteps.some((s) => 'item' in s)
+    const keys = ['progress', 'achievements', 'entries', 'season', 'chests', ...(items ? ['shop'] : [])]
+    for (const key of keys) void queryClient.invalidateQueries({ queryKey: [key] })
     announce(progress)
   })
   s.on('wallet:balance', ({ balance }) => patchMe({ balance }))
@@ -155,7 +156,9 @@ async function catchUp(matchId: string) {
   const detail = await queryClient.fetchQuery(queries.match(matchId)).catch(() => null)
   if (!detail || live.activeId() !== matchId) return
   const { mode, stake, you, outcome, reason, delta, ratingBefore, ratingAfter } = detail
-  const common = { matchId, mode, stake, you, outcome, reason, delta, ratingBefore, ratingAfter }
+  const { rated, unratedReason } = detail
+  const rating = { ratingBefore, ratingAfter, rated, unratedReason }
+  const common = { matchId, mode, stake, you, outcome, reason, delta, ...rating }
   const finished: MatchFinished =
     detail.game === 'nardy'
       ? { ...common, game: 'nardy', off: detail.off, mars: detail.mars }

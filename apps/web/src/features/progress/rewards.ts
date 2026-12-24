@@ -1,7 +1,8 @@
-import { levelCoins, type ProgressUpdate } from '@domino/contracts'
+import { levelCoins, MAX_LEVEL, type ProgressUpdate } from '@domino/contracts'
 import { useEffect } from 'react'
-import { coins, money, plural } from '../../lib/format.ts'
+import { coins, lowerFirst, money, plural } from '../../lib/format.ts'
 import { holdToasts, type Notice, toastLater } from '../../lib/toast.ts'
+import { fullName, KIND } from '../../ui/items.tsx'
 import { live } from '../match/store.ts'
 import { tierWords } from './quests.ts'
 
@@ -29,9 +30,21 @@ function tierNotice({ achievements }: ProgressUpdate): Notice[] {
   return [{ icon: 'star', text: award.text, award }]
 }
 
-/** Новые награды: задания и ступени уведомлением, уровень отдельным окном. */
+/** «Шаг 10 сезона: кубики «Льдинки»», «Шаги 9–10 сезона: +40 монет, кубики «Льдинки»». */
+function seasonNotice({ seasonSteps }: ProgressUpdate): Notice[] {
+  const [first] = seasonSteps
+  const last = seasonSteps.at(-1)
+  if (!first || !last) return []
+  const items = seasonSteps.flatMap((s) => ('item' in s ? [s.item] : []))
+  const sum = seasonSteps.reduce((all, s) => all + ('coins' in s ? s.coins : 0), 0)
+  const what = [...(sum ? [`+${coins(sum)}`] : []), ...items.map((i) => lowerFirst(fullName(i)))]
+  const steps = first === last ? `Шаг ${first.n}` : `Шаги ${first.n}–${last.n}`
+  return [{ icon: items[0] ? KIND[items[0].kind].icon : 'coin', text: `${steps} сезона: ${what.join(', ')}` }]
+}
+
+/** Новые награды: задания, шаги сезона и ступени уведомлением, уровень отдельным окном. */
 export function announce(update: ProgressUpdate) {
-  toastLater([...questNotice(update), ...tierNotice(update)])
+  toastLater([...questNotice(update), ...seasonNotice(update), ...tierNotice(update)])
   const { levelBefore: from, levelAfter: to, items } = update
   if (to <= from) return
   const before = live.get().levelUp
@@ -42,6 +55,9 @@ export function announce(update: ProgressUpdate) {
 /** Монеты за все уровни после from. */
 export const coinsBetween = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, i) => levelCoins(from + i + 1)).reduce((sum, n) => sum + n, 0)
+
+/** Сундуки за эти уровни. За звёзды их нет. */
+export const chestsBetween = (from: number, to: number) => Math.max(0, Math.min(to, MAX_LEVEL) - from)
 
 /** Пока active, уведомления о наградах ждут. */
 export const useHoldToasts = (active: boolean) =>

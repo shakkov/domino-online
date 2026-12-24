@@ -2,12 +2,15 @@ import type {
   Achievements,
   ApiError,
   BonusResult,
+  ChestOpened,
+  Chests,
   Equipped,
   ErrorCode,
   Game,
   Goal,
   ItemKind,
   ItemPurchase,
+  Leaderboard,
   MatchDetail,
   MatchSummary,
   Me,
@@ -18,6 +21,8 @@ import type {
   QuestSet,
   ReliefResult,
   RoomInfo,
+  Season,
+  SeasonResult,
   Shop,
   Stats,
   WalletEntry,
@@ -104,6 +109,9 @@ export const api = {
   replaceQuest: (period: Period, slot: number) => post<QuestSet>('/api/me/quests/replace', { period, slot }),
   takeBonus: () => post<BonusResult>('/api/me/bonus'),
   takeRelief: () => post<ReliefResult>('/api/me/relief'),
+  openChest: (id: string, timeout: number) =>
+    post<ChestOpened>(`/api/chests/${encodeURIComponent(id)}/open`, {}, timeout),
+  seasonSeen: () => post('/api/season/last/seen'),
   playBot: (game: Game) => post<{ matchId: string }>('/api/matches/bot', { game }),
 }
 
@@ -144,6 +152,18 @@ export const queries = {
   shop: queryOptions({ queryKey: ['shop'], queryFn: api.shop }),
   progress: queryOptions({ queryKey: ['progress'], queryFn: api.progress }),
   achievements: queryOptions({ queryKey: ['achievements'], queryFn: api.achievements }),
+  season: queryOptions({ queryKey: ['season'], queryFn: () => request<Season>('GET', '/api/season') }),
+  /** null: итога нет или его уже видели. */
+  seasonLast: queryOptions({
+    queryKey: ['season-last'],
+    queryFn: () => request<SeasonResult | null>('GET', '/api/season/last'),
+  }),
+  leaders: (game: Game) =>
+    queryOptions({
+      queryKey: ['leaders', game],
+      queryFn: () => request<Leaderboard>('GET', page('/api/leaderboard', { game })),
+    }),
+  chests: queryOptions({ queryKey: ['chests'], queryFn: () => request<Chests>('GET', '/api/chests') }),
   room: (code: string) =>
     queryOptions({ queryKey: ['room', code], queryFn: () => api.room(code), staleTime: 0, gcTime: 0 }),
 }
@@ -162,6 +182,6 @@ export const patchMe = (patch: Partial<Me>) =>
 
 /** После партии списки, статистика и награды устарели. */
 export function refreshAccount() {
-  for (const key of ['me', 'stats', 'matches', 'entries', 'progress', 'achievements'])
+  for (const key of ['me', 'stats', 'matches', 'entries', 'progress', 'achievements', 'season', 'leaders'])
     void queryClient.invalidateQueries({ queryKey: [key] })
 }

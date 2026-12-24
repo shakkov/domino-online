@@ -14,6 +14,7 @@ import {
   type QuestSet,
   RELIEF_BELOW,
   type ReliefResult,
+  SEASON_STEPS,
   type Seat,
   type TierDone,
 } from '@domino/contracts'
@@ -21,6 +22,7 @@ import { other } from '@domino/engine'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
 import type { Db, Tx } from '../../db/index.ts'
 import {
+  chests,
   matchEvents,
   matches,
   matchPlayers,
@@ -38,6 +40,8 @@ import { AppError } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
 import { CATALOG, DEFAULTS, goalOf } from '../items/catalog.ts'
+import type { SeasonEarned, Seasons } from '../seasons/seasons.ts'
+import { itemsIn } from '../seasons/track.ts'
 import type { Gift, Wallet } from '../wallet/wallet.ts'
 import { achievementsOf, hiddenTier, newTiers } from './achievements.ts'
 import { hiddenBy, type Moment, move, type Values } from './counters.ts'
@@ -65,7 +69,7 @@ type Events = (typeof matchEvents.$inferSelect)[]
 /** Партия глазами игрока. */
 type Side = { me: Player; rival: Player | undefined; rivalId: string | null; events: Events }
 /** Что дало опыт, кроме самих достижений. */
-type Earned = { xp: number; gifts: Gift[]; hidden: string[] }
+type Earned = { xp: number; gifts: Gift[]; hidden: string[]; season: SeasonEarned | null }
 export type Settled = { update: ProgressUpdate; gifts: Gift[] }
 
 /** Сколько партий с одним и тем же соперником за день засчитывается. */
@@ -92,19 +96,21 @@ const toSet = (period: Period, startsOn: string, set: QuestRow[]): QuestSet => (
 })
 const sum = <T>(list: T[], of: (item: T) => number) => list.reduce((total, item) => total + of(item), 0)
 
-/** Опыт, уровни, задания, достижения, бонус и помощь. На ход партии, ставку и рейтинг они не влияют. */
+/** Опыт, уровни, задания, достижения, очки сезона, бонус и помощь. На ход партии, ставку и рейтинг они не влияют. */
 export class Progress {
   private readonly db: Db
   private readonly wallet: Wallet
+  private readonly seasons: Seasons
   private readonly rt: Realtime
   private readonly log: Log
   private readonly jobs = new Set<Promise<void>>()
   /** Идёт пересчёт прежних партий. Новые ждут его: победы подряд и дни считаются по порядку. */
   private past: Promise<void> | null = null
   private stopped = false
-  constructor(db: Db, wallet: Wallet, rt: Realtime, log: Log) {
+  constructor(db: Db, wallet: Wallet, seasons: Seasons, rt: Realtime, log: Log) {
     this.db = db
     this.wallet = wallet
+    this.seasons = seasons
     this.rt = rt
     this.log = log
   }
@@ -399,17 +405,22 @@ export class Progress {
       if (rivalId && human(facts)) await this.countRival(tx, userId, rivalId, won(facts), values)
     }
 
+    const at = match.finishedAt ?? new Date()
+    const earned = xp + sum([...quests.quests.filter((q) => q.doneAt), ...quests.sets], (q) => q.xp)
+    // Очки сезона это опыт за партию и задания. За достижения и уровни их нет.
+    const season = past ? null : await this.seasons.earn(tx, userId, at, earned)
+    if (season) {
+      const { taken, step } = season
+      values.set('sst', (values.get('sst') ?? 0) + taken.length)
+      if (taken.length && step === SEASON_STEPS) values.set('sfull', (values.get('sfull') ?? 0) + 1)
+    }
     const settled = await this.settle(
       tx,
       row,
       values,
       before,
-      {
-        xp: xp + sum([...quests.quests.filter((q) => q.doneAt), ...quests.sets], (q) => q.xp),
-        gifts: quests.gifts,
-        hidden,
-      },
-      past ? (match.finishedAt ?? new Date()) : null,
+      { xp: earned, gifts: quests.gifts, hidden, season },
+      past ? at : null,
     )
     return {
       gifts: settled.gifts,
@@ -493,7 +504,7 @@ export class Progress {
   /** Ступени за то, что изменилось не в партии: бонус или новый предмет. */
   async collect(tx: Tx, row: ProgressRow): Promise<Settled> {
     const values = await this.values(tx, row.userId, row)
-    return this.settle(tx, row, values, values, { xp: 0, gifts: [], hidden: [] }, null)
+    return this.settle(tx, row, values, values, { xp: 0, gifts: [], hidden: [], season: null }, null)
   }
 
   /**
@@ -528,6 +539,10 @@ export class Progress {
     const taken = new Map<string, number>()
     for (const { series, tier } of rows) taken.set(series, Math.max(tier, taken.get(series) ?? 0))
 
+    const { season } = earned
+    const won = season ? itemsIn(season.taken).length : 0
+    if (won) values.set('it', (values.get('it') ?? 0) + won)
+
     const done: TierDone[] = []
     let xp = row.xp + earned.xp
     let level = row.level
@@ -560,8 +575,20 @@ export class Progress {
       await tx.update(playerProgress).set({ xp, level }).where(eq(playerProgress.userId, userId))
 
     const levels = Array.from({ length: level - row.level }, (_, i) => row.level + 1 + i)
+    // За звёзды сундуков нет.
+    const chested = levels.filter((n) => n <= MAX_LEVEL)
+    if (chested.length)
+      await tx
+        .insert(chests)
+        .values(chested.map((n) => ({ userId, level: n })))
+        .onConflictDoNothing()
+    const [closed] = await tx
+      .select({ n: count() })
+      .from(chests)
+      .where(and(eq(chests.userId, userId), isNull(chests.openedAt)))
     const gifts: Gift[] = [
       ...earned.gifts,
+      ...(season?.gifts ?? []),
       ...(pastAt ? [] : done).map(({ series, tier, coins }) => ({
         userId,
         kind: 'achievement' as const,
@@ -590,6 +617,10 @@ export class Progress {
         sets: [],
         achievements: done,
         items: this.openedBy(row.level, level).map(({ kind, id }) => ({ kind, id })),
+        seasonPoints: season?.points ?? null,
+        seasonStep: season?.step ?? null,
+        seasonSteps: season?.taken ?? [],
+        chests: closed?.n ?? 0,
       },
     }
   }

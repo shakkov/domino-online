@@ -19,7 +19,9 @@ export type StakeStart = { stake: number; own: boolean }
 export function useStake(balance: number, start: StakeStart) {
   const savedOwn = useSettings((s) => s.ownStake)
   const [own, setOwn] = useState(start.own)
-  const [ready, setReady] = useState(start.stake)
+  // Пока игрок не выбрал сам, обычная ставка может уточниться: её подсказывает история партий.
+  const [picked, setPicked] = useState<number | null>(null)
+  const ready = picked ?? start.stake
   const [text, setText] = useState(String(start.own ? start.stake : (savedOwn ?? '')))
   const [settled, setSettled] = useState(true)
   useEffect(() => {
@@ -53,7 +55,7 @@ export function useStake(balance: number, start: StakeStart) {
     problem: custom && settled ? problem : null,
     pick: (stake: Stake) => {
       setOwn(false)
-      setReady(stake)
+      setPicked(stake)
     },
     openOwn: () => {
       setOwn(true)

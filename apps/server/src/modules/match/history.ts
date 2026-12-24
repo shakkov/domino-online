@@ -112,6 +112,8 @@ export class History {
       looks: inSeatOrder(mine.look ?? PLAIN_LOOK, rival.look ?? PLAIN_LOOK),
       ratingBefore: mine.ratingBefore,
       ratingAfter: mine.ratingAfter,
+      rated: mine.ratingAfter !== null,
+      unratedReason: match.mode === 'ranked' && mine.ratingAfter === null ? ('same_opponent' as const) : null,
     }
     const proof = {
       hash: match.dealHash,
