@@ -21,3 +21,8 @@ services:
         value: 20
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
+      # Тестовые объявления Google. Кадр лежит на другом сайте: это Static Site dubl-ads с папкой apps/ads.
+      - key: ADS_PROVIDER
+        value: google-test
+      - key: ADS_ORIGIN
+        value: https://dubl-ads.onrender.com
