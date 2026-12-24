@@ -17,6 +17,7 @@ export function Match() {
 }
 
 function Table({ id }: { id: string }) {
+  const navigate = useNavigate()
   const found = useLive((s) => (s.found?.matchId === id ? s.found : null))
   const cancelled = useLive((s) => (s.cancelled?.matchId === id ? s.cancelled : null))
   const offset = useLive((s) => s.offset)
@@ -39,7 +40,14 @@ function Table({ id }: { id: string }) {
   }, [found, early])
 
   if (found && !cancelled && waiting && early)
-    return <FoundScreen found={found} onSit={() => setSeated(true)} />
+    return (
+      <FoundScreen
+        found={found}
+        onSit={() => setSeated(true)}
+        // Партия уже создана: в лобби о ней напомнит плашка с отсчётом.
+        onClose={() => void navigate({ to: '/lobby' })}
+      />
+    )
   if (found) return <GameScreen found={found} />
   if (cancelled) {
     return (

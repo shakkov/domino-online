@@ -89,6 +89,8 @@ export class Rooms {
             .where(and(eq(rooms.id, room.id), eq(rooms.status, 'open')))
             .returning({ id: rooms.id })
           if (!taken.length) throw new AppError('ROOM_NOT_FOUND')
+          // Хозяин закрыл вкладку: ставку не списываем, код остаётся рабочим.
+          if (!this.rt.isOnline(room.hostId)) throw new AppError('ROOM_HOST_AWAY')
         },
       })
       this.rt.send(room.hostId, 'room:updated', { code: room.code, status: 'started', matchId })

@@ -63,6 +63,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
     <Shell section="lobby" overlay={overlay}>
       <main className="main">
         <ReturnBanner />
+        {me?.openRoom && !overlay && <RoomBanner {...me.openRoom} />}
         {low && (
           <Alert kind="warn">
             На балансе {money(balance)} монет, а минимальная ставка {MIN_STAKE}. Пополните баланс или сыграйте
@@ -210,6 +211,25 @@ function ReturnBanner() {
       </span>
       <Link className="b lt" to="/match/$id" params={{ id: matchId }}>
         Вернуться за стол
+      </Link>
+    </div>
+  )
+}
+
+/** Игрок ушёл с экрана ожидания, а комната ещё открыта. */
+function RoomBanner({ code, stake }: { code: string; stake: number }) {
+  return (
+    <div className="bnr" role="status">
+      <span className="row">
+        <Icon name="door" size={36} />
+        <span>
+          <b>Ваша комната {code} открыта</b>
+          <br />
+          Ставка {money(stake)}. Партия начнётся, как только друг сядет за стол
+        </span>
+      </span>
+      <Link className="b lt" to="/room/$code" params={{ code }}>
+        Вернуться в комнату
       </Link>
     </div>
   )

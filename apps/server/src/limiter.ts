@@ -33,6 +33,11 @@ export class Limiter {
     return true
   }
 
+  /** Возвращает одно место: событие не состоялось или не считается. */
+  release(key: string) {
+    this.hits.set(key, this.recent(key).slice(0, -1))
+  }
+
   forget(key: string) {
     this.hits.delete(key)
   }

@@ -1,10 +1,27 @@
 import type { Me, Player, Stats } from '@domino/contracts'
-import { and, eq, ne, or, sql } from 'drizzle-orm'
+import { and, eq, gt, ne, or, sql } from 'drizzle-orm'
 import type { Db } from '../../db/index.ts'
-import { account, matchPlayers, profiles, session, user, verification } from '../../db/schema.ts'
+import { account, matchPlayers, profiles, rooms, session, user, verification } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Auth } from '../auth/auth.ts'
 import type { Wallet } from '../wallet/wallet.ts'
+
+/** За этими именами игра говорит сама, игроку их не отдаём. Записаны в виде, который даёт skeleton. */
+const RESERVED = ['бот', 'bot', 'удаленный игрок', 'админ', 'admin', 'поддержка', 'support', 'дубль']
+const LOOKALIKE: Record<string, string> = {
+  ...{ a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' },
+  ...{ u: 'и', r: 'г', n: 'п', g: 'д', 0: 'о', 3: 'з', 6: 'б', ё: 'е', і: 'и', i: 'и', l: 'л' },
+}
+/** Одинаковый вид для ников, которые легко перепутать: «Bот», «6от» и «б_о_т» превращаются в одно и то же. */
+const skeleton = (name: string) =>
+  [...name.normalize('NFKC').toLowerCase()]
+    .filter((c) => /[\p{L}\p{N}]/u.test(c))
+    .map((c) => LOOKALIKE[c] ?? c)
+    .join('')
+const reserved = new Set(RESERVED.map(skeleton))
+// «B» похожа и на «в», и на «б».
+const isReserved = (name: string) =>
+  reserved.has(skeleton(name)) || reserved.has(skeleton(name.replace(/b/gi, 'б')))
 
 export type Profile = typeof profiles.$inferSelect
 
@@ -48,13 +65,17 @@ export class Profiles {
 
   async me(account: { id: string; email: string }): Promise<Me> {
     const profile = await this.ensure(account.id)
-    const [balance, topupRemaining, [active]] = await Promise.all([
+    const [balance, topupRemaining, [active], [room]] = await Promise.all([
       this.wallet.balance(account.id),
       this.wallet.topupRemaining(account.id),
       this.db
         .select({ id: matchPlayers.matchId })
         .from(matchPlayers)
         .where(and(eq(matchPlayers.userId, account.id), eq(matchPlayers.active, true))),
+      this.db
+        .select({ code: rooms.code, stake: rooms.stake })
+        .from(rooms)
+        .where(and(eq(rooms.hostId, account.id), eq(rooms.status, 'open'), gt(rooms.expiresAt, new Date()))),
     ])
     return {
       id: account.id,
@@ -67,11 +88,13 @@ export class Profiles {
       balance,
       topupRemaining,
       activeMatchId: active?.id ?? null,
+      openRoom: room ?? null,
     }
   }
 
   async update(userId: string, patch: { nickname: string; avatarId: number }) {
     await this.ensure(userId)
+    if (isReserved(patch.nickname)) throw new AppError('NICKNAME_TAKEN')
     try {
       await this.db.update(profiles).set(patch).where(eq(profiles.userId, userId))
     } catch (e) {
@@ -81,6 +104,7 @@ export class Profiles {
   }
 
   async nicknameFree(userId: string, nickname: string): Promise<boolean> {
+    if (isReserved(nickname)) return false
     const rows = await this.db
       .select({ id: profiles.userId })
       .from(profiles)

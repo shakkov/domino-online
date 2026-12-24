@@ -1,10 +1,11 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Tile } from '../ui/domino.tsx'
 import { Stage } from '../ui/ui.tsx'
 
 export function NotFound() {
+  const navigate = useNavigate()
   return (
-    <Stage>
+    <Stage onClose={() => void navigate({ to: '/lobby' })}>
       <div className="row" style={{ gap: 8 }} aria-hidden="true">
         <Tile a={4} b={0} width={96} />
         <Tile a={0} b={4} width={96} />
@@ -21,8 +22,9 @@ export function NotFound() {
 }
 
 export function ServerError() {
+  const navigate = useNavigate()
   return (
-    <Stage>
+    <Stage onClose={() => void navigate({ to: '/lobby' })}>
       <div aria-hidden="true">
         <Tile a={0} b={0} width={96} />
       </div>

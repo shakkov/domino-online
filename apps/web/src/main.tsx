@@ -13,12 +13,13 @@ import './styles/app.css'
 
 nav.toMatch = (id) => void router.navigate({ to: '/match/$id', params: { id } })
 nav.sessionLost = () => {
-  if (!signedIn.get()) return
+  if (!signedIn.here) return
   signedIn.set(false)
   disconnect()
   returnTo.set(location.pathname)
   void router.navigate({ to: '/login', search: { expired: true } }).then(() => queryClient.clear())
 }
+signedIn.onLost(() => nav.sessionLost())
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Нет корневого элемента')

@@ -183,3 +183,7 @@ body {
   text-align: left;
   cursor: pointer;
 }
+/* Окно поверх синего экрана: светлый .mute из .stage на белом не читается. */
+.z .stage .dlg .mute {
+  color: var(--mute);
+}

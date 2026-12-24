@@ -3,6 +3,7 @@ import { type Browser, expect, type Page } from '@playwright/test'
 const MAIL = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8026'
 export const PASSWORD = 'domino-e2e-password'
 
+const byte = () => Math.floor(Math.random() * 256)
 let n = 0
 const unique = () => `${Date.now().toString(36)}${(n++).toString(36)}`
 
@@ -27,7 +28,12 @@ export type Player = { page: Page; nickname: string; email: string }
 
 /** Новый игрок в отдельном окне: регистрация, код из письма, ник. */
 export async function newPlayer(browser: Browser, viewport = { width: 1440, height: 900 }): Promise<Player> {
-  const context = await browser.newContext({ viewport, permissions: ['clipboard-read', 'clipboard-write'] })
+  const context = await browser.newContext({
+    viewport,
+    permissions: ['clipboard-read', 'clipboard-write'],
+    // У каждого игрока свой адрес, иначе регистрации упрутся в предел на один адрес.
+    extraHTTPHeaders: { 'x-forwarded-for': `10.${byte()}.${byte()}.${byte()}` },
+  })
   const page = await context.newPage()
   const id = unique()
   const email = `player-${id}@example.test`

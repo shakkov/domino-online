@@ -42,6 +42,8 @@ type LiveSeat = {
   online: boolean
   returnBy: number | null
   returnTimer: Timer | null
+  /** Не появлялся с перезапуска сервера. */
+  missing: boolean
 }
 type Live = {
   id: string
@@ -176,6 +178,7 @@ export class Matches {
         online: true,
         returnBy: null,
         returnTimer: null,
+        missing: false,
       }
     }
     const live: Live = {
@@ -204,7 +207,11 @@ export class Matches {
       this.sendFound(live, s)
       const balance = balances.get(userId)
       if (balance !== undefined) this.rt.send(userId, 'wallet:balance', { balance })
-      if (!this.rt.isOnline(userId)) this.setSeatOnline(live, s, false)
+    }
+    // Только после match:found: с новой партией клиент забывает прежние данные о связи.
+    for (const s of SEATS) {
+      const userId = users[s]
+      if (userId && !this.rt.isOnline(userId)) this.setSeatOnline(live, s, false)
     }
     this.later(live, live.seedBy - now, () => this.deal(live))
     return id
@@ -394,6 +401,13 @@ export class Matches {
   // ---- конец партии
 
   private async finish(live: Live, reason: FinishReason, winner: Seat) {
+    // После перезапуска не вернулся никто: виноват сервер, а не игроки.
+    if (live.seats.every((s) => s.missing)) {
+      const users = live.seats.flatMap((s) => s.userId ?? [])
+      await this.cancel(live.id, live.stake, users)
+      this.remove(live)
+      return
+    }
     const { state } = live
     const totals: [number, number] = state ? [pips(state.hands[0]), pips(state.hands[1])] : [0, 0]
     const settled = await this.db.transaction((tx) => this.settle(tx, live, state, reason, winner, totals))
@@ -524,6 +538,7 @@ export class Matches {
     if (mine.returnTimer) clearTimeout(mine.returnTimer)
     mine.returnTimer = null
     mine.returnBy = null
+    if (online) mine.missing = false
     if (!online) {
       const now = Date.now()
       const returnBy = Math.max(now, live.startsAt) + this.timing.returnBy
@@ -663,6 +678,7 @@ export class Matches {
         online: true,
         returnBy: null,
         returnTimer: null,
+        missing: p.seat.userId !== null,
       })
       const log = events.map((e) => e.payload)
       const live: Live = {

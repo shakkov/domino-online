@@ -88,17 +88,69 @@ describe('почта и пароль', () => {
     ).toBe('EMAIL_NOT_VERIFIED')
   })
 
-  it('перебор пароля к одной почте с разных адресов упирается в предел', async () => {
+  /** Одновременные входы. address задаёт, с какого адреса идёт попытка. */
+  const attack = (email: string, count: number, address: (i: number) => string) =>
+    Promise.all(
+      Array.from({ length: count }, async (_, i) => {
+        const p = w.newPlayer()
+        const res = await fetch(`${w.base()}/api/auth/sign-in/email`, {
+          method: 'POST',
+          headers: {
+            origin: 'http://domino.test',
+            'content-type': 'application/json',
+            'x-forwarded-for': address(i) || p.ip,
+          },
+          body: JSON.stringify({ email, password: 'wrong-password' }),
+        })
+        return res.status
+      }),
+    )
+  const count = (codes: number[], code: number) => codes.filter((c) => c === code).length
+
+  it('одновременный перебор пароля упирается в предел на почту', async () => {
     const p = await w.player()
-    const codes: number[] = []
-    for (let i = 0; i < 11; i++) {
-      const other = w.newPlayer()
-      codes.push(
-        (await other.http('POST', '/api/auth/sign-in/email', { email: p.email, password: 'wrong-password' }))
-          .status,
+    const codes = await attack(p.email, 60, () => '')
+    expect([count(codes, 401), count(codes, 429)]).toEqual([50, 10])
+  })
+
+  it('чужие неудачи с одного адреса не закрывают вход владельцу', async () => {
+    const p = await w.player()
+    const codes = await attack(p.email, 15, () => '10.9.9.9')
+    expect([count(codes, 401), count(codes, 429)]).toEqual([10, 5])
+    const enter = () => p.http('POST', '/api/auth/sign-in/email', { email: p.email, password: PASSWORD })
+    // Удачный вход освобождает место: больше десяти подряд проходят.
+    for (let i = 0; i < 8; i++) expect((await enter()).status).toBe(200)
+  })
+
+  it('негодная повторная регистрация не стирает чужую', async () => {
+    const p = w.newPlayer()
+    await p.signUp()
+    const other = w.newPlayer()
+    const again = (data: object) => other.http('POST', '/api/auth/sign-up/email', { name: 'x', ...data })
+    expect((await again({ email: p.email, password: '1' })).body.code).toBe('PASSWORD_TOO_SHORT')
+    expect((await again({ email: p.email, password: 'x'.repeat(129) })).status).toBe(400)
+    expect(
+      (await other.http('POST', '/api/auth/sign-up/email', { email: p.email, password: PASSWORD })).status,
+    ).toBe(400)
+    const verify = { email: p.email, otp: p.code() }
+    expect((await p.http('POST', '/api/auth/email-otp/verify-email', verify)).status).toBe(200)
+  })
+
+  it('продление входа доходит до куки браузера', async () => {
+    const p = await w.player()
+    const age = () =>
+      w.pool.query(
+        `update session set updated_at = now() - interval '2 days', expires_at = now() + interval '5 days'
+         where user_id = $1`,
+        [p.me.id],
       )
-    }
-    expect(codes).toEqual([...Array(10).fill(401), 429])
+    await age()
+    p.disconnect()
+    await p.connect()
+    await p.http('GET', '/api/me')
+    expect(p.setCookies.join()).toMatch(/domino\.session_token=.*Max-Age=604800/)
+    await p.http('GET', '/api/me')
+    expect(p.setCookies).toEqual([])
   })
 })
 
@@ -185,6 +237,46 @@ describe('партия и комната', () => {
 })
 
 describe('данные', () => {
+  it('управляющие символы отклоняются без внутренней ошибки', async () => {
+    const [a, b] = [await w.player(), await w.player()]
+    const verify = { email: 'a\u0000@domino.test', otp: '123456' }
+    expect((await a.http('POST', '/api/auth/email-otp/verify-email', verify)).status).toBe(400)
+    const reset = { token: 'x\u0000y', newPassword: 'new-password' }
+    expect((await a.http('POST', '/api/auth/reset-password', reset)).status).toBe(400)
+    const { code } = (await a.http('POST', '/api/rooms', { stake: 50 })).body
+    const { matchId } = (await b.http('POST', `/api/rooms/${code}/join`, {})).body
+    expect(await a.emit('chat:send', { matchId, text: 'при\u0000вет' })).toEqual({
+      ok: false,
+      code: 'VALIDATION_FAILED',
+    })
+  })
+
+  it('нельзя назваться ботом, поддержкой или удалённым игроком', async () => {
+    const p = await w.player()
+    const taken = [
+      'Бот',
+      'бОт',
+      'Б_о_т',
+      'Bот',
+      'Боt',
+      'бoт',
+      '6от',
+      'Bot',
+      'Удалённый_игрок',
+      'удаленныйигрок',
+    ]
+    for (const nickname of [...taken, 'Админ', 'Admin', 'Aдмин', 'Поддержка', 'Дубль', 'Дy6ль']) {
+      const res = await p.http('PATCH', '/api/me/profile', { nickname, avatarId: 0 })
+      expect([nickname, res.body.code]).toEqual([nickname, 'NICKNAME_TAKEN'])
+    }
+    expect((await p.http('GET', `/api/nicknames/check?value=${encodeURIComponent('Бот')}`)).body).toEqual({
+      available: false,
+    })
+    for (const nickname of ['Ботаник', 'Роберт', 'Bobby']) {
+      expect((await p.http('PATCH', '/api/me/profile', { nickname, avatarId: 0 })).status).toBe(200)
+    }
+  })
+
   it('сервер не может изменить или стереть журнал кошелька', async () => {
     const { rows } = await w.pool.query(
       `select has_table_privilege('domino_test_app', 'wallet_entries', 'UPDATE') u,

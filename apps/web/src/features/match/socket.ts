@@ -93,7 +93,11 @@ export function connect() {
     live.set({ chat: [...chat, message], unread: mine ? unread : unread + 1 })
   })
   s.on('wallet:balance', ({ balance }) => patchMe({ balance }))
-  s.on('room:updated', (room) => live.set({ room }))
+  s.on('room:updated', (room) => {
+    live.set({ room })
+    if (queryClient.getQueryData(queries.me.queryKey)?.openRoom?.code === room.code)
+      patchMe({ openRoom: null })
+  })
 }
 
 export function disconnect() {

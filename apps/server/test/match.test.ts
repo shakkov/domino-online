@@ -180,6 +180,28 @@ describe('комнаты', () => {
     expect(await zeroSum(matchId)).toBe(0)
   })
 
+  it('пока хозяин не в сети, гость за стол не садится, а код остаётся рабочим', async () => {
+    const [a, b] = [await w.player(), await w.player()]
+    const { code } = (await a.http('POST', '/api/rooms', { stake: 100 })).body
+    expect((await a.http('GET', '/api/me')).body.openRoom).toEqual({ code, stake: 100 })
+    a.disconnect()
+    const join = () => b.http('POST', `/api/rooms/${code}/join`, {})
+    await expect.poll(async () => (await join()).body.code, { interval: 100 }).toBe('ROOM_HOST_AWAY')
+    expect([await w.balance(a), await w.balance(b)]).toEqual([1000, 1000])
+    await a.connect()
+    expect((await join()).status).toBe(200)
+    expect((await a.http('GET', '/api/me')).body.openRoom).toBeNull()
+  })
+
+  it('поиск сначала проверяет монеты, и только потом занятость', async () => {
+    const a = await w.player()
+    await w.pool.query('update wallets set balance = 60 where user_id = $1', [a.me.id])
+    expect((await a.http('POST', '/api/matches/bot', {})).status).toBe(200)
+    expect(await a.emit('queue:join', { stake: 100 })).toEqual({ ok: false, code: 'INSUFFICIENT_FUNDS' })
+    expect(await a.emit('queue:join', { stake: 50 })).toEqual({ ok: false, code: 'ALREADY_IN_MATCH' })
+    await w.pool.query('update wallets set balance = 1000 where user_id = $1', [a.me.id])
+  })
+
   it('закрытая, просроченная и чужая комнаты', async () => {
     const [a, b] = [await w.player(), await w.player()]
     const open = async () => (await a.http('POST', '/api/rooms', { stake: 50 })).body.code

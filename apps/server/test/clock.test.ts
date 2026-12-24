@@ -64,3 +64,29 @@ it('испорченная партия отменяется, ставки во�
   expect(await w.balance(b)).toBe(1000)
   expect((await a.http('GET', '/api/me')).body.activeMatchId).toBeNull()
 })
+
+it('после перезапуска не вернулся никто: партия отменяется, ставки и рейтинг на месте', async () => {
+  await w.restart(FAST)
+  const [a, b] = [await w.player(), await w.player()]
+  const matchId = await w.pair(100, a, b)
+  await w.restart({ ...FAST, returnBy: 300 })
+  await expect
+    .poll(
+      async () => (await w.pool.query('select status from matches where id = $1', [matchId])).rows[0].status,
+    )
+    .toBe('cancelled')
+  await a.connect()
+  expect(await a.wait('match:cancelled')).toEqual({ matchId, refund: 100 })
+  for (const p of [a, b])
+    expect((await p.http('GET', '/api/me')).body).toMatchObject({ balance: 1000, rating: 1500, games: 0 })
+})
+
+it('после перезапуска вернулся один: второй проигрывает как обычно', async () => {
+  await w.restart(FAST)
+  const [a, b] = [await w.player(), await w.player()]
+  await w.pair(100, a, b)
+  await w.restart({ ...FAST, returnBy: 500 })
+  await b.connect()
+  expect(await b.wait('match:finished')).toMatchObject({ outcome: 'win', reason: 'disconnect' })
+  expect([await w.balance(a), await w.balance(b)]).toEqual([900, 1100])
+})

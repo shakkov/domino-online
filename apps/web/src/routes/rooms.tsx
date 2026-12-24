@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { live, useLive } from '../features/match/store.ts'
-import { api, failureOf, queries, queryClient } from '../lib/api.ts'
+import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
@@ -37,6 +37,7 @@ export function RoomNew() {
     mutationFn: api.createRoom,
     onSuccess: (room) => {
       live.set({ room: null })
+      patchMe({ openRoom: { code: room.code, stake: room.stake } })
       queryClient.setQueryData(queries.room(room.code).queryKey, room)
       return navigate({ to: '/room/$code', params: { code: room.code } })
     },

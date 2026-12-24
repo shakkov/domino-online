@@ -144,9 +144,20 @@ export async function buildApp(config: Config, options: Options = {}) {
     headers.set(CLIENT_IP_HEADER, req.ip)
     return headers
   }
+  const renewed = new WeakMap<FastifyRequest, string[]>()
+  app.addHook('onSend', async (req, reply) => {
+    const cookies = renewed.get(req)
+    if (cookies) reply.header('set-cookie', cookies)
+  })
   const account = async (req: FastifyRequest) => {
-    const found = await auth.api.getSession({ headers: toHeaders(req) })
+    const { headers, response: found } = await auth.api.getSession({
+      headers: toHeaders(req),
+      returnHeaders: true,
+    })
     if (!found) throw new AppError('UNAUTHORIZED')
+    // Раз в сутки Better Auth продлевает вход. Новый срок должен узнать и браузер.
+    const cookies = headers.getSetCookie()
+    if (cookies.length) renewed.set(req, cookies)
     return { id: found.user.id, email: found.user.email }
   }
   const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: 60_000 } } })
@@ -275,7 +286,11 @@ export async function buildApp(config: Config, options: Options = {}) {
     origin: config.APP_URL,
     log,
     async authenticate(cookie) {
-      const found = await auth.api.getSession({ headers: new Headers({ cookie }) })
+      const found = await auth.api.getSession({
+        headers: new Headers({ cookie }),
+        // Продлить куку через сокет нельзя, поэтому и срок в базе здесь не трогаем.
+        query: { disableRefresh: true },
+      })
       return found && { userId: found.user.id, sessionId: found.session.id }
     },
     onOnline(userId, firstSocket) {

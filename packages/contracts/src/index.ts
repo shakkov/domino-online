@@ -32,6 +32,7 @@ export const errorCodes = [
   'ALREADY_IN_MATCH',
   'ROOM_NOT_FOUND',
   'ROOM_EXPIRED',
+  'ROOM_HOST_AWAY',
   'NOT_YOUR_TURN',
   'ILLEGAL_MOVE',
   'VERSION_CONFLICT',
@@ -91,7 +92,14 @@ export const socketCommands = {
   'rematch:offer': matchRef,
   'rematch:cancel': matchRef,
   'rematch:decline': matchRef,
-  'chat:send': matchRef.extend({ text: z.string().trim().min(1).max(CHAT_MAX) }),
+  'chat:send': matchRef.extend({
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(CHAT_MAX)
+      .regex(/^\P{Cc}*$/u),
+  }),
 }
 export type CommandName = keyof typeof socketCommands
 export type CommandData<K extends CommandName> = z.infer<(typeof socketCommands)[K]>
@@ -115,6 +123,8 @@ export type Me = {
   balance: number
   topupRemaining: number
   activeMatchId: string | null
+  /** Комната, которую игрок открыл и в которой ждёт друга. */
+  openRoom: { code: string; stake: number } | null
 }
 export type Stats = {
   rating: number

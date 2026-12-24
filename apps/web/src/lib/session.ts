@@ -36,21 +36,30 @@ export const savedFair = {
   set: (matchId: string, value: SavedFair) => write(`fair:${matchId}`, JSON.stringify(value)),
 }
 
+const SIGNED_IN = 'domino-signed-in'
 /** Подсказка, что в этом браузере уже входили: гостям лишний запрос не нужен. */
 export const signedIn = {
+  /** То же, но только про эту вкладку: по нему она узнаёт, что вход закончился в другой. */
+  here: false,
   get: () => {
     try {
-      return localStorage.getItem('domino-signed-in') === '1'
+      return localStorage.getItem(SIGNED_IN) === '1'
     } catch {
       return true
     }
   },
   set: (value: boolean) => {
+    signedIn.here = value
     try {
-      if (value) localStorage.setItem('domino-signed-in', '1')
-      else localStorage.removeItem('domino-signed-in')
+      if (value) localStorage.setItem(SIGNED_IN, '1')
+      else localStorage.removeItem(SIGNED_IN)
     } catch {
       // Без подсказки просто спросим сервер.
     }
   },
+  /** Вышли в другой вкладке. */
+  onLost: (lost: () => void) =>
+    window.addEventListener('storage', (e) => {
+      if ((e.key === SIGNED_IN || e.key === null) && !signedIn.get()) lost()
+    }),
 }

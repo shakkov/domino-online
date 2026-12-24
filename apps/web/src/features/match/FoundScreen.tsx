@@ -8,13 +8,21 @@ import { Icon } from '../../ui/icons.tsx'
 import { Avatar, BotAvatar, Coin, Stage } from '../../ui/ui.tsx'
 import { useLive } from './store.ts'
 
-export function FoundScreen({ found, onSit }: { found: MatchFound; onSit: () => void }) {
+export function FoundScreen({
+  found,
+  onSit,
+  onClose,
+}: {
+  found: MatchFound
+  onSit: () => void
+  onClose: () => void
+}) {
   const me = useQuery(queries.me).data
   const offset = useLive((s) => s.offset)
   const left = found.startsAt - useNow(true, 100) - offset
   const { opponent, stake, mode } = found
   return (
-    <Stage>
+    <Stage onClose={onClose}>
       <h1>{mode === 'bot' ? 'Партия с ботом' : 'Соперник найден'}</h1>
       <div className="vs">
         <div>

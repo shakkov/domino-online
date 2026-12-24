@@ -67,8 +67,9 @@ export class Matchmaking {
 
   async join(userId: string, stake: Stake) {
     const profile = await this.profiles.ready(userId)
-    if (this.matches.isPlaying(userId)) throw new AppError('ALREADY_IN_MATCH')
+    // Сначала монеты: по ALREADY_IN_MATCH клиент заканчивает тренировку и ищет снова, зря её отнимать нельзя.
     if ((await this.wallet.balance(userId)) < stake) throw new AppError('INSUFFICIENT_FUNDS')
+    if (this.matches.isPlaying(userId)) throw new AppError('ALREADY_IN_MATCH')
     if (!this.rt.isOnline(userId)) return
     const known = this.entries.get(userId)
     // Вторая вкладка с той же ставкой не сбрасывает время ожидания.
