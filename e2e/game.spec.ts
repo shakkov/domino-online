@@ -95,3 +95,25 @@ test('партия с ботом до конца', async ({ browser }) => {
   await expect(page.getByRole('heading', { name: 'Раздача честная' })).toBeVisible()
   await expect(page.getByText('У бота числа нет.')).toBeVisible()
 })
+
+test('поиск заканчивает брошенную тренировку, а партию со ставкой не трогает', async ({ browser }) => {
+  const [a, b] = await Promise.all([newPlayer(browser), newPlayer(browser)])
+  const find = async (page: typeof a.page) => {
+    await page.goto('/lobby')
+    await page.locator('.st', { hasText: '500' }).first().click()
+    await page.getByRole('button', { name: 'Найти соперника' }).click()
+  }
+  await a.page.getByRole('button', { name: /Партия с ботом/ }).click()
+  await expect(a.page.locator('.bone')).toHaveCount(7)
+  await find(a.page)
+  await expect(a.page.getByRole('heading', { name: 'Ищем соперника' })).toBeVisible()
+  await a.page.waitForTimeout(1000)
+  await expect(a.page.getByRole('heading', { name: 'Ищем соперника' })).toBeVisible()
+  await find(b.page)
+  await Promise.all([a, b].map(({ page }) => expect(page.locator('.bone')).toHaveCount(7)))
+
+  await find(a.page)
+  await expect(a.page.getByText('У вас уже идёт партия. Сначала закончите её.')).toBeVisible()
+  await a.page.getByRole('link', { name: 'Вернуться за стол' }).click()
+  await expect(a.page.locator('.bone')).toHaveCount(7)
+})

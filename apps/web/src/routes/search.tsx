@@ -28,9 +28,17 @@ export function Search() {
   useEffect(() => {
     if (!online) return
     let gone = false
-    void send('queue:join', { stake: stake as Stake }).then((code) => {
+    const join = async () => {
+      const queued = await send('queue:join', { stake: stake as Stake })
+      const { found } = live.get()
+      if (gone || queued !== 'ALREADY_IN_MATCH' || found?.mode !== 'bot') return queued
+      // Тренировка без ставки поиску не мешает: заканчиваем её и ищем дальше.
+      await send('match:resign', { matchId: found.matchId })
+      return gone ? null : send('queue:join', { stake: stake as Stake })
+    }
+    void join().then((code) => {
       if (gone || !code || code === 'INTERNAL') return
-      if (code !== 'ALREADY_IN_MATCH') toast('alert', errorText(code))
+      toast('alert', errorText(code))
       void navigate({ to: '/lobby' })
     })
     return () => {
