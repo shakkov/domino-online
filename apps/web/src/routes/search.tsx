@@ -110,7 +110,13 @@ export function Search() {
         <h1>Ищем соперника</h1>
         <p className="mute num">
           {GAME_FULL[game]} · ставка {money(stake)}
-          {range && ` · рейтинг ${range}`} · {time}
+          {range && (
+            <>
+              {' · '}
+              <span style={{ whiteSpace: 'nowrap' }}>рейтинг {range}</span>
+            </>
+          )}{' '}
+          · {time}
         </p>
       </div>
       <Link className="b dk" to="/lobby">

@@ -303,3 +303,7 @@ body:has(.stage, .game) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Safari на телефоне: 100vh выше видимой части, и экран поиска открывался прокрученным */
+.z .stage {
+  min-height: 100dvh;
+}

@@ -37,6 +37,7 @@ const HINT = 3000
 const MISS = 12
 const DRAG_FROM = 6
 const ONE = ['', 'единица', 'двойка', 'тройка', 'четвёрка', 'пятёрка', 'шестёрка']
+const WITH = ['', 'единицей', 'двойкой', 'тройкой', 'четвёркой', 'пятёркой', 'шестёркой']
 const LEFT = ['', 'остался один ход', 'осталось два хода', 'осталось три хода', 'осталось четыре хода']
 const RULE: Record<'head' | 'fence', Status> = {
   head: { title: 'С головы снимают одну шашку за ход', note: 'Сходите другой шашкой' },
@@ -151,7 +152,8 @@ export function NardyTable(props: TableProps<NardyView>) {
   const canAct = myTurn && revealed && !pending && view.canMove
   const steps = canAct && turn ? turn.steps : NOTHING
   const movable = [...new Set(steps.map((s) => mineOnScreen(s.from)))]
-  const done = canAct && moves.length > 0 && steps.length === 0
+  const complete = moves.length > 0 && turn?.steps.length === 0
+  const done = canAct && complete
   const targets = useMemo(
     () =>
       view && canAct && selected !== null
@@ -163,6 +165,12 @@ export function NardyTable(props: TableProps<NardyView>) {
   const update = (next: Partial<Draft>) => {
     setDraft({ version, moves, selected, ...next })
     setHint(null)
+  }
+  const sayRule = (rule: 'head' | 'fence') => {
+    const rest = new Set(turn?.after.dice)
+    const [die = 0] = rest
+    const exact = rule === 'head' && rest.size === 1
+    say(exact ? { ...RULE.head, note: `Сходите ${WITH[die]} другой шашкой` } : RULE[rule])
   }
   const say = (status: Status) => setHint({ status, until: Date.now() + HINT })
   const roll = () => {
@@ -196,7 +204,7 @@ export function NardyTable(props: TableProps<NardyView>) {
     for (const die of new Set(turn.after.dice)) {
       if (to !== null && from + die !== to) continue
       const rule = refusalOf(view, moves, { from, die })
-      if (rule) return say(RULE[rule])
+      if (rule) return sayRule(rule)
     }
   }
   const tap = (p: number) => {
@@ -210,7 +218,7 @@ export function NardyTable(props: TableProps<NardyView>) {
     if (own && pathOf(p) === 0 && view && turn) {
       const [die = 0] = turn.after.dice
       const rule = refusalOf(view, moves, { from: 0, die })
-      if (rule === 'head') return say(RULE.head)
+      if (rule === 'head') return sayRule(rule)
     }
     explain(p)
   }
@@ -362,7 +370,7 @@ export function NardyTable(props: TableProps<NardyView>) {
       return { title: 'Ваш ход', note }
     }
     const rest = turn?.after.dice ?? []
-    if (done) {
+    if (complete) {
       const burnt = rest.length > 0 && turn?.after.off !== CHECKERS
       const note = burnt ? 'Других ходов нет, нажмите «Готово»' : 'Проверьте и нажмите «Готово»'
       return { title: 'Ход собран', note }
