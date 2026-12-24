@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/test
+**/test-results
+.git
+.env
+.env.*
+design

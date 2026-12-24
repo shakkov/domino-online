@@ -1,0 +1,391 @@
+import type { Outcome } from '@domino/contracts'
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { type ReactNode, useId, useState } from 'react'
+import { disconnect } from '../features/match/socket.ts'
+import { AvatarPicker, NicknameField, useNickname } from '../features/profile/nickname.tsx'
+import { api, failureOf, queries, queryClient } from '../lib/api.ts'
+import { errorText, textOf } from '../lib/errors.ts'
+import { longDate, money } from '../lib/format.ts'
+import { signedIn } from '../lib/session.ts'
+import { useSettings } from '../lib/settings.ts'
+import { toast } from '../lib/toast.ts'
+import { Tile } from '../ui/domino.tsx'
+import { MatchRow } from '../ui/MatchRow.tsx'
+import { Shell } from '../ui/Shell.tsx'
+import { Alert, Avatar, Button, Dialog, Field, Filter, focusInvalid, LoadError, Skeleton } from '../ui/ui.tsx'
+import { ListSkeleton, RecentMatches } from './lobby.tsx'
+import { MoreButton } from './wallet.tsx'
+
+const TABS = [
+  { to: '/profile', label: 'Обзор' },
+  { to: '/profile/history', label: 'Партии' },
+  { to: '/profile/settings', label: 'Настройки' },
+] as const
+
+function Tabs({ at }: { at: (typeof TABS)[number]['to'] }) {
+  return (
+    <nav className="sub" aria-label="Разделы кабинета">
+      {TABS.map(({ to, label }) => (
+        <Link
+          key={to}
+          to={to}
+          className={to === at ? 'on' : ''}
+          activeProps={{}}
+          aria-current={to === at ? 'page' : undefined}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+export function Profile() {
+  const me = useQuery(queries.me).data
+  const stats = useQuery(queries.stats)
+  const matches = useInfiniteQuery(queries.matches())
+  const empty = matches.data?.pages[0]?.items.length === 0
+  const today = me && new Date(me.createdAt).toDateString() === new Date().toDateString()
+  const s = stats.data
+  const rows: [string, string][] = s
+    ? [
+        ['Рейтинг', money(s.rating)],
+        ['Партии', money(s.games)],
+        ['Победы', s.games ? `${money(s.wins)} (${Math.round((s.wins / s.games) * 100)}%)` : '0'],
+        ['Лучшая серия', money(s.bestStreak)],
+      ]
+    : []
+  return (
+    <Shell section="profile">
+      <main className="main">
+        <section className="who">
+          <Avatar id={me?.avatarId ?? 0} size={96} name={me?.nickname ?? ''} />
+          <div style={{ flex: '1 1 220px' }}>
+            <h1>{me?.nickname}</h1>
+            <p className="mute">
+              {me && (today ? 'зарегистрирован сегодня' : `играет с ${longDate(me.createdAt)}`)}
+            </p>
+          </div>
+          <Link className="b sec" to="/profile/settings">
+            Изменить профиль
+          </Link>
+        </section>
+        <Tabs at="/profile" />
+        {s ? (
+          <dl className="stats">
+            {rows.map(([title, value], i) => (
+              <div key={title} className={i ? '' : 'hot'}>
+                <dt>{title}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : stats.isError ? (
+          <LoadError text={textOf(stats.error)} onRetry={() => stats.refetch()} />
+        ) : (
+          <div className="stats" aria-hidden="true">
+            {rows.length === 0 && [0, 1, 2, 3].map((i) => <Skeleton key={i} height={103} radius={22} />)}
+          </div>
+        )}
+        {empty ? (
+          <section className="empty">
+            <div className="row" style={{ gap: 6 }}>
+              <Tile a={0} b={0} width={44} />
+              <Tile a={0} b={0} width={44} />
+            </div>
+            <h2>Партий пока не было</h2>
+            <p className="mute">Сыграйте первую, и статистика начнёт считаться.</p>
+            <Link className="b" to="/lobby">
+              Найти соперника
+            </Link>
+          </section>
+        ) : (
+          <RecentMatches />
+        )}
+      </main>
+    </Shell>
+  )
+}
+
+export function History() {
+  const [result, setResult] = useState<'all' | Outcome>('all')
+  const matches = useInfiniteQuery(queries.matches(result === 'all' ? undefined : result))
+  const items = matches.data?.pages.flatMap((p) => p.items)
+  return (
+    <Shell section="profile">
+      <main className="main">
+        <h1>Партии</h1>
+        <Tabs at="/profile/history" />
+        <section className="col">
+          <Filter
+            value={result}
+            onChange={setResult}
+            options={[
+              ['all', 'Все'],
+              ['win', 'Победы'],
+              ['loss', 'Поражения'],
+              ['draw', 'Ничьи'],
+            ]}
+          />
+          {items?.length ? (
+            <ul>
+              {items.map((m) => (
+                <MatchRow key={m.id} match={m} />
+              ))}
+            </ul>
+          ) : items ? (
+            <section className="empty">
+              <h2>{result === 'all' ? 'Партий пока не было' : 'Таких партий нет'}</h2>
+              <Link className="b" to="/lobby">
+                Найти соперника
+              </Link>
+            </section>
+          ) : matches.isError ? (
+            <LoadError text={textOf(matches.error)} onRetry={() => matches.refetch()} />
+          ) : (
+            <ListSkeleton />
+          )}
+          {matches.hasNextPage && (
+            <MoreButton busy={matches.isFetchingNextPage} onClick={() => matches.fetchNextPage()} />
+          )}
+        </section>
+      </main>
+    </Shell>
+  )
+}
+
+function Row({ title, note, children }: { title: string; note?: string | undefined; children?: ReactNode }) {
+  return (
+    <div className="set">
+      {note ? (
+        <span>
+          <b>{title}</b>
+          <br />
+          <span className="mute sm">{note}</span>
+        </span>
+      ) : (
+        <b>{title}</b>
+      )}
+      {children}
+    </div>
+  )
+}
+
+function Switch(props: { title: string; note: string; checked: boolean; onChange: (on: boolean) => void }) {
+  const id = useId()
+  return (
+    <div className="set">
+      <label htmlFor={id}>
+        <b>{props.title}</b>
+        <br />
+        <span className="mute sm">{props.note}</span>
+      </label>
+      <input
+        className="sw"
+        type="checkbox"
+        role="switch"
+        aria-checked={props.checked}
+        id={id}
+        checked={props.checked}
+        onChange={(e) => props.onChange(e.target.checked)}
+      />
+    </div>
+  )
+}
+
+export function Settings() {
+  const me = useQuery(queries.me).data
+  const settings = useSettings()
+  const navigate = useNavigate()
+  const nickname = useNickname(me?.nickname ?? '')
+  const [avatarId, setAvatarId] = useState(me?.avatarId ?? 0)
+  const [deleting, setDeleting] = useState(false)
+  const save = useMutation({
+    mutationFn: () => api.updateProfile(nickname.value, avatarId),
+    onSuccess: (next) => {
+      queryClient.setQueryData(queries.me.queryKey, next)
+      toast('check', 'Профиль сохранён')
+    },
+    onError: nickname.fail,
+  })
+  const failure = save.isError ? failureOf(save.error).code : null
+  const signOut = useMutation({
+    mutationFn: api.signOut,
+    onSuccess: async () => {
+      forget()
+      await navigate({ to: '/login' })
+      queryClient.clear()
+    },
+    onError: (e) => toast('alert', textOf(e)),
+  })
+  return (
+    <Shell section="profile">
+      <main className="main">
+        <h1>Настройки</h1>
+        <Tabs at="/profile/settings" />
+        <div className="two">
+          <div className="col" style={{ gap: 36 }}>
+            <section>
+              <form
+                className="col"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (nickname.valid) return save.mutate()
+                  nickname.reject()
+                  focusInvalid(e.currentTarget)
+                }}
+              >
+                <h2>Профиль</h2>
+                {failure && failure !== 'NICKNAME_TAKEN' && failure !== 'VALIDATION_FAILED' && (
+                  <Alert>{errorText(failure)}</Alert>
+                )}
+                <NicknameField state={nickname} />
+                <AvatarPicker value={avatarId} onChange={setAvatarId} />
+                <Button
+                  type="submit"
+                  style={{ alignSelf: 'flex-start' }}
+                  busy={save.isPending}
+                  busyLabel="Сохраняем"
+                >
+                  Сохранить
+                </Button>
+              </form>
+            </section>
+            <section className="col" style={{ gap: 4 }}>
+              <h2>Игра</h2>
+              <Switch
+                title="Звук костей"
+                note="Стук при каждом ходе"
+                checked={settings.sound}
+                onChange={(sound) => settings.set({ sound })}
+              />
+              <Switch
+                title="Подсветка ходов"
+                note="Показывать кости, которые подходят"
+                checked={settings.hints}
+                onChange={(hints) => settings.set({ hints })}
+              />
+              <Switch
+                title="Цветные точки"
+                note="Свой цвет для каждого числа"
+                checked={settings.colorDots}
+                onChange={(colorDots) => settings.set({ colorDots })}
+              />
+              <Switch
+                title="Чат с соперниками"
+                note="Если выключить, сообщения не придут"
+                checked={settings.chat}
+                onChange={(chat) => settings.set({ chat })}
+              />
+            </section>
+          </div>
+          <section className="panel col" style={{ gap: 4 }}>
+            <h2>Аккаунт</h2>
+            <Row title="Почта" note={me?.email} />
+            <Row title="Пароль">
+              <Link to="/forgot" style={{ padding: '10px 0' }}>
+                Сменить
+              </Link>
+            </Row>
+            <Row title="Выйти на этом устройстве">
+              <button
+                type="button"
+                className="link"
+                style={{ padding: '10px 0' }}
+                disabled={signOut.isPending}
+                onClick={() => signOut.mutate()}
+              >
+                Выйти
+              </button>
+            </Row>
+            <Row title="Удалить аккаунт">
+              <button
+                type="button"
+                className="link"
+                style={{ padding: '10px 0', color: 'var(--err)' }}
+                onClick={() => setDeleting(true)}
+              >
+                Удалить
+              </button>
+            </Row>
+          </section>
+        </div>
+      </main>
+      {deleting && <DeleteDialog balance={me?.balance ?? 0} onClose={() => setDeleting(false)} />}
+    </Shell>
+  )
+}
+
+function forget() {
+  signedIn.set(false)
+  disconnect()
+}
+
+function DeleteDialog({ balance, onClose }: { balance: number; onClose: () => void }) {
+  const navigate = useNavigate()
+  const [password, setPassword] = useState('')
+  const [missing, setMissing] = useState(false)
+  const remove = useMutation({
+    mutationFn: () => api.deleteAccount(password),
+    onSuccess: async () => {
+      forget()
+      await navigate({ to: '/' })
+      queryClient.clear()
+      toast('check', 'Аккаунт удалён')
+    },
+  })
+  const failure = remove.error && failureOf(remove.error)
+  const wrong = missing ? 'Введите пароль' : failure?.fields.password
+  return (
+    <Dialog label="Удалить аккаунт" onClose={onClose}>
+      <h2>Удалить аккаунт?</h2>
+      <p>Пропадут {money(balance)} монет, рейтинг и история партий. Восстановить их не получится.</p>
+      {failure && !wrong && (
+        <Alert>
+          {failure.code === 'ALREADY_IN_MATCH' ? 'Сначала закончите партию' : errorText(failure.code)}
+        </Alert>
+      )}
+      <form
+        noValidate
+        className="col"
+        style={{ gap: 20 }}
+        onSubmit={(e) => {
+          e.preventDefault()
+          setMissing(!password)
+          if (password) remove.mutate()
+          else focusInvalid(e.currentTarget)
+        }}
+      >
+        <Field
+          label="Пароль для подтверждения"
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          data-autofocus
+          value={password}
+          error={wrong}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            setMissing(false)
+            remove.reset()
+          }}
+        />
+        <div className="acts">
+          <button type="button" className="b out" onClick={onClose}>
+            Оставить
+          </button>
+          <Button
+            type="submit"
+            style={{ background: 'var(--err)' }}
+            busy={remove.isPending}
+            busyLabel="Удаляем"
+          >
+            Удалить навсегда
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}

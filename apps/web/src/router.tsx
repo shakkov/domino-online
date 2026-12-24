@@ -1,0 +1,213 @@
+import { APP_NAME, STAKES } from '@domino/contracts'
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  type ParsedLocation,
+  redirect,
+  useRouterState,
+} from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { connect } from './features/match/socket.ts'
+import { failureOf, queries, queryClient } from './lib/api.ts'
+import { pendingEmail, returnTo, signedIn } from './lib/session.ts'
+import { useSettings } from './lib/settings.ts'
+import { clearToast, useNotice } from './lib/toast.ts'
+import { Code, Forgot, Login, Onboard, Reset, SignUp } from './routes/auth.tsx'
+import { NotFound, ServerError } from './routes/errors.tsx'
+import { FairCheck, MatchDetail } from './routes/history.tsx'
+import { Landing } from './routes/landing.tsx'
+import { Lobby, LobbyLoading } from './routes/lobby.tsx'
+import { Match } from './routes/match.tsx'
+import { History, Profile, Settings } from './routes/profile.tsx'
+import { Room, RoomJoin, RoomNew } from './routes/rooms.tsx'
+import { Rules } from './routes/rules.tsx'
+import { Search } from './routes/search.tsx'
+import { Topup, Wallet } from './routes/wallet.tsx'
+import { Icon } from './ui/icons.tsx'
+import { CoinIcon, Toast } from './ui/ui.tsx'
+
+function Root() {
+  const colorDots = useSettings((s) => s.colorDots)
+  const notice = useNotice((s) => s.notice)
+  const title = useRouterState({ select: (s) => s.matches.at(-1)?.staticData.title })
+  useEffect(() => {
+    document.title = title ? `${title} · ${APP_NAME}` : `${APP_NAME}: домино онлайн`
+  }, [title])
+  return (
+    <div className={`z ${colorDots ? '' : 'mono'}`}>
+      <Outlet />
+      {notice && (
+        <Toast
+          key={notice.id}
+          icon={notice.icon === 'coin' ? <CoinIcon size={24} /> : <Icon name={notice.icon} />}
+          onDone={clearToast}
+        >
+          {notice.text}
+        </Toast>
+      )}
+    </div>
+  )
+}
+
+/** Профиль игрока или переход ко входу. Сбой связи всплывает и показывает экран ServerError. */
+async function requireMe(location: ParsedLocation) {
+  try {
+    const me = await queryClient.ensureQueryData(queries.me)
+    signedIn.set(true)
+    return me
+  } catch (e) {
+    if (failureOf(e).code !== 'UNAUTHORIZED') throw e
+    signedIn.set(false)
+    returnTo.set(location.pathname)
+    throw redirect({ to: '/login' })
+  }
+}
+
+/** Кто уже вошёл, тому экраны входа не нужны. */
+async function skipIfSignedIn() {
+  if (!signedIn.get()) return
+  const me = await queryClient.ensureQueryData(queries.me).catch(() => null)
+  if (me) throw redirect({ to: '/lobby' })
+  signedIn.set(false)
+}
+
+const root = createRootRoute({ component: Root, notFoundComponent: NotFound, errorComponent: ServerError })
+const guest = { getParentRoute: () => root, beforeLoad: skipIfSignedIn }
+
+const app = createRoute({
+  getParentRoute: () => root,
+  id: 'app',
+  beforeLoad: async ({ location }) => {
+    const me = await requireMe(location)
+    if (!me.nickname) throw redirect({ to: '/onboard' })
+    connect()
+  },
+  pendingComponent: LobbyLoading,
+  pendingMs: 200,
+})
+const inApp = { getParentRoute: () => app }
+
+const routes = [
+  createRoute({ ...guest, path: '/', component: Landing }),
+  createRoute({ ...guest, path: '/signup', component: SignUp, staticData: { title: 'Регистрация' } }),
+  createRoute({
+    ...guest,
+    path: '/login',
+    component: Login,
+    staticData: { title: 'Вход' },
+    validateSearch: (s: Record<string, unknown>): { expired?: true } => (s.expired ? { expired: true } : {}),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/code',
+    component: Code,
+    staticData: { title: 'Код из письма' },
+    beforeLoad: () => {
+      if (!pendingEmail.get()) throw redirect({ to: '/signup' })
+    },
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/onboard',
+    component: Onboard,
+    staticData: { title: 'Ник и аватар' },
+    beforeLoad: async ({ location }) => {
+      if ((await requireMe(location)).nickname) throw redirect({ to: '/lobby' })
+    },
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/forgot',
+    component: Forgot,
+    staticData: { title: 'Сброс пароля' },
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/reset',
+    component: Reset,
+    staticData: { title: 'Новый пароль' },
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/rules',
+    component: Rules,
+    staticData: { title: 'Правила игры' },
+    beforeLoad: async () => {
+      if (signedIn.get()) await queryClient.ensureQueryData(queries.me).catch(() => null)
+    },
+  }),
+  app.addChildren([
+    createRoute({ ...inApp, path: '/lobby', component: Lobby, staticData: { title: 'Лобби' } }),
+    createRoute({
+      ...inApp,
+      path: '/search',
+      component: Search,
+      staticData: { title: 'Поиск соперника' },
+      validateSearch: (s: Record<string, unknown>): { stake: number } => ({
+        stake: STAKES.find((x) => x === Number(s.stake)) ?? STAKES[0],
+      }),
+    }),
+    createRoute({
+      ...inApp,
+      path: '/room/new',
+      component: RoomNew,
+      staticData: { title: 'Комната для друга' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/room/join',
+      component: () => <RoomJoin />,
+      staticData: { title: 'Войти по коду' },
+    }),
+    createRoute({ ...inApp, path: '/room/$code', component: Room, staticData: { title: 'Комната' } }),
+    createRoute({ ...inApp, path: '/match/$id', component: Match, staticData: { title: 'Партия' } }),
+    createRoute({ ...inApp, path: '/wallet', component: Wallet, staticData: { title: 'Кошелёк' } }),
+    createRoute({
+      ...inApp,
+      path: '/wallet/topup',
+      component: Topup,
+      staticData: { title: 'Пополнение' },
+      // simulate=fail показывает сбой пополнения там, где сервер это разрешает.
+      validateSearch: (s: Record<string, unknown>): { simulate?: 'fail' } =>
+        s.simulate === 'fail' ? { simulate: 'fail' } : {},
+    }),
+    createRoute({ ...inApp, path: '/profile', component: Profile, staticData: { title: 'Кабинет' } }),
+    createRoute({ ...inApp, path: '/profile/history', component: History, staticData: { title: 'Партии' } }),
+    createRoute({
+      ...inApp,
+      path: '/profile/history/$id',
+      component: MatchDetail,
+      staticData: { title: 'Разбор партии' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/profile/history/$id/fair',
+      component: FairCheck,
+      staticData: { title: 'Проверка раздачи' },
+    }),
+    createRoute({
+      ...inApp,
+      path: '/profile/settings',
+      component: Settings,
+      staticData: { title: 'Настройки' },
+    }),
+  ]),
+] as const
+
+export const router = createRouter({
+  routeTree: root.addChildren(routes),
+  defaultPreload: false,
+  scrollRestoration: true,
+  defaultErrorComponent: ServerError,
+})
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+  interface StaticDataRouteOption {
+    title?: string
+  }
+}

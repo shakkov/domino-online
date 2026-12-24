@@ -1,0 +1,97 @@
+import { expect, test } from '@playwright/test'
+import { balanceOf, newPlayer, playOut } from './player.ts'
+
+test('двое находят друг друга, играют до конца, банк и рейтинг сходятся', async ({ browser }) => {
+  const [a, b] = await Promise.all([newPlayer(browser), newPlayer(browser, { width: 390, height: 844 })])
+  expect(await balanceOf(a.page)).toBe(1000)
+
+  await a.page.goto('/wallet/topup')
+  await a.page.getByRole('button', { name: 'Добавить 1 000 монет' }).click()
+  await expect(a.page.getByText('Теперь на счёте 2 000')).toBeVisible()
+  await a.page.getByRole('link', { name: 'Играть' }).last().click()
+
+  for (const { page } of [a, b]) {
+    await page.goto('/lobby')
+    await page.locator('.st', { hasText: '100' }).first().click()
+    await page.getByRole('button', { name: 'Найти соперника' }).click()
+  }
+  for (const { page } of [a, b])
+    await expect(page.getByRole('heading', { name: 'Соперник найден' })).toBeVisible()
+  await expect(a.page.getByText(b.nickname)).toBeVisible()
+  for (const { page } of [a, b]) await expect(page.locator('.bone')).toHaveCount(7)
+
+  await a.page.getByLabel('Сообщение').fill('Привет!')
+  await a.page.getByLabel('Сообщение').press('Enter')
+  await b.page.getByRole('button', { name: /^Чат/ }).click()
+  await expect(b.page.getByRole('dialog', { name: 'Чат' }).getByText('Привет!')).toBeVisible()
+  await b.page.keyboard.press('Escape')
+
+  await playOut(a.page, b.page)
+  const [mine, theirs] = [await balanceAfter(a.page), await balanceAfter(b.page)]
+  expect(mine + theirs).toBe(3000)
+  expect([2000, 1900, 2100]).toContain(mine)
+
+  // Проверка раздачи считается в браузере и видит оба числа.
+  await a.page
+    .getByRole('link', { name: /соперник|P_/ })
+    .first()
+    .waitFor()
+  await a.page.locator('.li a').first().click()
+  await a.page.getByRole('link', { name: 'Проверить раздачу' }).click()
+  await expect(a.page.getByRole('heading', { name: 'Раздача честная' })).toBeVisible()
+
+  async function balanceAfter(page: typeof a.page) {
+    await page.getByRole('dialog').getByRole('link', { name: 'В лобби' }).click()
+    await expect(page.getByRole('heading', { name: 'Последние партии' })).toBeVisible()
+    return balanceOf(page)
+  }
+})
+
+test('комната по ссылке, сдача и реванш', async ({ browser }) => {
+  const [host, friend] = await Promise.all([newPlayer(browser), newPlayer(browser)])
+  await host.page.getByRole('link', { name: /Комната для друга/ }).click()
+  await host.page.getByRole('button', { name: 'Открыть комнату' }).click()
+  await expect(host.page.getByRole('heading', { name: 'Ждём друга' })).toBeVisible()
+  await friend.page.goto(new URL(host.page.url()).pathname)
+  await friend.page.getByRole('button', { name: 'Сесть за стол' }).click()
+  for (const { page } of [host, friend]) await expect(page.locator('.bone')).toHaveCount(7)
+
+  await expect(host.page.getByRole('status').getByText('Начинаем через')).toBeHidden()
+  await host.page.getByRole('button', { name: 'Сдаться' }).click()
+  await host.page.getByRole('dialog').getByRole('button', { name: 'Сдаться' }).click()
+  await expect(friend.page.getByText('Соперник сдался')).toBeVisible()
+  await expect(friend.page.getByText('+100')).toBeVisible()
+
+  await host.page.getByRole('button', { name: 'Реванш, ставка 100' }).click()
+  await expect(host.page.getByRole('button', { name: /Ждём ответ/ })).toBeVisible()
+  await friend.page.getByRole('button', { name: 'Играть реванш' }).click()
+  const found = ({ page }: typeof host) =>
+    expect(page.getByRole('heading', { name: 'Соперник найден' })).toBeVisible()
+  await Promise.all([found(host), found(friend)])
+  for (const { page } of [host, friend]) await expect(page.locator('.bone')).toHaveCount(7)
+})
+
+test('обрыв связи: соперник видит отсчёт, игрок возвращается за стол', async ({ browser }) => {
+  const [a, b] = await Promise.all([newPlayer(browser), newPlayer(browser)])
+  for (const { page } of [a, b]) await page.getByRole('button', { name: 'Найти соперника' }).click()
+  for (const { page } of [a, b]) await expect(page.locator('.bone')).toHaveCount(7)
+  await a.page.close()
+  await expect(b.page.getByText('Нет связи')).toBeVisible()
+  const back = await a.page.context().newPage()
+  await back.goto('/lobby')
+  await expect(back.getByText(/ещё идёт/)).toBeVisible()
+  await back.getByRole('link', { name: 'Вернуться за стол' }).click()
+  await expect(back.locator('.bone').first()).toBeVisible()
+  await expect(b.page.getByText('Нет связи')).toBeHidden()
+})
+
+test('партия с ботом до конца', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  await page.getByRole('button', { name: /Партия с ботом/ }).click()
+  await expect(page.locator('.bone')).toHaveCount(7)
+  await playOut(page)
+  await expect(page.getByText('Без ставки и рейтинга')).toBeVisible()
+  await page.getByRole('link', { name: 'Проверить раздачу' }).click()
+  await expect(page.getByRole('heading', { name: 'Раздача честная' })).toBeVisible()
+  await expect(page.getByText('У бота числа нет.')).toBeVisible()
+})

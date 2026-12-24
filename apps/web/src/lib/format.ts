@@ -1,0 +1,43 @@
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** 1000 → «1 000» с неразрывным пробелом. */
+export const money = (n: number) =>
+  String(Math.abs(n))
+    .replace(/\B(?=(\d{3})+$)/g, '\u00a0')
+    .replace(/^/, n < 0 ? '−' : '')
+export const signed = (n: number) => (n > 0 ? `+${money(n)}` : money(n))
+
+export const clock = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function plural(n: number, one: string, few: string, many: string) {
+  const d = Math.abs(n) % 100
+  const last = d % 10
+  if (d > 10 && d < 20) return many
+  return last === 1 ? one : last > 1 && last < 5 ? few : many
+}
+
+const time = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' })
+const day = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' })
+const fullDay = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric' })
+
+export const longDate = (iso: string) => fullDay.format(new Date(iso)).replace(/\s*г\.$/, '')
+
+/** «Сегодня, 14:20», «Вчера, 21:07», «23 декабря, 20:31». */
+export function when(iso: string, now = new Date()) {
+  const date = new Date(iso)
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const days = Math.floor((midnight.getTime() - date.getTime()) / 86_400_000) + 1
+  const name =
+    date >= midnight
+      ? 'Сегодня'
+      : days <= 1
+        ? 'Вчера'
+        : date.getFullYear() === now.getFullYear()
+          ? day.format(date)
+          : longDate(iso)
+  return `${name}, ${time.format(date)}`
+}
+export const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)

@@ -1,0 +1,62 @@
+import type {
+  ChatMessage,
+  MatchFinished,
+  MatchFound,
+  PlayerView,
+  Presence,
+  QueueStatus,
+  RematchState,
+  ServerEvents,
+} from '@domino/contracts'
+import { create } from 'zustand'
+
+export type RoomUpdate = Parameters<ServerEvents['room:updated']>[0]
+type Live = {
+  /** null, пока соединения ещё не было. */
+  online: boolean | null
+  offlineSince: number | null
+  /** Насколько часы сервера впереди часов браузера. */
+  offset: number
+  queue: (QueueStatus & { receivedAt: number }) | null
+  found: MatchFound | null
+  view: PlayerView | null
+  presence: Presence | null
+  finished: MatchFinished | null
+  finishedAt: number
+  cancelled: { matchId: string; refund: number } | null
+  rematch: RematchState | null
+  chat: ChatMessage[]
+  unread: number
+  room: RoomUpdate | null
+}
+
+const empty: Live = {
+  online: null,
+  offlineSince: null,
+  offset: 0,
+  queue: null,
+  found: null,
+  view: null,
+  presence: null,
+  finished: null,
+  finishedAt: 0,
+  cancelled: null,
+  rematch: null,
+  chat: [],
+  unread: 0,
+  room: null,
+}
+
+export const useLive = create<Live>()(() => empty)
+export const live = {
+  get: useLive.getState,
+  set: useLive.setState,
+  reset: () => useLive.setState(empty),
+  /** Партия, которая ещё идёт. */
+  activeId: () => {
+    const s = useLive.getState()
+    const id = s.found?.matchId
+    return id && s.finished?.matchId !== id && s.cancelled?.matchId !== id ? id : null
+  },
+}
+export const serverTime = (offset: number, now: number) => now + offset

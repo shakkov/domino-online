@@ -1,0 +1,24 @@
+{
+  "name": "domino-online",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @domino/server --filter @domino/web dev",
+    "build": "pnpm --filter @domino/web build",
+    "start": "node apps/server/src/main.ts",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r --filter './packages/*' --filter './apps/*' test",
+    "e2e": "pnpm --filter @domino/e2e e2e",
+    "db:generate": "pnpm --filter @domino/server db:generate",
+    "services": "docker compose up -d --wait"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12"
+  }
+}

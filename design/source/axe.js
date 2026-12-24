@@ -1,0 +1,5 @@
+const {chromium}=require('/opt/node22/lib/node_modules/playwright');const S=[...require('./extra.js'),...require('./screens.js')];
+(async()=>{const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});const jobs=S.flatMap(s=>s.single?[[s,s.w]]:[[s,1440],[s,390]]);const agg={};
+await Promise.all([0,1,2,3].map(async()=>{while(jobs.length){const[s,w]=jobs.shift();const p=await b.newPage({viewport:{width:w,height:900}});await p.route(/^https/,r=>r.abort());await p.goto('file://'+__dirname+'/html/'+s.id+'.html');await p.addScriptTag({path:'/tmp/axe/package/axe.min.js'});
+const r=await p.evaluate(()=>{const ex=document.querySelector('.ov')?{include:['.ov']}:document;return axe.run(ex,{runOnly:['wcag2a','wcag2aa','wcag22aa']})});for(const v of r.violations)for(const n of v.nodes){const k=v.id+' '+n.html.slice(0,90)+' '+(n.any[0]?.data?.contrastRatio||'');(agg[k]=agg[k]||[]).push(s.id+w)}await p.close()}}));
+for(const k in agg)console.log(k,'×'+agg[k].length,agg[k][0]);console.log('done');await b.close()})();

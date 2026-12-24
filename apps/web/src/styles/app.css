@@ -1,0 +1,185 @@
+/* Дополнения к ui.css: то, чего нет в статичных макетах. Сам ui.css держим копией из design/. */
+body {
+  margin: 0;
+}
+.z button {
+  font-family: inherit;
+}
+.z .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--act);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.z .link:hover {
+  color: var(--act-d);
+}
+.z .b[aria-busy="true"] {
+  cursor: progress;
+}
+.z [hidden] {
+  display: none !important;
+}
+/* Диалоги открываются поверх всей страницы, а не её длины */
+.z dialog.ov {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  align-items: safe center;
+}
+.z dialog.ov:not([open]) {
+  display: none;
+}
+.z dialog.ov::backdrop {
+  background: transparent;
+}
+.z dialog.ov .dlg {
+  animation: dlg 0.22s ease-out;
+}
+@keyframes dlg {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.z .toast {
+  position: fixed;
+  inset: 20px auto auto 50%;
+  margin: 0;
+  border: 0;
+}
+/* Цветные точки выключены в настройках */
+.mono .pip {
+  fill: #0e1747;
+}
+/* Код из письма: одно настоящее поле поверх шести клеток, чтобы работали вставка и подсказка почты */
+.z .code {
+  position: relative;
+}
+.z .code > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+.z .code span.in {
+  display: grid;
+  place-items: center;
+}
+.z .code > input:not(:focus) ~ .is-focus {
+  outline: 0;
+  border-color: var(--field);
+}
+/* Партия */
+.z .game {
+  height: 100dvh;
+}
+.z .tm.spend small {
+  display: inline;
+}
+.z .ghost {
+  cursor: pointer;
+  outline: none;
+}
+.z .ghost:hover rect,
+.z .ghost.aim rect {
+  fill-opacity: 0.34;
+  stroke-width: 5;
+}
+.z .bone.plain {
+  cursor: pointer;
+}
+.z .bone .fly {
+  display: block;
+}
+.z .side section {
+  min-height: 0;
+}
+.z .side ol {
+  overflow: auto;
+  max-height: 104px;
+}
+.z .side .msgs {
+  overflow: auto;
+  justify-content: flex-start;
+}
+.z .side .msgs > :first-child {
+  margin-top: auto;
+}
+.z .ms {
+  overflow-wrap: anywhere;
+}
+.z .dlg .msgs {
+  max-height: 40dvh;
+  overflow: auto;
+  justify-content: flex-start;
+}
+.z .dot {
+  position: relative;
+}
+.z .dot::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--saf);
+}
+.z .off {
+  position: relative;
+}
+.z .off::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  border-top: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+@container z (max-width: 720px) {
+  .z dialog.ov {
+    align-items: safe flex-end;
+  }
+  .z .app .main {
+    padding-bottom: 32px;
+  }
+}
+@media (max-height: 780px) {
+  .z .game {
+    min-height: 600px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .z dialog.ov .dlg {
+    animation: none;
+  }
+}
+.z .b.sec.white {
+  background: #fff;
+}
+.z button.way {
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

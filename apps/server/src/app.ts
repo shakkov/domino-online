@@ -1,0 +1,345 @@
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import {
+  createRoomSchema,
+  deleteAccountSchema,
+  matchResultFilter,
+  nicknameSchema,
+  profilePatchSchema,
+  roomCodeSchema,
+  topupSchema,
+  walletKindFilter,
+} from '@domino/contracts'
+import helmet from '@fastify/helmet'
+import rateLimit from '@fastify/rate-limit'
+import fastifyStatic from '@fastify/static'
+import { and, gt, inArray, sql } from 'drizzle-orm'
+import Fastify, { type FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import type { Config } from './config.ts'
+import { openDb } from './db/index.ts'
+import { session } from './db/schema.ts'
+import { AppError } from './errors.ts'
+import { Limiter } from './limiter.ts'
+import { loggerOptions } from './log.ts'
+import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
+import { type Mailer, smtpMailer } from './modules/auth/mailer.ts'
+import { authRoutes } from './modules/auth/routes.ts'
+import { Chat } from './modules/chat/chat.ts'
+import { History } from './modules/match/history.ts'
+import { Matches } from './modules/match/match.ts'
+import { Rematches } from './modules/match/rematch.ts'
+import { defaultTiming, type Timing } from './modules/match/timing.ts'
+import { Matchmaking } from './modules/matchmaking/matchmaking.ts'
+import { Profiles } from './modules/profile/profile.ts'
+import { Rooms } from './modules/rooms/rooms.ts'
+import { Wallet } from './modules/wallet/wallet.ts'
+import { Realtime } from './realtime/realtime.ts'
+
+const WEB_ROOT = fileURLToPath(new URL('../../web/dist', import.meta.url))
+type Options = { mailer?: Mailer; logger?: boolean; timing?: Partial<Timing>; sessionCheckMs?: number }
+
+/** Проверяет вход по схеме и называет поля, которые не подошли. */
+function parse<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
+  const result = schema.safeParse(data)
+  if (result.success) return result.data
+  const fields = Object.fromEntries(result.error.issues.map((i) => [i.path.join('.') || 'value', i.message]))
+  throw new AppError('VALIDATION_FAILED', { fields })
+}
+
+export async function buildApp(config: Config, options: Options = {}) {
+  const app = Fastify({
+    logger: options.logger === false ? false : loggerOptions,
+    trustProxy: config.TRUSTED_PROXIES.length ? config.TRUSTED_PROXIES : false,
+    bodyLimit: 16 * 1024,
+  })
+  // Простая форма с чужого сайта шлёт text/plain без проверки CORS. Принимаем только JSON.
+  app.removeContentTypeParser('text/plain')
+  const log = app.log
+  const { db, pool } = openDb(config.DATABASE_URL)
+  pool.on('error', (err) => log.error({ err }, 'database connection lost'))
+
+  const rt = new Realtime()
+  const mailer = options.mailer ?? smtpMailer(config.SMTP_URL, config.MAIL_FROM)
+  const auth = createAuth(config, db, mailer, (ended) => rt.endSession(ended.id))
+  const wallet = new Wallet(db)
+  const profiles = new Profiles(db, wallet)
+  const timing = { ...defaultTiming, ...options.timing }
+  const matches = new Matches(db, wallet, rt, log, timing)
+  const rematches = new Rematches(matches, wallet, rt, log, timing)
+  const queue = new Matchmaking(matches, profiles, wallet, rt, log)
+  const rooms = new Rooms(db, matches, profiles, wallet, rt, log)
+  const history = new History(db)
+  const chat = new Chat(db, matches, rt)
+  const logFailure = (message: string) => (err: unknown) => log.error({ err }, message)
+
+  matches.setHooks({
+    onCreated(userIds) {
+      for (const id of userIds) {
+        queue.drop(id)
+        rematches.leave(id)
+        rooms.closeOwn(id).catch(logFailure('room close failed'))
+      }
+    },
+    onFinished(match) {
+      rematches.open(match).catch(logFailure('rematch open failed'))
+    },
+  })
+
+  // ---- общие правила HTTP
+
+  const secure = config.APP_URL.startsWith('https:')
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+        fontSrc: ["'self'"],
+        connectSrc: ["'self'", config.APP_URL.replace(/^http/, 'ws')],
+        objectSrc: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'same-origin' },
+    hsts: secure ? { maxAge: 365 * 24 * 60 * 60, includeSubDomains: false } : false,
+  })
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: () => new AppError('RATE_LIMITED'),
+  })
+  app.setErrorHandler((error, _req, reply) => {
+    if (error instanceof AppError) {
+      return reply
+        .status(error.status)
+        .send({ code: error.code, message: error.code, ...(error.fields ? { fields: error.fields } : {}) })
+    }
+    const status = (error as { statusCode?: number }).statusCode ?? 500
+    if (status < 500)
+      return reply.status(status).send({ code: 'VALIDATION_FAILED', message: 'Некорректный запрос' })
+    log.error({ err: error }, 'request failed')
+    return reply.status(500).send({ code: 'INTERNAL', message: 'Внутренняя ошибка' })
+  })
+  app.addHook('onRequest', async (req, reply) => {
+    if (secure && config.TRUSTED_PROXIES.length && req.protocol === 'http' && req.url !== '/health') {
+      return reply.redirect(config.APP_URL + req.url, 308)
+    }
+    if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store')
+    // Менять данные может только наша страница. Браузер всегда ставит Origin в таких запросах.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin !== config.APP_URL) {
+      throw new AppError('FORBIDDEN')
+    }
+  })
+
+  const toHeaders = (req: FastifyRequest) => {
+    const headers = new Headers()
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (typeof value === 'string') headers.set(name, value)
+    }
+    headers.set(CLIENT_IP_HEADER, req.ip)
+    return headers
+  }
+  const account = async (req: FastifyRequest) => {
+    const found = await auth.api.getSession({ headers: toHeaders(req) })
+    if (!found) throw new AppError('UNAUTHORIZED')
+    return { id: found.user.id, email: found.user.email }
+  }
+  const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: 60_000 } } })
+  const pageQuery = z.object({ cursor: z.uuid().optional() })
+  // Код комнаты нельзя подобрать: десять проверок в минуту на игрока.
+  const codeChecks = new Limiter(10, 60_000)
+  const codeParam = (req: FastifyRequest, userId: string) => {
+    if (!codeChecks.take(userId)) throw new AppError('RATE_LIMITED')
+    const code = roomCodeSchema.safeParse((req.params as { code: string }).code)
+    if (!code.success) throw new AppError('ROOM_NOT_FOUND')
+    return code.data
+  }
+
+  // ---- адреса
+
+  app.get('/health', async (_req, reply) => {
+    try {
+      await db.execute(sql`select 1`)
+      return { ok: true }
+    } catch {
+      return reply.status(503).send({ ok: false })
+    }
+  })
+
+  authRoutes({ app, auth, db, config, toHeaders })
+
+  app.get('/api/me', async (req) => profiles.me(await account(req)))
+  app.patch('/api/me/profile', async (req) => {
+    const me = await account(req)
+    await profiles.update(me.id, parse(profilePatchSchema, req.body))
+    return profiles.me(me)
+  })
+  app.delete('/api/me', perMinute(5), async (req) => {
+    const me = await account(req)
+    const { password } = parse(deleteAccountSchema, req.body)
+    if (matches.isPlaying(me.id)) throw new AppError('ALREADY_IN_MATCH')
+    if (!(await profiles.checkPassword(auth, me.id, password))) {
+      throw new AppError('VALIDATION_FAILED', { fields: { password: 'Пароль не подошёл' } })
+    }
+    queue.leave(me.id)
+    rematches.leave(me.id)
+    await rooms.closeOwn(me.id)
+    await profiles.remove(me.id)
+    rt.endUser(me.id)
+    chat.forget(me.id)
+    return { ok: true }
+  })
+  app.get('/api/me/stats', async (req) => profiles.stats((await account(req)).id))
+  app.get('/api/me/matches', async (req) => {
+    const me = await account(req)
+    const q = parse(pageQuery.extend({ result: matchResultFilter.optional() }), req.query)
+    return history.list(me.id, q.result, q.cursor)
+  })
+  app.get('/api/nicknames/check', perMinute(30), async (req) => {
+    const me = await account(req)
+    const { value } = parse(z.object({ value: nicknameSchema }), req.query)
+    return { available: await profiles.nicknameFree(me.id, value) }
+  })
+  app.get('/api/matches/:id', async (req) => {
+    const me = await account(req)
+    const id = z.uuid().safeParse((req.params as { id: string }).id)
+    if (!id.success) throw new AppError('MATCH_NOT_FOUND')
+    return history.detail(me.id, id.data)
+  })
+  app.post('/api/matches/bot', perMinute(20), async (req) => {
+    const me = await account(req)
+    await profiles.ready(me.id)
+    return { matchId: await matches.create({ mode: 'bot', stake: 0, users: [me.id, null] }) }
+  })
+  app.get('/api/wallet/entries', async (req) => {
+    const me = await account(req)
+    const q = parse(pageQuery.extend({ kind: walletKindFilter.optional() }), req.query)
+    return wallet.entries(me.id, q.kind, q.cursor)
+  })
+  app.post('/api/topups', perMinute(10), async (req) => {
+    const me = await account(req)
+    const body = parse(topupSchema, req.body)
+    await profiles.ensure(me.id)
+    const fail = body.simulate === 'fail' && config.ALLOW_SIMULATED_FAILURES
+    const result = await wallet.topup(me.id, body.amount, body.clientKey, fail)
+    rt.send(me.id, 'wallet:balance', { balance: result.balance })
+    return result
+  })
+  app.post('/api/rooms', perMinute(20), async (req) => {
+    const me = await account(req)
+    const { stake } = parse(createRoomSchema, req.body)
+    const room = await rooms.create(me.id, stake)
+    queue.leave(me.id)
+    rematches.leave(me.id)
+    return room
+  })
+  app.get('/api/rooms/:code', async (req) => {
+    const me = await account(req)
+    return rooms.info(me.id, codeParam(req, me.id))
+  })
+  app.post('/api/rooms/:code/join', async (req) => {
+    const me = await account(req)
+    return { matchId: await rooms.join(me.id, codeParam(req, me.id)) }
+  })
+  app.delete('/api/rooms/:code', async (req) => {
+    const me = await account(req)
+    await rooms.close(me.id, codeParam(req, me.id))
+    return { ok: true }
+  })
+
+  // ---- клиент
+
+  const hasWeb = existsSync(WEB_ROOT)
+  if (hasWeb) {
+    await app.register(fastifyStatic, {
+      root: WEB_ROOT,
+      setHeaders(res, path) {
+        const hashed = path.includes('/assets/')
+        res.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache')
+      },
+    })
+  }
+  app.setNotFoundHandler((req, reply) => {
+    if (hasWeb && req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html')
+    return reply.status(404).send({ code: 'NOT_FOUND', message: 'Не найдено' })
+  })
+
+  // ---- сокеты
+
+  rt.attach(app.server, {
+    origin: config.APP_URL,
+    log,
+    async authenticate(cookie) {
+      const found = await auth.api.getSession({ headers: new Headers({ cookie }) })
+      return found && { userId: found.user.id, sessionId: found.session.id }
+    },
+    onOnline(userId, firstSocket) {
+      if (firstSocket) matches.setOnline(userId, true)
+      const matchId = matches.resend(userId)
+      if (matchId) chat.resend(userId, matchId).catch(logFailure('chat resend failed'))
+      matches.notifyCancelled(userId)
+      rematches.resend(userId)
+    },
+    onOffline(userId) {
+      queue.drop(userId)
+      rematches.leave(userId)
+      matches.setOnline(userId, false)
+      chat.forget(userId)
+    },
+    handlers: {
+      async 'queue:join'(userId, { stake }) {
+        await queue.join(userId, stake)
+        rematches.leave(userId)
+        await rooms.closeOwn(userId)
+      },
+      'queue:leave': (userId) => queue.leave(userId),
+      'match:seed': (userId, d) => matches.seed(userId, d.matchId, d.seed),
+      'match:play': (userId, d) => matches.play(userId, d.matchId, d.version, d.tile, d.end),
+      'match:draw': (userId, d) => matches.draw(userId, d.matchId, d.version),
+      'match:resign': (userId, d) => matches.resign(userId, d.matchId),
+      'rematch:offer': (userId, d) => rematches.offer(userId, d.matchId),
+      'rematch:cancel': (userId, d) => rematches.cancel(userId, d.matchId),
+      'rematch:decline': (userId, d) => rematches.decline(userId, d.matchId),
+      'chat:send': (userId, d) => chat.send(userId, d.matchId, d.text),
+    },
+  })
+
+  /** Сессия могла истечь или исчезнуть из базы в обход выхода. */
+  const checkSessions = async () => {
+    const open = rt.sessionIds()
+    if (!open.length) return
+    const alive = await db
+      .select({ id: session.id })
+      .from(session)
+      .where(and(inArray(session.id, open), gt(session.expiresAt, new Date())))
+    const ids = new Set(alive.map((s) => s.id))
+    for (const id of open) if (!ids.has(id)) rt.endSession(id)
+  }
+  const sessionTimer = setInterval(
+    () => void checkSessions().catch(logFailure('session check failed')),
+    options.sessionCheckMs ?? 60_000,
+  )
+
+  app.addHook('onReady', async () => {
+    await matches.restore()
+    queue.start()
+    rooms.start()
+  })
+  app.addHook('preClose', async () => {
+    clearInterval(sessionTimer)
+    queue.stop()
+    rooms.stop()
+    rematches.stop()
+    await matches.stop()
+    await rt.close()
+  })
+  app.addHook('onClose', async () => {
+    await pool.end()
+  })
+  return app
+}
