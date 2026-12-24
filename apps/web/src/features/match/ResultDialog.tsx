@@ -6,6 +6,7 @@ import { queries } from '../../lib/api.ts'
 import { textOf } from '../../lib/errors.ts'
 import { clock, money, signed } from '../../lib/format.ts'
 import { useNow } from '../../lib/hooks.ts'
+import { seeking } from '../../lib/session.ts'
 import { type Pair, Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { BorneOff, DicePlate } from '../../ui/nardy.tsx'
@@ -151,7 +152,7 @@ function Again({ result, opponent }: { result: MatchFinished; opponent: string }
 
   const search = () =>
     balance >= stake
-      ? navigate({ to: '/search', search: { game, stake }, state: { seek: true } })
+      ? navigate({ to: '/search', search: { game, stake }, state: { seek: seeking.start() } })
       : navigate({ to: '/lobby' })
   const closed = (note: ReactNode) => (
     <>

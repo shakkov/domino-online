@@ -49,7 +49,7 @@ export function Search() {
         return gone ? undefined : start()
       }
       toast('alert', errorText(code))
-      void navigate({ to: '/lobby' })
+      void navigate({ to: '/lobby', replace: true })
     }
     void start()
     return () => {
@@ -70,7 +70,7 @@ export function Search() {
     if (!left) return
     const timer = setTimeout(() => {
       if (reason) toast('alert', errorText(reason))
-      void navigate({ to: '/lobby' })
+      void navigate({ to: '/lobby', replace: true })
     }, 500)
     return () => clearTimeout(timer)
   }, [left, reason, navigate])
@@ -78,7 +78,7 @@ export function Search() {
   const waited = queue ? queue.waitedMs + now - queue.receivedAt : now - startedAt
   const time = clock(Math.floor(Math.max(0, waited) / 1000) * 1000)
   const range = queue?.range && `${queue.range[0]}–${queue.range[1]}`
-  const cancel = () => navigate({ to: '/lobby' })
+  const cancel = () => navigate({ to: '/lobby', replace: true })
   const near = queue && (
     <Near
       mine={{ game, stake }}
@@ -106,7 +106,7 @@ export function Search() {
           <h1>Подключаемся к серверу</h1>
           <p className="mute">Поиск продолжится сам, как только появится связь.</p>
         </div>
-        <Link className="b dk" to="/lobby">
+        <Link className="b dk" to="/lobby" replace>
           Отменить поиск
         </Link>
       </Stage>
@@ -126,13 +126,13 @@ export function Search() {
         {near}
         {bot.isError && <Alert>{textOf(bot.error)}</Alert>}
         <div className="col" style={{ gap: 10, width: '100%', maxWidth: 360 }}>
-          <Link className="b lt full" to="/lobby">
+          <Link className="b lt full" to="/lobby" replace>
             Сменить ставку
           </Link>
           <Button className="dk full" busy={bot.isPending} onClick={() => bot.mutate()}>
             Сыграть с ботом без ставки
           </Button>
-          <Link className="b dk full" to="/lobby">
+          <Link className="b dk full" to="/lobby" replace>
             Отменить поиск
           </Link>
         </div>
@@ -156,7 +156,7 @@ export function Search() {
         </p>
       </div>
       {near}
-      <Link className="b dk" to="/lobby">
+      <Link className="b dk" to="/lobby" replace>
         Отменить поиск
       </Link>
     </Stage>

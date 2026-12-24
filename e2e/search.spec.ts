@@ -40,7 +40,15 @@ test('своя ставка: разряды, границы, ошибка пос
   const field = own(page)
   await expect(field).toBeFocused()
   await expect(seek(page)).toBeDisabled()
-  await field.pressSequentially('9a9.9')
+  // Дробь и буквы не превращаются в другую сумму.
+  for (const wrong of ['99.5', '99,5', '1e3', '-60']) {
+    await field.fill(wrong)
+    await expect(field).toHaveValue(wrong)
+    await expect(page.getByText('Введите целое число монет, без точек и букв.')).toBeVisible()
+    await expect(seek(page)).toBeDisabled()
+  }
+  await field.fill('')
+  await field.pressSequentially('999')
   await expect(field).toHaveValue('999')
   await expect(page.locator('.bk')).toContainText('1 998')
   await expect(seek(page)).toBeEnabled()
@@ -93,4 +101,71 @@ test('комната на свою сумму', async ({ browser }) => {
   await dialog.locator('.oi input').fill('333')
   await dialog.getByRole('button', { name: 'Открыть комнату' }).click()
   await expect(page.getByText(/ставка 333/)).toBeVisible()
+})
+
+const searching = (page: Page) => page.getByRole('heading', { name: 'Ищем соперника' })
+/** Куда бы ни привела история, поиск без кнопки не начинается: сервер о нём не узнаёт. */
+function countJoins(page: Page) {
+  const joins = { count: 0 }
+  page.on('websocket', (ws) =>
+    ws.on('framesent', (f) => {
+      if (String(f.payload).includes('"queue:join"')) joins.count++
+    }),
+  )
+  return joins
+}
+
+test('«Назад» и «Вперёд» после отмены поиска его не возобновляют', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  const joins = countJoins(page)
+  await page.reload()
+  await search(page, 'Домино', 137)
+  // Обновление страницы продолжает поиск.
+  await page.reload()
+  await expect(searching(page)).toBeVisible()
+  await expect.poll(() => joins.count).toBe(2)
+  await page.getByRole('link', { name: 'Отменить поиск' }).click()
+  await expect(page).toHaveURL(/\/lobby/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/lobby/)
+  await page.goForward()
+  await expect(page).toHaveURL(/\/lobby/)
+
+  // Ушёл прямо из поиска кнопкой браузера и вернулся вперёд.
+  await search(page, 'Домино', 139)
+  await expect.poll(() => joins.count).toBe(3)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/lobby/)
+  await page.goForward()
+  await expect(page).toHaveURL(/\/lobby\?stake=139/)
+
+  // Ушёл из поиска на другую страницу по адресу и вернулся назад.
+  await search(page, 'Домино', 141)
+  await expect.poll(() => joins.count).toBe(4)
+  await page.goto('/rules')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/lobby\?stake=141/)
+  await expect(seek(page)).toBeEnabled()
+  await page.waitForTimeout(1_000)
+  expect(joins.count).toBe(4)
+})
+
+test('«Назад» после партии не ищет соперника снова', async ({ browser }) => {
+  const [a, b] = await Promise.all([newPlayer(browser), newPlayer(browser)])
+  const joins = countJoins(a.page)
+  await a.page.reload()
+  await Promise.all([search(a.page, 'Домино', 211), search(b.page, 'Домино', 211)])
+  for (const { page } of [a, b]) await expect(page).toHaveURL(/\/match\//)
+  await b.page.getByRole('button', { name: 'Сдаться' }).first().click()
+  await b.page.getByRole('dialog').getByRole('button', { name: 'Сдаться' }).click()
+  const result = a.page.getByRole('dialog', { name: 'Итог партии' })
+  await expect(result).toBeVisible()
+  await result.getByRole('link', { name: 'В лобби' }).click()
+  await expect(a.page).toHaveURL(/\/lobby/)
+  await a.page.goBack()
+  await expect(a.page).not.toHaveURL(/\/lobby/)
+  await a.page.goBack()
+  await expect(a.page).toHaveURL(/\/lobby/)
+  await a.page.waitForTimeout(1_000)
+  expect(joins.count).toBe(1)
 })

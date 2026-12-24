@@ -12,7 +12,7 @@ import { useEffect } from 'react'
 import { connect } from './features/match/socket.ts'
 import { freshCode } from './features/profile/recovery.tsx'
 import { failureOf, queries, queryClient } from './lib/api.ts'
-import { returnTo, signedIn } from './lib/session.ts'
+import { returnTo, seeking, signedIn } from './lib/session.ts'
 import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
 import { Forgot, Login, Onboard, SaveCode, SignUp } from './routes/auth.tsx'
@@ -162,7 +162,7 @@ const routes = [
       }),
       // Поиск начинает только кнопка: чужая ссылка не должна посадить за стол с крупной ставкой.
       beforeLoad: ({ search: { game, stake }, location }) => {
-        if (stake && location.state.seek) return
+        if (stake && seeking.is(location.state.seek)) return
         if (stake) useSettings.getState().set({ game })
         throw redirect({ to: '/lobby', search: stake ? { stake } : {} })
       },
@@ -227,10 +227,19 @@ export const router = createRouter({
   defaultErrorComponent: ServerError,
 })
 
+// Любой уход со страницы поиска его заканчивает, каким бы путём игрок ни ушёл.
+router.subscribe('onBeforeLoad', ({ toLocation }) => {
+  if (toLocation.pathname !== '/search') seeking.stop()
+})
+// Браузер вернул страницу из памяти такой, какой её оставили: с идущим поиском.
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && location.pathname === '/search') void router.navigate({ to: '/lobby', replace: true })
+})
+
 declare module '@tanstack/react-router' {
   interface HistoryState {
-    /** Поиск запущен кнопкой. Переживает обновление страницы. */
-    seek?: true
+    /** Номер поиска, который запустила кнопка. */
+    seek?: string
   }
   interface Register {
     router: typeof router

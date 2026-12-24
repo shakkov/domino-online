@@ -40,6 +40,23 @@ export const savedFair = {
   set: (matchId: string, value: SavedFair) => write(`fair:${matchId}`, JSON.stringify(value)),
 }
 
+/**
+ * Идущий поиск. В записи истории лежит его номер, но сама запись остаётся и после поиска,
+ * поэтому по «Назад» и «Вперёд» она ничего не значит: действует только номер отсюда.
+ */
+export const seeking = {
+  start: () => {
+    const id = `${Date.now()}-${Math.random()}`
+    write('seek', id)
+    return id
+  },
+  is: (id: string | undefined) => id !== undefined && read('seek') === id,
+  stop: () => write('seek', null),
+}
+// Поиск переживает только обновление страницы, а не возвращение на неё с другого сайта.
+const [opened] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+if (opened?.type !== 'reload') seeking.stop()
+
 const SIGNED_IN = 'domino-signed-in'
 /** Подсказка, что в этом браузере уже входили: гостям лишний запрос не нужен. */
 export const signedIn = {

@@ -7,7 +7,7 @@ export const affordable = (wanted: number, balance: number): Stake | null =>
   STAKES.findLast((s) => s <= wanted && s <= balance) ?? null
 export const isReady = (stake: number) => STAKES.some((s) => s === stake)
 
-export type OwnProblem = 'small' | 'big' | 'poor'
+export type OwnProblem = 'whole' | 'small' | 'big' | 'poor'
 /** Ошибку показываем, когда игрок перестал печатать, а не на первой же цифре. */
 const TYPING_MS = 600
 
@@ -32,13 +32,15 @@ export function useStake(balance: number, start: StakeStart) {
   const sum = Number(text)
   const problem: OwnProblem | null = !text
     ? null
-    : sum < MIN_STAKE
-      ? 'small'
-      : sum > MAX_STAKE
-        ? 'big'
-        : sum > balance
-          ? 'poor'
-          : null
+    : !/^\d+$/.test(text)
+      ? 'whole'
+      : sum < MIN_STAKE
+        ? 'small'
+        : sum > MAX_STAKE
+          ? 'big'
+          : sum > balance
+            ? 'poor'
+            : null
   const value = !custom ? affordable(ready, balance) : text && !problem ? sum : null
   return {
     balance,
@@ -56,8 +58,8 @@ export function useStake(balance: number, start: StakeStart) {
       setOwn(true)
       setSettled(true)
     },
-    type: (digits: string) => {
-      setText(digits)
+    type: (text: string) => {
+      setText(text)
       setSettled(false)
     },
     leave: () => setSettled(true),

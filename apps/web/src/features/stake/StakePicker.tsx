@@ -9,7 +9,11 @@ import type { StakeChoice } from './stake.ts'
 
 /** На цифру больше, чем в самой большой ставке: лишний ноль должен дать ошибку, а не пропасть молча. */
 const DIGITS = String(MAX_STAKE).length + 1
-const onlyDigits = (value: string) => value.replace(/\D/g, '').replace(/^0+/, '').slice(0, DIGITS)
+/** Без пробелов между разрядами. Точку и буквы не выбрасываем: из «99.5» получилось бы 995. */
+const clean = (value: string) => {
+  const text = value.replace(/\s/g, '')
+  return /^\d*$/.test(text) ? text.replace(/^0+/, '').slice(0, DIGITS) : text.slice(0, 12)
+}
 
 /** Готовые ставки и «Своя». Поле для суммы отдельно: в лобби оно стоит в другом месте. */
 export function StakePicker({ choice }: { choice: StakeChoice }) {
@@ -58,14 +62,13 @@ export function OwnStake({ choice, hint = '' }: { choice: StakeChoice; hint?: st
   const { text, problem, balance, type, leave } = choice
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
-  /** Сколько цифр стояло перед курсором: пробелы между разрядами сдвигают его. */
+  /** Сколько знаков стояло перед курсором: пробелы между разрядами сдвигают его. */
   const caret = useRef<number | null>(null)
-  const shown = text ? money(Number(text)) : ''
+  const shown = /^\d+$/.test(text) ? money(Number(text)) : text
   useLayoutEffect(() => {
     if (caret.current === null || !input.current) return
     let at = 0
-    for (let digits = 0; digits < caret.current && at < shown.length; at++)
-      if (/\d/.test(shown[at] ?? '')) digits++
+    for (let seen = 0; seen < caret.current && at < shown.length; at++) if (/\S/.test(shown[at] ?? '')) seen++
     input.current.setSelectionRange(at, at)
     caret.current = null
   })
@@ -86,8 +89,8 @@ export function OwnStake({ choice, hint = '' }: { choice: StakeChoice; hint?: st
           aria-describedby={`${id}-h`}
           onChange={(e) => {
             const { value, selectionStart } = e.target
-            caret.current = onlyDigits(value.slice(0, selectionStart ?? value.length)).length
-            type(onlyDigits(value))
+            caret.current = clean(value.slice(0, selectionStart ?? value.length)).length
+            type(clean(value))
           }}
           onBlur={leave}
           onKeyDown={(e) => {
@@ -98,7 +101,9 @@ export function OwnStake({ choice, hint = '' }: { choice: StakeChoice; hint?: st
       <div className={`hint ${problem ? 'bad' : ''}`} id={`${id}-h`} role={problem ? 'alert' : undefined}>
         {problem && <Icon name="alert" size={18} />}
         <span>
-          {problem === 'small' ? (
+          {problem === 'whole' ? (
+            'Введите целое число монет, без точек и букв.'
+          ) : problem === 'small' ? (
             `Самая маленькая ставка ${MIN_STAKE} монет.`
           ) : problem === 'big' ? (
             `Самая большая ставка ${money(MAX_STAKE)} монет.`

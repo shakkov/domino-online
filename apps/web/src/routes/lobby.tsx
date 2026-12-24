@@ -13,6 +13,7 @@ import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { clock, coins, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
+import { seeking } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { NoMatchesArt } from '../ui/brand.tsx'
 import { Icon } from '../ui/icons.tsx'
@@ -99,7 +100,7 @@ function Seek({ balance, start }: { balance: number; start: StakeStart }) {
   const search = (stake: Stake) => {
     const { game, set } = useSettings.getState()
     set(own ? { own, ownStake: stake } : { own, stake })
-    void navigate({ to: '/search', search: { game, stake }, state: { seek: true } })
+    void navigate({ to: '/search', search: { game, stake }, state: { seek: seeking.start() } })
   }
   return (
     <div className="lk" data-stake>
