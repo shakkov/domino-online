@@ -68,8 +68,8 @@ export type PlusPlanId = (typeof PLUS_PLANS)[number]
 export const COINS_MONTH_LIMIT = 100_00
 /** Столько дней нетронутый набор можно вернуть. */
 export const COINS_REFUND_DAYS = 14
-/** Сколько партий можно разобрать: с подпиской за день, без неё за неделю. */
-export const ANALYSES = { plus: 20, free: 1 }
+/** Сколько партий в день можно разобрать с подпиской. Без неё разбора нет. */
+export const ANALYSES_PER_DAY = 20
 /** Сколько наборов вида можно сохранить. */
 export const LOOK_SETS = { plus: 5, free: 1 }
 /** Меньше партий за период: подробной статистики ещё нет. */
@@ -443,7 +443,7 @@ export type MoveReview<Move> = {
 export type Analysis =
   | { game: 'domino'; accuracy: number | null; moves: MoveReview<DominoPlay>[] }
   | { game: 'nardy'; accuracy: number | null; moves: MoveReview<NardyStep[]>[] }
-export type AnalysisQuota = { left: number; limit: number; per: 'day' | 'week'; resetsAt: string }
+export type AnalysisQuota = { left: number; limit: number; resetsAt: string }
 export type AnalysisState = { quota: AnalysisQuota } & (
   | { status: 'none' | 'failed' }
   /** total 0: ждёт очереди. */
@@ -671,7 +671,8 @@ export type PlusInfo = {
   /** Пусто: оформить подписку пока нельзя. */
   plans: PlusPlan[]
   subscription: Subscription | null
-  quota: AnalysisQuota
+  /** null: подписки нет, разборов тоже. */
+  quota: AnalysisQuota | null
   looks: { saved: number; limit: number }
   /** Скины второй дорожки этого сезона. */
   track: { owned: number; total: number }

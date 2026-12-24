@@ -1,5 +1,11 @@
 import { Worker } from 'node:worker_threads'
-import { ANALYSES, type Analysis, type AnalysisQuota, type AnalysisState, type Seat } from '@domino/contracts'
+import {
+  ANALYSES_PER_DAY,
+  type Analysis,
+  type AnalysisQuota,
+  type AnalysisState,
+  type Seat,
+} from '@domino/contracts'
 import type { GameEvent, NardyEvent } from '@domino/engine'
 import { and, asc, count, desc, eq, gte, sql } from 'drizzle-orm'
 import type { Db } from '../../db/index.ts'
@@ -7,7 +13,7 @@ import { matchAnalysis, matchEvents, matches, matchPlayers } from '../../db/sche
 import { AppError } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import { hasPlus } from '../plus/access.ts'
-import { dayOf, endOf, startOf } from '../progress/quests.ts'
+import { dayOf, endOf } from '../progress/quests.ts'
 import { ENGINE_VERSION, type Job } from './review.ts'
 import type { Message } from './worker.ts'
 
@@ -39,7 +45,7 @@ export class Analyses {
 
   async get(userId: string, matchId: string): Promise<AnalysisState> {
     const { seat } = await this.find(userId, matchId)
-    const quota = await this.quota(userId)
+    const quota = await this.allowed(userId)
     const analysis = await this.ready(matchId, seat)
     if (analysis) return { quota, status: 'ready', analysis }
     const task = this.tasks.get(keyOf(matchId, seat))
@@ -52,6 +58,7 @@ export class Analyses {
   /** Ставит разбор в очередь. Готовый или уже начатый второй раз не считается. */
   async order(userId: string, matchId: string): Promise<AnalysisState> {
     const { match, seat } = await this.find(userId, matchId)
+    await this.allowed(userId)
     const key = keyOf(matchId, seat)
     if (!(await this.ready(matchId, seat)) && !this.isWaiting(key)) {
       const events = await this.db
@@ -61,7 +68,7 @@ export class Analyses {
         .orderBy(asc(matchEvents.seq))
       const job = jobOf(match, seat, events)
       if (!job) throw new AppError('ANALYSIS_UNAVAILABLE')
-      const { left } = await this.quota(userId)
+      const { left } = await this.allowed(userId)
       // С этого места до записи в очередь ожиданий нет: два запроса сразу лишнего не займут.
       const waiting = [...this.tasks.values()].filter((t) => !t.failed)
       if (!this.isWaiting(key)) {
@@ -77,10 +84,17 @@ export class Analyses {
     return this.get(userId, matchId)
   }
 
-  async quota(userId: string): Promise<AnalysisQuota> {
-    const plus = await hasPlus(this.db, userId)
-    const period = plus ? 'd' : 'w'
-    const startsOn = startOf(period, dayOf(new Date()))
+  /** Без подписки закрыты и новые разборы, и готовые. Готовые ждут в базе, пока её не оформят снова. */
+  private async allowed(userId: string): Promise<AnalysisQuota> {
+    const quota = await this.quota(userId)
+    if (!quota) throw new AppError('PLUS_REQUIRED')
+    return quota
+  }
+
+  /** null: подписки нет. */
+  async quota(userId: string): Promise<AnalysisQuota | null> {
+    if (!(await hasPlus(this.db, userId))) return null
+    const today = dayOf(new Date())
     const [row] = await this.db
       .select({ n: count() })
       .from(matchAnalysis)
@@ -91,17 +105,15 @@ export class Analyses {
       .where(
         and(
           eq(matchPlayers.userId, userId),
-          gte(matchAnalysis.createdAt, new Date(startsOn)),
+          gte(matchAnalysis.createdAt, new Date(today)),
           // Партия, где выбирать было не из чего, попытку не тратит.
           sql`${matchAnalysis.result} ->> 'accuracy' is not null`,
         ),
       )
-    const limit = plus ? ANALYSES.plus : ANALYSES.free
     return {
-      left: Math.max(0, limit - (row?.n ?? 0)),
-      limit,
-      per: plus ? 'day' : 'week',
-      resetsAt: new Date(endOf(period, startsOn)).toISOString(),
+      left: Math.max(0, ANALYSES_PER_DAY - (row?.n ?? 0)),
+      limit: ANALYSES_PER_DAY,
+      resetsAt: new Date(endOf('d', today)).toISOString(),
     }
   }
 

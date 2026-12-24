@@ -126,7 +126,7 @@ function MyPlus() {
 function Features({ skins }: { skins: number }) {
   const rows: [string, string, string][] = [
     ['Реклама', 'После партий и в лобби', 'Нет'],
-    ['Разбор партий', '1 в неделю', 'До 20 в день'],
+    ['Разбор партий', 'Нет', 'До 20 в день'],
     ['Статистика', 'Общая', 'По периодам, соперникам и причинам поражений'],
     [
       'Награды сезона',
@@ -276,7 +276,7 @@ function Manage({ me, info }: { me: Me; info: PlusInfo }) {
               {row(
                 'chart',
                 'Разбор партий',
-                `Сегодня осталось ${quota.left} из ${quota.limit}`,
+                quota ? `Сегодня осталось ${quota.left} из ${quota.limit}` : 'До 20 в день',
                 <Link className="b sec" to="/profile/history">
                   Выбрать партию
                 </Link>,

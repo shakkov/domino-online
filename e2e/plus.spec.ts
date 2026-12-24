@@ -22,8 +22,32 @@ async function pay(page: Page, action: string) {
   await page.locator(`button[value="${action}"]`).click()
 }
 
-test('разбор: один бесплатный, готовый открывается снова, второй ждёт недели', async ({ browser }) => {
+test('разбор без подписки: пометка и дорога на страницу подписки', async ({ browser }) => {
   const { page } = await newPlayer(browser, { width: 390, height: 844 })
+  await playBot(page)
+  const entry = page
+    .getByRole('dialog', { name: 'Итог партии' })
+    .getByRole('link', { name: 'Разобрать партию' })
+  await expect(entry).toContainText('Дубль+')
+  await entry.click()
+  await expect(page).toHaveURL(/\/plus$/)
+  await expect(page.getByRole('row', { name: /Разбор партий/ })).toHaveText(/Разбор партийНетДо 20 в день/)
+
+  await page.goto('/profile/history')
+  await link(page, 'Бот').first().click()
+  await expect(page.locator('.panel', { hasText: 'Разбор партии' })).toContainText('Дубль+')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.goto(`${page.url()}/analysis`)
+  await expect(page.getByRole('heading', { name: 'Входит в «Дубль+»' })).toBeVisible()
+  await link(page, 'О подписке').click()
+  await expect(page).toHaveURL(/\/plus$/)
+})
+
+test('разбор с подпиской: готовый открывается снова', async ({ browser }) => {
+  const { page } = await newPlayer(browser, { width: 390, height: 844 })
+  await needsBilling(page)
+  await pay(page, 'pay')
+  await expect(page.getByRole('heading', { name: 'Дубль+ включён' })).toBeVisible()
   await playBot(page)
   await button(page, 'Разобрать партию').click()
   await expect(page).toHaveURL(/\/analysis$/)
@@ -42,12 +66,6 @@ test('разбор: один бесплатный, готовый открыва
   await link(page, 'Партия с ботом').click()
   await link(page, 'Открыть разбор').click()
   await expect(page.getByText('точность ходов')).toBeVisible()
-
-  await playBot(page)
-  await button(page, 'Разобрать партию').click()
-  await expect(page.getByRole('heading', { name: 'Бесплатный разбор уже был' })).toBeVisible()
-  await link(page, 'О подписке').click()
-  await expect(page.getByRole('heading', { name: 'Что входит' })).toBeVisible()
 })
 
 test('подписка: оплата не прошла, прошла с задержкой, отмена оставляет доступ', async ({ browser }) => {

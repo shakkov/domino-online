@@ -112,6 +112,16 @@ export function ResultDialog({ result, opponent, ends, waited }: Props) {
 
 function AnalysisLink({ id }: { id: string }) {
   const analysis = useAnalysis(id)
+  const plus = useQuery(queries.me).data?.plus.active
+  if (!plus) {
+    return (
+      <Link to="/plus" className="row" style={{ gap: 8, justifyContent: 'center', minHeight: 44 }}>
+        <Icon name="chart" size={20} />
+        Разобрать партию
+        <span className="tag pls">Дубль+</span>
+      </Link>
+    )
+  }
   return (
     <button
       type="button"

@@ -78,24 +78,29 @@ export function MatchReview() {
 
 /** Вход в разбор партии: заказать, посмотреть, как идёт, или открыть готовый. */
 function ToAnalysis({ id }: { id: string }) {
-  const state = useQuery(queries.analysis(id)).data
+  const plus = useQuery(queries.me).data?.plus.active
+  const state = useQuery({ ...queries.analysis(id), enabled: plus === true }).data
   const order = useAnalysis(id)
-  if (!state) return null
-  const { quota, status } = state
-  const left =
-    quota.per === 'week'
-      ? '1 разбор в неделю бесплатно.'
-      : `Сегодня осталось ${quota.left} из ${quota.limit}.`
+  if (plus && !state) return null
+  const status = state?.status
   return (
     <section className="panel row sp wrap">
       <span>
-        <b>Разбор партии</b>
+        <b>Разбор партии</b> {!plus && <span className="tag pls">Дубль+</span>}
         <br />
         <span className="mute">
-          Где вы выбрали лучший ход, а где был ход сильнее.{status !== 'ready' && ` ${left}`}
+          Где вы выбрали лучший ход, а где был ход сильнее.
+          {plus &&
+            state &&
+            status !== 'ready' &&
+            ` Сегодня осталось ${state.quota.left} из ${state.quota.limit}.`}
         </span>
       </span>
-      {status === 'ready' || status === 'running' ? (
+      {!plus ? (
+        <Link className="b" to="/plus">
+          Разобрать
+        </Link>
+      ) : status === 'ready' || status === 'running' ? (
         <Link className="b" to="/profile/history/$id/analysis" params={{ id }}>
           {status === 'ready' ? 'Открыть разбор' : 'Разбираем'}
         </Link>

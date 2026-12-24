@@ -23,7 +23,7 @@ export async function plusChanged() {
     toast('check', 'Дубль+ включён, рекламы больше нет')
 }
 
-/** Заказывает разбор и открывает его страницу. Она же расскажет, если разборы закончились. */
+/** Заказывает разбор и открывает его страницу. Она же расскажет, если разборы или подписка закончились. */
 export function useAnalysis(id: string) {
   const navigate = useNavigate()
   const open = () => void navigate({ to: '/profile/history/$id/analysis', params: { id } })
@@ -35,7 +35,9 @@ export function useAnalysis(id: string) {
       open()
     },
     onError: (e) => {
-      if (failureOf(e).code !== 'ANALYSIS_LIMIT') return toast('alert', textOf(e))
+      const { code } = failureOf(e)
+      if (code !== 'ANALYSIS_LIMIT' && code !== 'PLUS_REQUIRED') return toast('alert', textOf(e))
+      void queryClient.invalidateQueries({ queryKey: queries.me.queryKey })
       void queryClient.invalidateQueries({ queryKey: queries.analysis(id).queryKey })
       open()
     },

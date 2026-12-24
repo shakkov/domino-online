@@ -211,34 +211,52 @@ const giveDays = (p: P, days: number) =>
   )
 
 describe('заказ разбора', () => {
-  it('один в неделю бесплатно, повтор и готовый не считаются', async () => {
+  it('только с подпиской: без неё закрыты и заказ, и готовый', async () => {
     const [a, b] = [await w.player(), await w.player()]
-    const [first, second] = [await played(a), await played(a)]
-    expect((await state(a, first)).body).toMatchObject({
-      status: 'none',
-      quota: { left: 1, limit: 1, per: 'week' },
-    })
-    // Два заказа сразу: второй упирается в предел, хотя первый ещё не готов.
-    const [one, two] = await Promise.all([state(a, first, 'POST'), state(a, second, 'POST')])
-    expect([one.status, two.status].sort()).toEqual([200, 409])
-    const [done, other] = one.status === 200 ? [first, second] : [second, first]
-    const result = await ready(a, done)
-    expect(result).toMatchObject({ status: 'ready', quota: { left: 0 }, analysis: { game: 'domino' } })
-    expect((await state(a, done, 'POST')).body.status).toBe('ready')
-    expect((await state(a, other, 'POST')).body.code).toBe('ANALYSIS_LIMIT')
+    const first = await played(a)
+    const refused = { status: 403, body: { code: 'PLUS_REQUIRED' } }
+    expect(await state(a, first)).toMatchObject(refused)
+    expect(await state(a, first, 'POST')).toMatchObject(refused)
 
-    // Чужую партию не видно ни до, ни после разбора.
-    expect((await state(b, done)).status).toBe(404)
-    expect((await state(b, done, 'POST')).status).toBe(404)
-
-    // Подписка даёт двадцать в день, и сегодняшний уже учтён.
     await giveDays(a, 5)
-    expect((await state(a, other, 'POST')).status).toBe(200)
-    expect(await ready(a, other)).toMatchObject({ quota: { left: 18, limit: 20, per: 'day' } })
+    expect((await state(a, first, 'POST')).status).toBe(200)
+    expect(await ready(a, first)).toMatchObject({
+      status: 'ready',
+      quota: { left: 19, limit: 20 },
+      analysis: { game: 'domino' },
+    })
+    // Чужую партию не видно ни до, ни после разбора.
+    expect((await state(b, first)).status).toBe(404)
+    expect((await state(b, first, 'POST')).status).toBe(404)
+
+    // Срок вышел: разбор закрыт, но не удалён, и с новой подпиской открывается сразу.
+    await giveDays(a, -1)
+    expect(await state(a, first)).toMatchObject(refused)
+    expect(await state(a, first, 'POST')).toMatchObject(refused)
+    await giveDays(a, 5)
+    expect((await state(a, first)).body).toMatchObject({ status: 'ready', analysis: { game: 'domino' } })
+  })
+
+  it('двадцать в день: предел считает и те, что ещё в очереди', async () => {
+    const a = await w.player()
+    await giveDays(a, 5)
+    const [first, second, third] = [await played(a), await played(a), await played(a)]
+    await state(a, first, 'POST')
+    await ready(a, first)
+    // Ещё восемнадцать сегодняшних разборов: место остаётся одно.
+    await w.pool.query(
+      `insert into match_analysis (match_id, seat, engine_version, result)
+       select match_id, seat, 100 + n, result from match_analysis, generate_series(1, 18) n where match_id = $1`,
+      [first],
+    )
+    expect((await state(a, second)).body.quota.left).toBe(1)
+    const orders = await Promise.all([second, third].map((id) => state(a, id, 'POST')))
+    expect(orders.map((o) => o.body.code).filter(Boolean)).toEqual(['ANALYSIS_LIMIT'])
   })
 
   it('нарды тоже, а идущую партию нельзя', async () => {
     const a = await w.player()
+    await giveDays(a, 5)
     const id = await played(a, 'nardy')
     await state(a, id, 'POST')
     const result = await ready(a, id)
@@ -258,7 +276,7 @@ describe('заказ разбора', () => {
 
   it('один подписчик занимает не больше трёх мест в очереди', async () => {
     const [a, b] = [await w.player(), await w.player()]
-    await giveDays(a, 5)
+    for (const p of [a, b]) await giveDays(p, 5)
     const ids = [await played(a, 'nardy'), await played(a), await played(a), await played(a)]
     const orders = await Promise.all(ids.map((id) => state(a, id, 'POST')))
     expect(orders.map((o) => o.body.code).filter(Boolean)).toEqual(['ANALYSIS_BUSY'])
@@ -270,12 +288,13 @@ describe('заказ разбора', () => {
 
   it('неудача попытку не тратит', async () => {
     const a = await w.player()
+    await giveDays(a, 5)
     const id = await played(a)
     // Испорченная раздача: расчёт падает.
     const { rows } = await w.pool.query('select deal_tiles from matches where id = $1', [id])
     await w.pool.query('update matches set deal_tiles = $2 where id = $1', [id, ['0-0']])
     await state(a, id, 'POST')
-    expect(await ready(a, id)).toMatchObject({ status: 'failed', quota: { left: 1 } })
+    expect(await ready(a, id)).toMatchObject({ status: 'failed', quota: { left: 20 } })
     await w.pool.query('update matches set deal_tiles = $2 where id = $1', [id, rows[0].deal_tiles])
     await state(a, id, 'POST')
     expect(await ready(a, id)).toMatchObject({ status: 'ready' })

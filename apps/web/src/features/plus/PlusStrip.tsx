@@ -19,7 +19,7 @@ export function monthly(plans: PlusPlan[] | undefined): string | null {
 export function PlusStrip({ me }: { me: Me }) {
   const { data, isPending } = useQuery(queries.plus)
   if (me.plus.active) {
-    const left = data?.quota.left
+    const left = data?.quota?.left
     return (
       <Link className="plo" to="/plus">
         <PlusMark size={34} plain />

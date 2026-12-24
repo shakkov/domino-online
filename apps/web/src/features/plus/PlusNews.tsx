@@ -60,7 +60,7 @@ function Ended({ onClose }: { onClose: () => void }) {
         <PlusMark size={64} plain />
         <h2>Подписка закончилась</h2>
         <p className="mute">
-          Скины и уровень остались у вас. Снова будет реклама, а разбор станет доступен раз в неделю.
+          Скины и уровень остались у вас. Снова будет реклама, а разборы партий откроются с новой подпиской.
         </p>
       </div>
       <button type="button" className="b big full" onClick={onClose}>

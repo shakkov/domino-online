@@ -9,7 +9,7 @@ import type {
   NardyDetail,
   NardyStep,
 } from '@domino/contracts'
-import { GRADES } from '@domino/contracts'
+import { ANALYSES_PER_DAY, GRADES } from '@domino/contracts'
 import { startPoints } from '@domino/engine'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
@@ -59,7 +59,9 @@ export function Analysis() {
       <main className="main">{children}</main>
     </Shell>
   )
-  const s = state.data
+  // После конца подписки прежний ответ ещё лежит в памяти страницы.
+  const locked = state.error && failureOf(state.error).code === 'PLUS_REQUIRED'
+  const s = locked ? undefined : state.data
   if (m && s?.status === 'ready') {
     return page(
       <>
@@ -77,7 +79,9 @@ export function Analysis() {
   return page(
     <>
       {back}
-      {!m || !s ? (
+      {locked ? (
+        <Locked id={id} />
+      ) : !m || !s ? (
         failed ? (
           <LoadError text={textOf(failed)} onRetry={() => Promise.all([match.refetch(), state.refetch()])} />
         ) : (
@@ -126,30 +130,40 @@ export function Analysis() {
   )
 }
 
-const weekday = new Intl.DateTimeFormat('ru', { weekday: 'long' })
 const hours = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' })
 
-function Limit({ id, quota }: { id: string; quota: AnalysisQuota }) {
-  const at = new Date(quota.resetsAt)
-  const free = quota.per === 'week'
+const Limit = ({ id, quota }: { id: string; quota: AnalysisQuota }) => (
+  <Refusal id={id} title="Разборы на сегодня закончились">
+    Следующие {quota.limit} откроются в {hours.format(new Date(quota.resetsAt))}.
+  </Refusal>
+)
+
+const Locked = ({ id }: { id: string }) => (
+  <Refusal
+    id={id}
+    title="Входит в «Дубль+»"
+    action={
+      <Link className="b" to="/plus">
+        О подписке
+      </Link>
+    }
+  >
+    Где вы выбрали лучший ход, а где был ход сильнее. С подпиской можно разбирать до {ANALYSES_PER_DAY} партий
+    в день.
+  </Refusal>
+)
+
+function Refusal(props: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="empty">
       <span style={{ color: 'var(--act)' }}>
         <Icon name="chart" size={56} />
       </span>
-      <h1 className="h2">{free ? 'Бесплатный разбор уже был' : 'Разборы на сегодня закончились'}</h1>
-      <p className="mute">
-        {free
-          ? `Следующий откроется в ${weekday.format(at)}. С «Дубль+» можно разбирать до 20 партий в день.`
-          : `Следующие ${quota.limit} откроются в ${hours.format(at)}.`}
-      </p>
+      <h1 className="h2">{props.title}</h1>
+      <p className="mute">{props.children}</p>
       <div className="row wrap" style={{ justifyContent: 'center', gap: 12 }}>
-        {free && (
-          <Link className="b" to="/plus">
-            О подписке
-          </Link>
-        )}
-        <Link className="b sec" to="/profile/history/$id" params={{ id }}>
+        {props.action}
+        <Link className="b sec" to="/profile/history/$id" params={{ id: props.id }}>
           К партии
         </Link>
       </div>
