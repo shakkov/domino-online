@@ -1,4 +1,4 @@
-import { type Me, MIN_STAKE, type Stake } from '@domino/contracts'
+import { type Me, MIN_STAKE, SIGNUP_BONUS, type Stake } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
@@ -21,13 +21,15 @@ import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
+import { MATCH_ROW } from '../lib/samples.ts'
 import { seeking } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { NoMatchesArt } from '../ui/brand.tsx'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Alert, Avatar, BotAvatar, Button, Coin, LoadError, Skeleton } from '../ui/ui.tsx'
+import { Alert, Avatar, BotAvatar, Button, Coin, LoadError } from '../ui/ui.tsx'
 
 /** С чего открыть выбор ставки: сумма из ссылки, прошлый выбор или обычная ставка. */
 function startStake(linked: number | undefined, balance: number, usual: number): StakeStart {
@@ -154,9 +156,12 @@ function Seek({ balance, start }: { balance: number; start: StakeStart }) {
   )
 }
 
+/** Сколько последних партий видно в лобби и кабинете. */
+const RECENT = 4
+
 export function RecentMatches() {
   const matches = useInfiniteQuery(queries.matches())
-  const recent = matches.data?.pages[0]?.items.slice(0, 4)
+  const recent = matches.data?.pages[0]?.items.slice(0, RECENT)
   return (
     <section className="col">
       <div className="row sp">
@@ -174,18 +179,21 @@ export function RecentMatches() {
       ) : matches.isError ? (
         <LoadError text={textOf(matches.error)} onRetry={() => matches.refetch()} />
       ) : (
-        <ListSkeleton />
+        <MatchesWait rows={RECENT} />
       )}
     </section>
   )
 }
 
-export const ListSkeleton = () => (
-  <div className="col" aria-hidden="true">
-    <Skeleton height={56} />
-    <Skeleton height={56} />
-    <Skeleton height={56} />
-  </div>
+export const MatchesWait = ({ rows }: { rows: number }) => (
+  <Ghost>
+    <ul>
+      {Array.from({ length: rows }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: строки одинаковые
+        <MatchRow key={i} match={MATCH_ROW} />
+      ))}
+    </ul>
+  </Ghost>
 )
 
 function Ways() {
@@ -277,8 +285,8 @@ function RoomBanner({ code, game, stake }: NonNullable<Me['openRoom']>) {
 /** Пока грузится профиль. */
 export function LobbyLoading() {
   return (
-    <Shell section="lobby" loading>
-      <main className="lm" aria-busy="true" aria-label="Загружаем">
+    <Shell section="lobby">
+      <main className="lm">
         <section className="lb">
           <div>
             <h1>Во что сыграем?</h1>
@@ -286,23 +294,18 @@ export function LobbyLoading() {
               <div className="sk door" />
               <div className="sk door" />
             </div>
-            <Skeleton height={140} radius={28} />
+            <Ghost>
+              <Seek balance={SIGNUP_BONUS} start={{ stake: 250, own: false }} />
+            </Ghost>
           </div>
         </section>
         <div className="main">
           <TodayWait />
           <PlusStripWait />
           <SeasonWait />
-          <div className="ways">
-            <Skeleton height={104} radius={22} />
-            <Skeleton height={104} radius={22} />
-            <Skeleton height={104} radius={22} />
-          </div>
+          <Ways />
           <StripWait />
-          <div className="col">
-            <Skeleton height={30} width={240} />
-            <ListSkeleton />
-          </div>
+          <RecentMatches />
         </div>
       </main>
     </Shell>

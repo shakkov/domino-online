@@ -54,7 +54,7 @@ export async function addCoins(page: Page, amount: number) {
   await page.reload()
 }
 /** Карточка в магазине. */
-export const card = (page: Page, name: string) => page.locator('button.fc', { hasText: name })
+export const card = (page: Page, name: string) => page.locator('button.fc:not(.gh *)', { hasText: name })
 /** Описание выбранного предмета: рядом лежат невидимые копии, по которым держится высота. */
 export const fact = (page: Page) => page.locator('.fact:not(.size)')
 

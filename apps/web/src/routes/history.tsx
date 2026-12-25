@@ -1,6 +1,14 @@
-import type { DominoDetail, DominoMove, Game, MatchDetail, NardyDetail } from '@domino/contracts'
+import type {
+  DominoDetail,
+  DominoMove,
+  Game,
+  MatchDetail,
+  MatchSummary,
+  NardyDetail,
+  Page,
+} from '@domino/contracts'
 import { type DealCheck, verifyDeal, verifyNardy } from '@domino/fair'
-import { useQuery } from '@tanstack/react-query'
+import { type InfiniteData, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { NamedTile, Remains } from '../features/match/domino/Hands.tsx'
@@ -8,26 +16,18 @@ import { boardSkins, tileSkins, useLooks } from '../features/match/looks.ts'
 import { nardyLines } from '../features/match/nardy/lines.ts'
 import { GAME_FULL, resultLabel } from '../features/match/texts.ts'
 import { useAnalysis } from '../features/plus/plus.ts'
-import { failureOf, queries } from '../lib/api.ts'
+import { failureOf, queries, queryClient } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, plural, signed, when } from '../lib/format.ts'
+import { DOMINO, MATCH_ROW, NARDY } from '../lib/samples.ts'
 import { savedFair } from '../lib/session.ts'
 import { TableChain, tileName, toChain } from '../ui/domino.tsx'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { feltOf } from '../ui/items.tsx'
 import { Board, BorneOff, positionOf, RollItem } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import {
-  Alert,
-  BackLink,
-  Button,
-  CoinIcon,
-  CopyButton,
-  LoadError,
-  Nick,
-  PlusMark,
-  Skeleton,
-} from '../ui/ui.tsx'
+import { Alert, BackLink, Button, CoinIcon, CopyButton, LoadError, Nick, PlusMark } from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
 const detailRoute = getRouteApi('/app/profile/history/$id')
@@ -40,89 +40,130 @@ export function MatchReview() {
   const { id } = detailRoute.useParams()
   const query = useQuery(queries.match(id))
   const m = query.data
+  const sample = sampleOf(id)
   if (query.isError && failureOf(query.error).code === 'MATCH_NOT_FOUND') return <NotFound />
   return (
     <Shell section="profile">
       <main className="main">
         <div className="col" style={{ gap: 8 }}>
           <BackLink to="/profile/history">Все партии</BackLink>
-          {m && (
-            <>
-              <div className="row sp wrap">
-                <h1>{resultLabel(m)}</h1>
-                {m.mode !== 'bot' && (
-                  <span
-                    className={`tag ${m.outcome === 'win' ? 's' : 'n'}`}
-                    style={{ height: 40, fontSize: 18 }}
-                  >
-                    <CoinIcon size={22} />
-                    {signed(m.delta)}
-                  </span>
-                )}
-              </div>
-              <p className="mute">
-                {lead(m)} · {m.stake ? `ставка ${money(m.stake)}` : 'без ставки'}
-                {m.ratingBefore !== null &&
-                  m.ratingAfter !== null &&
-                  ` · рейтинг ${money(m.ratingBefore)} → ${money(m.ratingAfter)}`}
-                {m.unratedReason &&
-                  ' · рейтинг не изменился: это уже четвёртая партия с этим соперником за день'}
-              </p>
-            </>
+          {m ? (
+            <Title m={m} />
+          ) : (
+            !query.isError && (
+              <Ghost>
+                <Title m={sample} />
+              </Ghost>
+            )
           )}
         </div>
         {m ? (
-          <>
-            {m.game === 'nardy' ? <NardyReview m={m} /> : <DominoReview m={m} />}
-            <ToAnalysis id={m.id} />
-          </>
+          <Review m={m} />
         ) : query.isError ? (
           <LoadError text={textOf(query.error)} onRetry={() => query.refetch()} />
         ) : (
-          <Skeleton height={380} radius={28} />
+          <Ghost>
+            <Review m={sample} />
+          </Ghost>
         )}
       </main>
     </Shell>
   )
 }
 
+const Title = ({ m }: { m: MatchDetail }) => (
+  <>
+    <div className="row sp wrap">
+      <h1>{resultLabel(m)}</h1>
+      {m.mode !== 'bot' && (
+        <span className={`tag ${m.outcome === 'win' ? 's' : 'n'}`} style={{ height: 40, fontSize: 18 }}>
+          <CoinIcon size={22} />
+          {signed(m.delta)}
+        </span>
+      )}
+    </div>
+    <p className="mute">
+      {lead(m)} · {m.stake ? `ставка ${money(m.stake)}` : 'без ставки'}
+      {m.ratingBefore !== null &&
+        m.ratingAfter !== null &&
+        ` · рейтинг ${money(m.ratingBefore)} → ${money(m.ratingAfter)}`}
+      {m.unratedReason && ' · рейтинг не изменился: это уже четвёртая партия с этим соперником за день'}
+    </p>
+  </>
+)
+
+const Review = ({ m }: { m: MatchDetail }) => (
+  <>
+    {m.game === 'nardy' ? <NardyReview m={m} /> : <DominoReview m={m} />}
+    <ToAnalysis id={m.id} />
+  </>
+)
+
+/** Образец той игры, которую открывают: из списка партий она обычно уже известна. */
+function sampleOf(id: string): MatchDetail {
+  const lists = queryClient.getQueriesData<InfiniteData<Page<MatchSummary>>>({ queryKey: ['matches'] })
+  const row = lists.flatMap(([, d]) => d?.pages.flatMap((p) => p.items) ?? []).find((m) => m.id === id)
+  return row?.game === 'nardy' ? NARDY : DOMINO
+}
+
 /** Вход в разбор партии: заказать, посмотреть, как идёт, или открыть готовый. */
 function ToAnalysis({ id }: { id: string }) {
   const plus = useQuery(queries.me).data?.plus.active
-  const state = useQuery({ ...queries.analysis(id), enabled: plus === true }).data
+  // У образца партии нет: спрашивать о нём сервер незачем.
+  const { data: state, isPending } = useQuery({
+    ...queries.analysis(id),
+    enabled: plus === true && id !== MATCH_ROW.id,
+  })
   const order = useAnalysis(id)
-  if (plus && !state) return null
+  if (plus && !state) {
+    if (!isPending) return null
+    return (
+      <Ghost>
+        <AnalysisCard text={ABOUT_ANALYSIS} action={<span className="b">Разобрать</span>} />
+      </Ghost>
+    )
+  }
   const locked = !plus || !state || state.status === 'locked'
   const status = state?.status
   return (
-    <section className="panel row sp wrap">
-      <span style={{ flex: '1 1 260px' }}>
-        <b className="row" style={{ gap: 8 }}>
-          <PlusMark size={22} plain />
-          Разбор партии
-        </b>
-        <span className="mute">
-          {locked
-            ? 'Где вы выбрали лучший ход, а где был ход сильнее. Входит в «Дубль+».'
-            : `Где был ход сильнее.${status === 'ready' ? '' : ` Сегодня осталось ${state.quota.left} из ${state.quota.limit}.`}`}
-        </span>
-      </span>
-      {locked ? (
-        <Link className="b" to="/profile/history/$id/analysis" params={{ id }}>
-          Подробнее
-        </Link>
-      ) : status === 'ready' || status === 'running' ? (
-        <Link className="b" to="/profile/history/$id/analysis" params={{ id }}>
-          {status === 'ready' ? 'Открыть разбор' : 'Разбираем'}
-        </Link>
-      ) : (
-        <Button busy={order.isPending} busyLabel="Начинаем" onClick={() => order.mutate()}>
-          Разобрать
-        </Button>
-      )}
-    </section>
+    <AnalysisCard
+      text={
+        locked
+          ? `${ABOUT_ANALYSIS} Входит в «Дубль+».`
+          : `Где был ход сильнее.${status === 'ready' ? '' : ` Сегодня осталось ${state.quota.left} из ${state.quota.limit}.`}`
+      }
+      action={
+        locked ? (
+          <Link className="b" to="/profile/history/$id/analysis" params={{ id }}>
+            Подробнее
+          </Link>
+        ) : status === 'ready' || status === 'running' ? (
+          <Link className="b" to="/profile/history/$id/analysis" params={{ id }}>
+            {status === 'ready' ? 'Открыть разбор' : 'Разбираем'}
+          </Link>
+        ) : (
+          <Button busy={order.isPending} busyLabel="Начинаем" onClick={() => order.mutate()}>
+            Разобрать
+          </Button>
+        )
+      }
+    />
   )
 }
+
+const ABOUT_ANALYSIS = 'Где вы выбрали лучший ход, а где был ход сильнее.'
+const AnalysisCard = ({ text, action }: { text: string; action: ReactNode }) => (
+  <section className="panel row sp wrap">
+    <span style={{ flex: '1 1 260px' }}>
+      <b className="row" style={{ gap: 8 }}>
+        <PlusMark size={22} plain />
+        Разбор партии
+      </b>
+      <span className="mute">{text}</span>
+    </span>
+    {action}
+  </section>
+)
 
 const ToFair = ({ id, children }: { id: string; children: ReactNode }) => (
   <Link
@@ -136,7 +177,17 @@ const ToFair = ({ id, children }: { id: string; children: ReactNode }) => (
   </Link>
 )
 
+/** Сколько ходов показываем сразу. */
+const FIRST_LINES = 12
+const AllMoves = ({ count, onClick }: { count: number; onClick: () => void }) =>
+  count > FIRST_LINES && (
+    <button type="button" className="b sec" style={{ alignSelf: 'flex-start' }} onClick={onClick}>
+      Показать все ходы: {count}
+    </button>
+  )
+
 function DominoReview({ m }: { m: DominoDetail }) {
+  const [all, setAll] = useState(false)
   const chain = toChain(m.chain, m.opening)
   const skinOf = tileSkins(m.moves, m.you, useLooks(m.looks, m.you))
   return (
@@ -154,7 +205,7 @@ function DominoReview({ m }: { m: DominoDetail }) {
         <section className="col">
           <h2>Ходы</h2>
           <ol className="col" style={{ gap: 10 }}>
-            {m.moves.map((move, i) => (
+            {(all ? m.moves : m.moves.slice(0, FIRST_LINES)).map((move, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: порядок ходов не меняется
               <li key={i} className="row">
                 <span className="mute num" style={{ width: 24 }}>
@@ -164,6 +215,7 @@ function DominoReview({ m }: { m: DominoDetail }) {
               </li>
             ))}
           </ol>
+          {!all && <AllMoves count={m.moves.length} onClick={() => setAll(true)} />}
         </section>
         <section className="panel">
           <h2>Остались на руках</h2>
@@ -179,7 +231,6 @@ function DominoReview({ m }: { m: DominoDetail }) {
 /** Партию показываем на фоне, который выбран сейчас. */
 const useFelt = () => feltOf(useQuery(queries.me).data?.equipped.background)
 
-const FIRST_LINES = 12
 const boardLabel = 'Доска в конце партии'
 
 function NardyReview({ m }: { m: NardyDetail }) {
@@ -209,16 +260,7 @@ function NardyReview({ m }: { m: NardyDetail }) {
               </li>
             ))}
           </ol>
-          {!all && lines.length > FIRST_LINES && (
-            <button
-              type="button"
-              className="b sec"
-              style={{ alignSelf: 'flex-start' }}
-              onClick={() => setAll(true)}
-            >
-              Показать все ходы: {lines.length}
-            </button>
-          )}
+          {!all && <AllMoves count={lines.length} onClick={() => setAll(true)} />}
         </section>
         <section className="panel">
           <h2 style={{ marginBottom: 12 }}>Снято с доски</h2>
@@ -291,7 +333,11 @@ export function FairCheck() {
             {m ? `Партия с ${m.mode === 'bot' ? 'ботом' : m.opponent.nickname}` : 'К партии'}
           </Link>
           <h1>{title}</h1>
-          {m && <p className="mute">{lead(m)}</p>}
+          {!match.isError && (
+            <Ghost when={!m}>
+              <p className="mute">{lead(m ?? DOMINO)}</p>
+            </Ghost>
+          )}
         </div>
         {children}
       </main>
@@ -312,17 +358,18 @@ export function FairCheck() {
       <Report m={m} check={check.data} />,
     )
   }
-  return page(
-    words.busy,
-    <>
-      <div className="al info" role="status">
-        <span className="spin" />
-        <span>Считаем отпечаток в вашем браузере.</span>
-      </div>
-      <Skeleton height={150} radius={28} />
-      <Skeleton height={320} radius={28} />
-    </>,
-  )
+  return page(words.busy, <Report m={m ?? sampleOf(id)} check={GOOD} waiting />)
+}
+
+/** С этим рисуем скелетон отчёта, пока браузер считает. */
+const GOOD: DealCheck = {
+  ok: true,
+  full: true,
+  hashOk: true,
+  ownSeedOk: null,
+  orderOk: true,
+  movesOk: true,
+  computedHash: '0'.repeat(64),
 }
 
 function Value({ title, children }: { title: string; children: ReactNode }) {
@@ -415,9 +462,9 @@ function failureText(m: MatchDetail, check: DealCheck | null) {
   return 'Броски не сходятся с секретом и числами игроков'
 }
 
-type ReportProps = { m: MatchDetail; check: DealCheck | null }
+type ReportProps = { m: MatchDetail; check: DealCheck | null; waiting?: boolean }
 
-function Report({ m, check }: ReportProps) {
+function Report({ m, check, waiting = false }: ReportProps) {
   const { deal } = m
   if (!deal) return null
   const nardy = m.game === 'nardy'
@@ -449,7 +496,12 @@ function Report({ m, check }: ReportProps) {
 
   return (
     <>
-      {!ok ? (
+      {waiting ? (
+        <div className="al info" role="status">
+          <span className="spin dk" />
+          <span>Считаем отпечаток в вашем браузере.</span>
+        </div>
+      ) : !ok ? (
         <Alert>
           {failureText(m, check)}: {nardy ? 'броски' : 'раздачу'} могли изменить. Скопируйте данные, чтобы
           сохранить доказательство.
@@ -466,36 +518,40 @@ function Report({ m, check }: ReportProps) {
           сервера. Для полной проверки откройте партию на том устройстве.
         </Alert>
       )}
-      <section className="panel wh col">
-        <Value title={saved ? 'Отпечаток до игры' : 'Отпечаток от сервера'}>{hash(before)}</Value>
-        <Value title="Отпечаток секрета сейчас">{hash(check?.computedHash ?? 'не удалось посчитать')}</Value>
-        <span className={`tag ${check?.hashOk ? 'w' : ''}`} style={{ alignSelf: 'flex-start' }}>
-          <Icon name={check?.hashOk ? 'check' : 'x'} size={16} />
-          {check?.hashOk ? 'Совпадают' : 'Не совпадают'}
-        </span>
-      </section>
-      {ok && m.game === 'domino' && m.deal && <Dealt m={m} tiles={m.deal.tiles} />}
-      {ok && m.game === 'nardy' && m.deal && <Rolls m={m} rolls={m.deal.rolls} />}
-      <section className="panel col">
-        <h2>Данные для своей проверки</h2>
-        <Value title="Секрет сервера">{hash(deal.secret)}</Value>
-        {nardy && <Value title="Номер партии">{hash(m.id)}</Value>}
-        <Value title="Ваше число">{deal.seeds[m.you] ? hash(deal.seeds[m.you]) : late}</Value>
-        <Value title="Число соперника">
-          {deal.seeds[rival] ? (
-            hash(deal.seeds[rival])
-          ) : m.mode === 'bot' ? (
-            <p className="mute sm">У бота числа нет.</p>
-          ) : (
-            late
-          )}
-        </Value>
-        <span style={{ alignSelf: 'flex-start' }}>
-          <CopyButton className="b sec white" text={all}>
-            Скопировать всё
-          </CopyButton>
-        </span>
-      </section>
+      <Ghost when={waiting}>
+        <section className="panel wh col">
+          <Value title={saved ? 'Отпечаток до игры' : 'Отпечаток от сервера'}>{hash(before)}</Value>
+          <Value title="Отпечаток секрета сейчас">
+            {hash(check?.computedHash ?? 'не удалось посчитать')}
+          </Value>
+          <span className={`tag ${check?.hashOk ? 'w' : ''}`} style={{ alignSelf: 'flex-start' }}>
+            <Icon name={check?.hashOk ? 'check' : 'x'} size={16} />
+            {check?.hashOk ? 'Совпадают' : 'Не совпадают'}
+          </span>
+        </section>
+        {ok && m.game === 'domino' && m.deal && <Dealt m={m} tiles={m.deal.tiles} />}
+        {ok && m.game === 'nardy' && m.deal && <Rolls m={m} rolls={m.deal.rolls} />}
+        <section className="panel col">
+          <h2>Данные для своей проверки</h2>
+          <Value title="Секрет сервера">{hash(deal.secret)}</Value>
+          {nardy && <Value title="Номер партии">{hash(m.id)}</Value>}
+          <Value title="Ваше число">{deal.seeds[m.you] ? hash(deal.seeds[m.you]) : late}</Value>
+          <Value title="Число соперника">
+            {deal.seeds[rival] ? (
+              hash(deal.seeds[rival])
+            ) : m.mode === 'bot' ? (
+              <p className="mute sm">У бота числа нет.</p>
+            ) : (
+              late
+            )}
+          </Value>
+          <span style={{ alignSelf: 'flex-start' }}>
+            <CopyButton className="b sec white" text={all}>
+              Скопировать всё
+            </CopyButton>
+          </span>
+        </section>
+      </Ghost>
     </>
   )
 }

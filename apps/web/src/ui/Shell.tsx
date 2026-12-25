@@ -6,6 +6,8 @@ import { LevelUp } from '../features/progress/LevelUp.tsx'
 import { queries } from '../lib/api.ts'
 import { money } from '../lib/format.ts'
 import { useTyping } from '../lib/hooks.ts'
+import { plusSeen } from '../lib/session.ts'
+import { Ghost, useOpening } from './Ghost.tsx'
 import { Icon } from './icons.tsx'
 import { Coin, Count, FramedAvatar, Level, Logo, PlusMark } from './ui.tsx'
 
@@ -20,10 +22,10 @@ export type Section = (typeof SECTIONS)[number]['id']
 /** С такого баланса слову «Дубль+» в шапке уже нет места. */
 const WIDE_BALANCE = 100_000
 
-type Props = { section?: Section; children: ReactNode; overlay?: ReactNode; loading?: boolean }
+type Props = { section?: Section; children: ReactNode; overlay?: ReactNode }
 
 /** Шапка, меню и нижняя панель на телефоне. Гостю вместо меню показываем вход. */
-export function Shell({ section, children, overlay, loading }: Props) {
+export function Shell({ section, children, overlay }: Props) {
   const me: Me | undefined = useQuery({ ...queries.me, enabled: false }).data
   const links = (icons: boolean) =>
     SECTIONS.map((s) => (
@@ -38,7 +40,9 @@ export function Shell({ section, children, overlay, loading }: Props) {
         {s.label}
       </Link>
     ))
-  const guest = !me && !loading
+  const opening = useOpening()
+  const guest = !me && !opening
+  const plus = me ? me.plus.active : opening && plusSeen.get()
   const typing = useTyping()
   return (
     <>
@@ -55,9 +59,9 @@ export function Shell({ section, children, overlay, loading }: Props) {
           ) : (
             <>
               <Link
-                className={`hpl ${me?.plus.active ? 'isp' : ''}`}
+                className={`hpl ${plus ? 'isp' : ''}`}
                 to="/plus"
-                aria-label={me?.plus.active ? 'Дубль+, подписка активна' : 'Дубль+'}
+                aria-label={plus ? 'Дубль+, подписка активна' : 'Дубль+'}
               >
                 <PlusMark size={26} plain />
                 {(me?.balance ?? 0) < WIDE_BALANCE && <span>Дубль+</span>}
@@ -67,15 +71,24 @@ export function Shell({ section, children, overlay, loading }: Props) {
                 to="/wallet"
                 aria-label={me ? `Баланс ${money(me.balance)} монет, в кошелёк` : 'Кошелёк'}
               >
-                <Coin>{me ? <Count value={me.balance} /> : '—'}</Coin>
+                <Ghost when={!me}>
+                  <Coin>{me ? <Count value={me.balance} /> : money(1000)}</Coin>
+                </Ghost>
               </Link>
               <Link className="pf" to="/profile" aria-label={me ? `Кабинет, уровень ${me.level}` : 'Кабинет'}>
-                <FramedAvatar id={me?.avatarId ?? 0} frame={me?.equipped.frame} />
+                <Ghost when={!me}>
+                  <FramedAvatar id={me?.avatarId ?? 0} frame={me?.equipped.frame} />
+                </Ghost>
                 {me && <Level n={me.level} size={24} />}
               </Link>
             </>
           )}
         </header>
+        {opening && (
+          <p className="vh" role="status">
+            Загружаем
+          </p>
+        )}
         {children}
         {!guest && (
           <nav className={`tabs ${typing ? 'typing' : ''}`} aria-label="Разделы">
@@ -83,7 +96,7 @@ export function Shell({ section, children, overlay, loading }: Props) {
           </nav>
         )}
       </div>
-      {overlay}
+      {!opening && overlay}
       {me && <LevelUp />}
     </>
   )

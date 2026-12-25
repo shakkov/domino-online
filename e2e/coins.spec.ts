@@ -83,7 +83,7 @@ test('возврат денег: долг закрывает магазин, п�
 
   await addCoins(page, 10_000)
   await page.goto('/shop')
-  await page.locator('button.fc', { hasText: /4.000/ }).first().click()
+  await page.locator('button.fc:not(.gh *)', { hasText: /4.000/ }).first().click()
   await page.locator('.fact:not(.size)').getByRole('link', { name: 'Сначала погасите долг' }).click()
   await button(page, 'Погасить').click()
   await expect(page.locator('.toast')).toContainText('Долг погашен')

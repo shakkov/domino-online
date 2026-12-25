@@ -23,11 +23,12 @@ import { failureOf, queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { plural } from '../lib/format.ts'
 import { TableChain, Tile, tileName, tilePair, toChain } from '../ui/domino.tsx'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { feltOf } from '../ui/items.tsx'
 import { Board, positionOf } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Bar, Button, LoadError, PlusMark, Skeleton } from '../ui/ui.tsx'
+import { Bar, Button, LoadError, PlusMark } from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
 const route = getRouteApi('/app/profile/history/$id/analysis')
@@ -83,7 +84,7 @@ export function Analysis() {
         failed ? (
           <LoadError text={textOf(failed)} onRetry={() => Promise.all([match.refetch(), state.refetch()])} />
         ) : (
-          <Skeleton height={420} radius={28} />
+          <Waiting id={id} />
         )
       ) : s.status === 'locked' ? (
         <Locked id={id} ready={s.ready} />
@@ -145,10 +146,23 @@ const Limit = ({ id, quota }: { id: string; quota: AnalysisQuota }) => (
   </Refusal>
 )
 
+const Waiting = ({ id }: { id: string }) => (
+  <Ghost>
+    <Refusal
+      id={id}
+      title="Разбор входит в «Дубль+»"
+      icon={<PlusMark size={64} plain />}
+      action={<span className="b">Подключить от 2,08 $ в месяц</span>}
+    >
+      Увидите оценку каждого своего хода и ход, который был сильнее. До {ANALYSES_PER_DAY} партий в день.
+    </Refusal>
+  </Ghost>
+)
+
 /** Подписки нет. ready: разбор этой партии сделали, пока она была. */
 function Locked({ id, ready }: { id: string; ready: boolean }) {
   const plans = useQuery(queries.plans)
-  if (plans.isPending) return <Skeleton height={420} radius={28} />
+  if (plans.isPending) return <Waiting id={id} />
   const cost = monthly(plans.data?.plans)
   return (
     <Refusal

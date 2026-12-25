@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { queries } from '../lib/api.ts'
 import { useSettings } from '../lib/settings.ts'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { BackLink, Switch } from '../ui/ui.tsx'
 
@@ -18,8 +19,8 @@ export function AdSettings() {
           <BackLink to="/profile/settings">Настройки</BackLink>
           <h1>Реклама</h1>
         </div>
-        {ads ? (
-          <>
+        {ads || !me ? (
+          <Ghost when={!me}>
             <section className="col" style={{ gap: 4 }}>
               <Switch
                 title="Подбирать рекламу под меня"
@@ -55,7 +56,7 @@ export function AdSettings() {
                 Посмотреть
               </Link>
             </section>
-          </>
+          </Ghost>
         ) : (
           <p className="mute">
             {plus ? 'С подпиской «Дубль+» рекламы в игре нет.' : 'Сейчас рекламы в игре нет.'}

@@ -6,7 +6,9 @@ import { worn } from '../features/shop/purchase.ts'
 import { api, failureOf, queries, queryClient } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { plural } from '../lib/format.ts'
+import { plusSeen } from '../lib/session.ts'
 import { toast } from '../lib/toast.ts'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { feltOf, ItemPicture } from '../ui/items.tsx'
 import { Shell } from '../ui/Shell.tsx'
@@ -20,7 +22,6 @@ import {
   focusInvalid,
   LoadError,
   PlusMark,
-  Skeleton,
 } from '../ui/ui.tsx'
 
 const NAME_MAX = 24
@@ -32,6 +33,7 @@ const store = (looks: LookSets) => {
 
 export function Looks() {
   const { data, isError, error, refetch } = useQuery(queries.looks)
+  const plus = useQuery(queries.me).data?.plus.active ?? plusSeen.get()
   return (
     <Shell section="shop">
       <main className="main">
@@ -47,7 +49,9 @@ export function Looks() {
         ) : isError ? (
           <LoadError text={textOf(error)} onRetry={() => refetch()} />
         ) : (
-          <Skeleton height={230} radius={22} />
+          <Ghost>
+            <List sets={[]} limit={plus ? LOOK_SETS.plus : LOOK_SETS.free} />
+          </Ghost>
         )}
       </main>
     </Shell>

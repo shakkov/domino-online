@@ -7,6 +7,7 @@ import { DOORS } from '../features/stake/Doors.tsx'
 import { queries } from '../lib/api.ts'
 import { useSettings } from '../lib/settings.ts'
 import { BothGames, StepFace } from '../ui/brand.tsx'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { CoinIcon, Logo, PlusMark } from '../ui/ui.tsx'
 
@@ -142,7 +143,11 @@ function PlusBand() {
         <div className="col" style={{ gap: 20 }}>
           <p className="row" style={{ gap: 12 }}>
             <PlusMark size={44} plain />
-            {!isPending && <span className="tag pls num">{cost ? `от ${cost} в месяц` : 'Скоро'}</span>}
+            <Ghost when={isPending}>
+              <span className="tag pls num">
+                {isPending ? 'от 2,08 $ в месяц' : cost ? `от ${cost} в месяц` : 'Скоро'}
+              </span>
+            </Ghost>
           </p>
           <h2 style={heading}>Дубль+: играйте без рекламы</h2>
           <p style={{ fontSize: 18 }}>

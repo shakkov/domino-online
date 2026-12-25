@@ -668,10 +668,6 @@ export function LoadError({ text, onRetry }: { text: string; onRetry: () => void
   )
 }
 
-export function Skeleton({ height, radius, width }: { height: number; radius?: number; width?: number }) {
-  return <div className="sk" style={{ height, borderRadius: radius, width }} />
-}
-
 type FilterProps<T extends string> = {
   label?: string
   options: [T, string][]

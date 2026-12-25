@@ -218,6 +218,8 @@ export const queries = {
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      // Скелетон при первом открытии уже запросил данные: сама страница не спрашивает о них второй раз.
+      staleTime: 1_000,
       // Повторяем только сбои связи: понятный отказ сервера от повтора не изменится.
       retry: (count, error) => count < 2 && failureOf(error).code === 'OFFLINE',
     },

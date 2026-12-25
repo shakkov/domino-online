@@ -4,9 +4,11 @@ import { useState } from 'react'
 import { api, queries } from '../../lib/api.ts'
 import { textOf } from '../../lib/errors.ts'
 import { money, shortDay } from '../../lib/format.ts'
+import { COINS } from '../../lib/samples.ts'
 import { paidPack } from '../../lib/session.ts'
+import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon, type IconName } from '../../ui/icons.tsx'
-import { Alert, Button, Dialog, DialogHead, LoadError, Skeleton } from '../../ui/ui.tsx'
+import { Alert, Button, Dialog, DialogHead, LoadError } from '../../ui/ui.tsx'
 import { price, useOutside } from '../plus/plus.ts'
 
 /** Стопки монет на рисунке набора: где стоит и сколько монет. */
@@ -73,6 +75,33 @@ export function Packs() {
   const why = info && obstacle(info)
   const canBuy = (pack: CoinPack) =>
     info?.available && !info.blocked && info.debt === 0 && info.monthSpent + pack.amount <= info.monthLimit
+  const cards = (packs: CoinPack[]) => (
+    <ul className="cpk">
+      {packs.map((pack) => {
+        const coins = `${money(pack.coins)} монет`
+        const cost = price(pack.amount, pack.currency)
+        const open = canBuy(pack)
+        return (
+          <li key={pack.id}>
+            <PackArt id={pack.id} />
+            <span>
+              <b className="num">{money(pack.coins)}</b>
+              {PACKS[pack.id] && <small>{PACKS[pack.id]?.note}</small>}
+            </span>
+            <button
+              type="button"
+              className="b num"
+              disabled={!open}
+              aria-label={open ? `Купить ${coins} за ${cost}` : `${coins}, ${cost}, купить пока нельзя`}
+              onClick={() => setBuying(pack)}
+            >
+              {cost}
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
   return (
     <section className="col" aria-labelledby="buy-coins">
       <div className="row wrap" style={{ gap: 12 }}>
@@ -82,35 +111,11 @@ export function Packs() {
       {closed && <p className="mute">Купить пока нельзя, мы готовим оплату.</p>}
       {why && <Alert kind="info">{why}</Alert>}
       {info ? (
-        <ul className="cpk">
-          {info.packs.map((pack) => {
-            const coins = `${money(pack.coins)} монет`
-            const cost = price(pack.amount, pack.currency)
-            const open = canBuy(pack)
-            return (
-              <li key={pack.id}>
-                <PackArt id={pack.id} />
-                <span>
-                  <b className="num">{money(pack.coins)}</b>
-                  {PACKS[pack.id] && <small>{PACKS[pack.id]?.note}</small>}
-                </span>
-                <button
-                  type="button"
-                  className="b num"
-                  disabled={!open}
-                  aria-label={open ? `Купить ${coins} за ${cost}` : `${coins}, ${cost}, купить пока нельзя`}
-                  onClick={() => setBuying(pack)}
-                >
-                  {cost}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        cards(info.packs)
       ) : isError ? (
         <LoadError text={textOf(error)} onRetry={() => refetch()} />
       ) : (
-        <Skeleton height={232} radius={22} />
+        <Ghost>{cards(COINS.packs)}</Ghost>
       )}
       <p className="mute sm">
         Монеты можно тратить в магазине и ставить в партиях. Вывести их или обменять на деньги нельзя.

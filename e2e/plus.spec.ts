@@ -140,7 +140,7 @@ test('наборы: без подписки один, с подпиской пя
   await pay(page, 'pay')
   await expect(page.getByRole('heading', { name: 'Дубль+ включён' })).toBeVisible()
   await page.goto('/shop')
-  await page.locator('button.fc', { hasText: 'Кобальт' }).click()
+  await page.locator('button.fc:not(.gh *)', { hasText: 'Кобальт' }).click()
   // Уйдём со страницы раньше ответа, и сервер не успеет запомнить фон.
   const worn = page.waitForResponse('**/api/me/equipped')
   await button(page, 'Поставить на стол').click()

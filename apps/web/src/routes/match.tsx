@@ -76,10 +76,12 @@ function Joining({ id }: { id: string }) {
     )
     return () => clearTimeout(timer)
   }, [active, id, navigate])
-  return (
-    <Stage>
-      <span className="spin" />
-      <p role="status">Возвращаем вас за стол</p>
-    </Stage>
-  )
+  return <Returning />
 }
+
+export const Returning = () => (
+  <Stage>
+    <span className="spin" />
+    <p role="status">Возвращаем вас за стол</p>
+  </Stage>
+)

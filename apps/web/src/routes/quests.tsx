@@ -8,11 +8,14 @@ import { LevelLink } from '../features/progress/Today.tsx'
 import { api, failureOf, queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { longDate, money } from '../lib/format.ts'
+import { ACHIEVEMENTS, PROGRESS } from '../lib/samples.ts'
 import { toast } from '../lib/toast.ts'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { ChestArt } from '../ui/season.tsx'
-import { Bar, Button, Coin, Dialog, Filter, LoadError, Medal, Skeleton, Steps, SubTabs } from '../ui/ui.tsx'
+import { Bar, Button, Coin, Dialog, Filter, LoadError, Medal, Steps, SubTabs } from '../ui/ui.tsx'
+import { MoreButton } from './wallet.tsx'
 
 const TABS = [
   { to: '/quests', label: 'Сегодня' },
@@ -21,14 +24,18 @@ const TABS = [
 ] as const
 
 function Page({ at, children }: { at: (typeof TABS)[number]['to']; children: ReactNode }) {
-  const progress = useQuery(queries.progress).data
+  const { data: progress, isPending } = useQuery(queries.progress)
   useNewDay()
   return (
     <Shell section="lobby">
       <main className="main">
         <div className="row sp wrap">
           <h1>Задания</h1>
-          {progress && <LevelLink progress={progress} size={40} />}
+          {(progress || isPending) && (
+            <Ghost when={!progress}>
+              <LevelLink progress={progress ?? PROGRESS} size={40} />
+            </Ghost>
+          )}
         </div>
         <SubTabs label="Разделы заданий" at={at} tabs={TABS} />
         {children}
@@ -68,10 +75,9 @@ export function Quests({ period }: { period: Period }) {
       ) : progress.isError ? (
         <LoadError text={textOf(progress.error)} onRetry={() => progress.refetch()} />
       ) : (
-        <>
-          <Skeleton height={100} radius={24} />
-          <Skeleton height={320} radius={22} />
-        </>
+        <Ghost>
+          <SetView set={PROGRESS[period === 'd' ? 'daily' : 'weekly']} period={period} />
+        </Ghost>
       )}
     </Page>
   )
@@ -213,10 +219,9 @@ export function AchievementList() {
       ) : isError ? (
         <LoadError text={textOf(error)} onRetry={() => refetch()} />
       ) : (
-        <>
-          <Skeleton height={150} radius={24} />
-          <Skeleton height={420} radius={20} />
-        </>
+        <Ghost>
+          <All {...ACHIEVEMENTS} />
+        </Ghost>
       )}
     </Page>
   )
@@ -224,10 +229,15 @@ export function AchievementList() {
 
 const share = ({ progress, next }: Series) => (next ? progress / next : 0)
 
+/** Групп на первом экране. Остальные по кнопке: весь список на телефоне длиной в девять экранов. */
+const FIRST_GROUPS = 2
+
 function All({ series, hidden }: Achievements) {
   const [group, setGroup] = useState('all')
   const [open, setOpen] = useState<string | null>(null)
+  const [more, setMore] = useState(false)
   const groups = [...new Set(series.map((s) => s.group))]
+  const visible = group !== 'all' ? [group] : more ? groups : groups.slice(0, FIRST_GROUPS)
   const taken = series.reduce((sum, s) => sum + s.tier, 0)
   const total = series.reduce((sum, s) => sum + s.tiers.length, 0)
   const near = series
@@ -263,23 +273,22 @@ function All({ series, hidden }: Achievements) {
         onChange={setGroup}
         options={[['all', 'Все'], ...groups.map((g): [string, string] => [g, g])]}
       />
-      {groups
-        .filter((g) => group === 'all' || g === group)
-        .map((g) => (
-          <section key={g} className="col" style={{ gap: 14 }}>
-            <h2>{g}</h2>
-            <ul className="acl">
-              {series
-                .filter((s) => s.group === g)
-                .map((s) => (
-                  <li key={s.id}>
-                    <SeriesCard series={s} onOpen={() => setOpen(s.id)} />
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ))}
-      {group === 'all' && <Hidden {...hidden} />}
+      {visible.map((g) => (
+        <section key={g} className="col" style={{ gap: 14 }}>
+          <h2>{g}</h2>
+          <ul className="acl">
+            {series
+              .filter((s) => s.group === g)
+              .map((s) => (
+                <li key={s.id}>
+                  <SeriesCard series={s} onOpen={() => setOpen(s.id)} />
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
+      {group === 'all' &&
+        (more ? <Hidden {...hidden} /> : <MoreButton busy={false} onClick={() => setMore(true)} />)}
       {shown && <SeriesDialog series={shown} onClose={() => setOpen(null)} />}
     </>
   )

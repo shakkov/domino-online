@@ -14,7 +14,7 @@ import { AdLayer } from './features/ads/AdLayer.tsx'
 import { connect } from './features/match/socket.ts'
 import { freshCode } from './features/profile/recovery.tsx'
 import { failureOf, queries, queryClient } from './lib/api.ts'
-import { returnTo, seeking, signedIn } from './lib/session.ts'
+import { plusSeen, returnTo, seeking, signedIn } from './lib/session.ts'
 import { useSettings } from './lib/settings.ts'
 import { clearToast, useNotice } from './lib/toast.ts'
 import { AdSettings } from './routes/ads.tsx'
@@ -27,7 +27,7 @@ import { Landing } from './routes/landing.tsx'
 import { Levels } from './routes/levels.tsx'
 import { Lobby, LobbyLoading } from './routes/lobby.tsx'
 import { Looks } from './routes/looks.tsx'
-import { Match } from './routes/match.tsx'
+import { Match, Returning } from './routes/match.tsx'
 import { Plus } from './routes/plus.tsx'
 import { History, Profile, Settings } from './routes/profile.tsx'
 import { AchievementList, Quests } from './routes/quests.tsx'
@@ -38,6 +38,7 @@ import { Leaders, Season } from './routes/season.tsx'
 import { SetPage, Sets, Shop } from './routes/shop.tsx'
 import { Stats } from './routes/stats.tsx'
 import { Wallet } from './routes/wallet.tsx'
+import { Opening } from './ui/Ghost.tsx'
 import { Icon } from './ui/icons.tsx'
 import { FeltPatterns } from './ui/items.tsx'
 import { CoinIcon, Medal, Toast } from './ui/ui.tsx'
@@ -89,6 +90,7 @@ async function requireMe(location: ParsedLocation) {
   try {
     const me = await queryClient.ensureQueryData(queries.me)
     signedIn.set(true)
+    plusSeen.set(me.plus.active)
     return me
   } catch (e) {
     if (failureOf(e).code !== 'UNAUTHORIZED') throw e
@@ -106,8 +108,21 @@ async function skipIfSignedIn() {
   signedIn.set(false)
 }
 
+/** На этих адресах до проверки входа показывать нечего: дальше будет лобби, окно поверх него или стол. */
+const VIA_LOBBY = ['/', '/login', '/signup', '/lobby', '/search', '/room/new', '/room/join', '/room/$code']
+
+/** Пока не знаем, кто открыл страницу, показываем её саму в скелетонах, а не экран другого раздела. */
+function Opened() {
+  const path = useRouterState({ select: (s): string => s.matches.at(-1)?.fullPath ?? '/' })
+  const page = router.routesByPath[path as keyof typeof router.routesByPath]
+  const Page = VIA_LOBBY.includes(path) ? LobbyLoading : page?.options.component
+  if (path === '/match/$id') return <Returning />
+  return <Opening value={true}>{Page ? <Page /> : <LobbyLoading />}</Opening>
+}
+const opened = { pendingComponent: Opened, pendingMs: 200 }
+
 const root = createRootRoute({ component: Root, notFoundComponent: NotFound, errorComponent: ServerError })
-const guest = { getParentRoute: () => root, beforeLoad: skipIfSignedIn }
+const guest = { getParentRoute: () => root, beforeLoad: skipIfSignedIn, ...opened }
 
 const app = createRoute({
   getParentRoute: () => root,
@@ -117,8 +132,7 @@ const app = createRoute({
     if (!me.nickname) throw redirect({ to: '/onboard' })
     connect()
   },
-  pendingComponent: LobbyLoading,
-  pendingMs: 200,
+  ...opened,
 })
 const inApp = { getParentRoute: () => app }
 /** Предмет, с которого открыть раздел магазина. */
@@ -154,6 +168,7 @@ const routes = [
     getParentRoute: () => root,
     path: '/onboard',
     component: Onboard,
+    ...opened,
     staticData: { title: 'Аватар' },
     beforeLoad: async ({ location }) => {
       await requireMe(location)
@@ -169,6 +184,7 @@ const routes = [
     getParentRoute: () => root,
     path: '/rules',
     component: Rules,
+    ...opened,
     staticData: { title: 'Правила игры' },
     // Роутер дополняет результат исходным адресом, поэтому чужое значение затираем явно.
     validateSearch: (s: Record<string, unknown>): { game?: 'nardy' | undefined } => ({
@@ -194,11 +210,11 @@ const routes = [
       })
       if (!me) return
       signedIn.set(true)
+      plusSeen.set(me.plus.active)
       if (!me.nickname) throw redirect({ to: '/onboard' })
       connect()
     },
-    pendingComponent: LobbyLoading,
-    pendingMs: 200,
+    ...opened,
   }),
   app.addChildren([
     createRoute({

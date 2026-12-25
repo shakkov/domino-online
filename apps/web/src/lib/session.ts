@@ -56,6 +56,28 @@ export const paidPack = {
   set: (pack: PaidPack | null) => write('pack', pack && JSON.stringify(pack)),
 }
 
+/** Что было при прошлом заходе. Нужно только скелетонам: по этому они выбирают, какой вид экрана занять. */
+const hint = (key: string) => ({
+  get: () => {
+    try {
+      return localStorage.getItem(key) === '1'
+    } catch {
+      return false
+    }
+  },
+  set: (value: boolean) => {
+    try {
+      localStorage.setItem(key, value ? '1' : '0')
+    } catch {
+      // Без подсказки скелетон займёт обычный вид.
+    }
+  },
+})
+/** Видны ли цены в деньгах. */
+export const pricesSeen = hint('domino-prices')
+/** Была ли подписка. */
+export const plusSeen = hint('domino-plus')
+
 export type SavedFair = { hash: string; seed: string | null; accepted: boolean }
 export const savedFair = {
   get: (matchId: string): SavedFair | null => {

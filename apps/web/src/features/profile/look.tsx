@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
 import { queries } from '../../lib/api.ts'
+import { SHOP } from '../../lib/samples.ts'
+import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { frameOf, titleOf } from '../../ui/skins.ts'
 import { FramedAvatar } from '../../ui/ui.tsx'
@@ -13,10 +15,18 @@ type Props = { avatarId: number; value: Honors; onChange: (value: Honors) => voi
 const of = (shop: Shop, kind: 'frame' | 'title') => shop.items.filter((i) => i.kind === kind)
 
 /** Рамка и титул. Закрытые видны вместе с уровнем, который их откроет. */
-export function HonorsPicker({ avatarId, value, onChange }: Props) {
-  const { data: shop } = useQuery(queries.shop)
+export function HonorsPicker(props: Props) {
+  const { data, isPending } = useQuery(queries.shop)
+  if (!data && !isPending) return null
+  return (
+    <Ghost when={!data}>
+      <Picker shop={data ?? SHOP} {...props} />
+    </Ghost>
+  )
+}
+
+function Picker({ shop, avatarId, value, onChange }: Props & { shop: Shop }) {
   const id = useId()
-  if (!shop) return null
   return (
     <>
       <div className="col" style={{ gap: 10 }}>

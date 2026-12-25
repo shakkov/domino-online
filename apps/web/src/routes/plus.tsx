@@ -7,13 +7,15 @@ import { useHoldToasts } from '../features/progress/rewards.ts'
 import { api, patchMe, queries, queryClient } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { longDate, plural } from '../lib/format.ts'
-import { chosenPlan, returnTo } from '../lib/session.ts'
+import { PLUS } from '../lib/samples.ts'
+import { chosenPlan, plusSeen, returnTo } from '../lib/session.ts'
 import { toast } from '../lib/toast.ts'
 import { Tile } from '../ui/domino.tsx'
+import { Ghost, useOpening } from '../ui/Ghost.tsx'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { ItemPicture } from '../ui/items.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Alert, BackLink, Button, Dialog, LoadError, PlusMark, Skeleton, Switch } from '../ui/ui.tsx'
+import { Alert, BackLink, Button, Dialog, LoadError, PlusMark, Switch } from '../ui/ui.tsx'
 
 /** Как часто спрашиваем о подтверждении, если уведомление потерялось. */
 const ASK_EVERY = 3_000
@@ -22,7 +24,8 @@ const INTRO = 'Играйте без рекламы и разбирайте св
 
 /** Кто ещё не вошёл, видит, что даёт подписка, и сначала создаёт аккаунт. */
 export function Plus() {
-  return useQuery({ ...queries.me, enabled: false }).data ? <MyPlus /> : <GuestPlus />
+  const opening = useOpening()
+  return useQuery({ ...queries.me, enabled: false }).data || opening ? <MyPlus /> : <GuestPlus />
 }
 
 function GuestPlus() {
@@ -38,7 +41,10 @@ function GuestPlus() {
           <Features skins={6} />
           <section className="panel col" style={{ alignSelf: 'start' }}>
             {isPending ? (
-              <Skeleton height={96} radius={16} />
+              <Ghost>
+                <h2>24,99 $ в год</h2>
+                <p>Или 3,99 $ в месяц. Подписка привязана к аккаунту, поэтому сначала создайте его.</p>
+              </Ghost>
             ) : first ? (
               <>
                 <h2>{cost(first)}</h2>
@@ -90,7 +96,7 @@ function MyPlus() {
   const me = useQuery(queries.me).data
   const info = useQuery(queries.plus)
   const { payment } = useSearch({ strict: false })
-  const active = me?.plus.active ?? false
+  const active = me?.plus.active ?? plusSeen.get()
   return (
     <Shell section="profile" overlay={payment && me && <Payment me={me} payment={payment} />}>
       <main className="main">
@@ -107,14 +113,20 @@ function MyPlus() {
         )}
         {me && info.data ? (
           active ? (
-            <Manage me={me} info={info.data} />
+            <Manage plus={me.plus} info={info.data} />
           ) : (
             <Offer info={info.data} />
           )
         ) : info.isError ? (
           <LoadError text={textOf(info.error)} onRetry={() => info.refetch()} />
         ) : (
-          <Skeleton height={480} radius={24} />
+          <Ghost>
+            {active ? (
+              <Manage plus={me?.plus ?? { until: null, badge: true }} info={PLUS} />
+            ) : (
+              <Offer info={PLUS} />
+            )}
+          </Ghost>
         )}
       </main>
     </Shell>
@@ -237,15 +249,19 @@ function Plans({ plans }: { plans: PlusInfo['plans'] }) {
 
 // ---- управление
 
-function Manage({ me, info }: { me: Me; info: PlusInfo }) {
+function Manage({ plus, info }: { plus: Pick<Me['plus'], 'until' | 'badge'>; info: PlusInfo }) {
   const { quota, looks, track, subscription } = info
   // После срока доступ держится ещё немного на случай задержки оплаты. Игроку называем сам срок.
-  const end = subscription?.status === 'past_due' ? me.plus.until : (subscription?.periodEnd ?? me.plus.until)
+  const end = subscription?.status === 'past_due' ? plus.until : (subscription?.periodEnd ?? plus.until)
   const until = longDate(end ?? new Date().toISOString())
   const badge = useMutation({
     scope: { id: 'plus-badge' },
     mutationFn: api.plusBadge,
-    onMutate: (show) => patchMe({ plus: { ...me.plus, badge: show } }),
+    onMutate: (show) =>
+      queryClient.setQueryData(
+        queries.me.queryKey,
+        (me) => me && { ...me, plus: { ...me.plus, badge: show } },
+      ),
     onError: (e) => {
       toast('alert', textOf(e))
       void queryClient.invalidateQueries({ queryKey: queries.me.queryKey })
@@ -313,7 +329,7 @@ function Manage({ me, info }: { me: Me; info: PlusInfo }) {
             <Switch
               title="Показывать значок"
               note="Его видят соперники рядом с ником"
-              checked={me.plus.badge}
+              checked={plus.badge}
               onChange={(show) => badge.mutate(show)}
             />
           </section>

@@ -3,9 +3,12 @@ import {
   type CoinPurchase,
   type Game,
   isWeakPassword,
+  type Me,
   type Outcome,
   PASSWORD_MAX,
   PASSWORD_MIN,
+  type Progress,
+  type Stats,
 } from '@domino/contracts'
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -21,11 +24,13 @@ import { SeasonStrip } from '../features/progress/SeasonStrip.tsx'
 import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { longDate, lowerFirst, money, when } from '../lib/format.ts'
+import { PROGRESS, STATS } from '../lib/samples.ts'
 import { signedIn } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { toast } from '../lib/toast.ts'
 import { NoMatchesArt } from '../ui/brand.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MatchRow } from '../ui/MatchRow.tsx'
 import { Shell } from '../ui/Shell.tsx'
@@ -45,12 +50,11 @@ import {
   LoadError,
   Nick,
   PlusMark,
-  Skeleton,
   SubTabs,
   Switch,
 } from '../ui/ui.tsx'
-import { ListSkeleton, RecentMatches } from './lobby.tsx'
-import { MoreButton } from './wallet.tsx'
+import { MatchesWait, RecentMatches } from './lobby.tsx'
+import { FIRST_ROWS, MoreButton } from './wallet.tsx'
 
 const TABS = [
   { to: '/profile', label: 'Обзор' },
@@ -68,65 +72,24 @@ export function Profile() {
   const stats = useQuery(queries.stats(game))
   const matches = useInfiniteQuery(queries.matches())
   const empty = matches.data?.pages[0]?.items.length === 0
-  const today = me && new Date(me.createdAt).toDateString() === new Date().toDateString()
-  const s = stats.data
-  const title = titleOf(me?.equipped.title)
-  const rows: [string, string][] = s
-    ? [
-        ['Рейтинг', money(s.rating)],
-        ['Партии', money(s.games)],
-        [
-          s.mars ? `Победы, из них марсов ${money(s.mars)}` : 'Победы',
-          s.games ? `${money(s.wins)} (${Math.round((s.wins / s.games) * 100)}%)` : '0',
-        ],
-        ['Лучшая серия', money(s.bestStreak)],
-      ]
-    : []
   return (
     <Shell section="profile">
       <main className="main">
-        <section className="who">
-          <FramedAvatar
-            id={me?.avatarId ?? 0}
-            frame={me?.equipped.frame}
-            size={96}
-            name={me?.nickname ?? ''}
-          />
-          <div style={{ flex: '1 1 220px' }}>
-            <h1>{me?.nickname && <Nick of={{ nickname: me.nickname, plus: badged(me) }} size={28} />}</h1>
-            <p className="mute">
-              {title && (
-                <>
-                  <b style={{ color: 'var(--ink)' }}>{title}</b>
-                  {' · '}
-                </>
-              )}
-              {me && (today ? 'зарегистрирован сегодня' : `играет с ${longDate(me.createdAt)}`)}
-            </p>
-          </div>
-          <Link className="b sec" to="/profile/settings">
-            Изменить профиль
-          </Link>
-        </section>
+        <Ghost when={!me}>
+          <Who me={me} />
+        </Ghost>
         <Tabs at="/profile" />
         <LevelCard />
         <section className="col">
           <GameSwitch light />
-          {s ? (
-            <dl className="stats">
-              {rows.map(([title, value], i) => (
-                <div key={title} className={i ? '' : 'hot'}>
-                  <dt>{title}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
+          {stats.data ? (
+            <Totals s={stats.data} />
           ) : stats.isError ? (
             <LoadError text={textOf(stats.error)} onRetry={() => stats.refetch()} />
           ) : (
-            <div className="stats" aria-hidden="true">
-              {rows.length === 0 && [0, 1, 2, 3].map((i) => <Skeleton key={i} height={103} radius={22} />)}
-            </div>
+            <Ghost>
+              <Totals s={STATS} />
+            </Ghost>
           )}
         </section>
         <div className="ways">
@@ -172,6 +135,60 @@ export function Profile() {
   )
 }
 
+function Who({ me }: { me: Me | undefined }) {
+  const now = new Date().toISOString()
+  const today = me && new Date(me.createdAt).toDateString() === new Date().toDateString()
+  const title = titleOf(me?.equipped.title)
+  return (
+    <section className="who">
+      <FramedAvatar id={me?.avatarId ?? 0} frame={me?.equipped.frame} size={96} name={me?.nickname ?? ''} />
+      <div style={{ flex: '1 1 220px' }}>
+        <h1>
+          {me?.nickname ? (
+            <Nick of={{ nickname: me.nickname, plus: badged(me) }} size={28} />
+          ) : (
+            'Ваш ник здесь'
+          )}
+        </h1>
+        <p className="mute">
+          {title && (
+            <>
+              <b style={{ color: 'var(--ink)' }}>{title}</b>
+              {' · '}
+            </>
+          )}
+          {today ? 'зарегистрирован сегодня' : `играет с ${longDate(me?.createdAt ?? now)}`}
+        </p>
+      </div>
+      <Link className="b sec" to="/profile/settings">
+        Изменить профиль
+      </Link>
+    </section>
+  )
+}
+
+function Totals({ s }: { s: Stats }) {
+  const rows: [string, string][] = [
+    ['Рейтинг', money(s.rating)],
+    ['Партии', money(s.games)],
+    [
+      s.mars ? `Победы, из них марсов ${money(s.mars)}` : 'Победы',
+      s.games ? `${money(s.wins)} (${Math.round((s.wins / s.games) * 100)}%)` : '0',
+    ],
+    ['Лучшая серия', money(s.bestStreak)],
+  ]
+  return (
+    <dl className="stats">
+      {rows.map(([title, value], i) => (
+        <div key={title} className={i ? '' : 'hot'}>
+          <dt>{title}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 const Badges = ({ badges }: { badges: Badge[] }) => (
   <section className="col">
     <h2>Значки прошлых сезонов</h2>
@@ -192,9 +209,16 @@ const Badges = ({ badges }: { badges: Badge[] }) => (
 /** Уровень и опыт. Без данных карточки нет, остальной кабинет работает. */
 function LevelCard() {
   const { data, isPending } = useQuery(queries.progress)
-  if (isPending) return <Skeleton height={88} radius={22} />
-  if (!data) return null
-  const { level, stars, xp, xpNext } = data
+  if (!data && !isPending) return null
+  return (
+    <Ghost when={!data}>
+      <LevelRow progress={data ?? PROGRESS} />
+    </Ghost>
+  )
+}
+
+function LevelRow({ progress }: { progress: Progress }) {
+  const { level, stars, xp, xpNext } = progress
   return (
     <Link className="lvc" to="/profile/levels">
       <Level n={level} size={56} />
@@ -264,7 +288,7 @@ export function History() {
           ) : matches.isError ? (
             <LoadError text={textOf(matches.error)} onRetry={() => matches.refetch()} />
           ) : (
-            <ListSkeleton />
+            <MatchesWait rows={FIRST_ROWS} />
           )}
           {matches.hasNextPage && (
             <MoreButton busy={matches.isFetchingNextPage} onClick={() => matches.fetchNextPage()} />
@@ -334,127 +358,129 @@ export function Settings() {
       <main className="main">
         <h1>Настройки</h1>
         <Tabs at="/profile/settings" />
-        <div className="two">
-          <div className="col" style={{ gap: 36 }}>
-            <section>
-              <form
-                className="col"
-                noValidate
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (nickname.valid) return save.mutate()
-                  nickname.reject()
-                  focusInvalid(e.currentTarget)
-                }}
-              >
-                <h2>Профиль</h2>
-                {failure && failure !== 'NICKNAME_TAKEN' && failure !== 'VALIDATION_FAILED' && (
-                  <Alert>{errorText(failure)}</Alert>
-                )}
-                <NicknameField state={nickname} />
-                <AvatarPicker value={avatarId} onChange={setAvatarId} />
-                <HonorsPicker avatarId={avatarId} value={honors} onChange={setHonors} />
-                <Button
-                  type="submit"
-                  style={{ alignSelf: 'flex-start' }}
-                  busy={save.isPending}
-                  busyLabel="Сохраняем"
+        <Ghost when={!me}>
+          <div className="two">
+            <div className="col" style={{ gap: 36 }}>
+              <section>
+                <form
+                  className="col"
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (nickname.valid) return save.mutate()
+                    nickname.reject()
+                    focusInvalid(e.currentTarget)
+                  }}
                 >
-                  Сохранить
-                </Button>
-              </form>
-            </section>
-            <section className="col" style={{ gap: 4 }}>
-              <h2>Игра</h2>
-              <Switch
-                title="Звук игры"
-                note="Стук костей, шашек и кубиков"
-                checked={settings.sound}
-                onChange={(sound) => settings.set({ sound })}
-              />
-              <Switch
-                title="Подсветка ходов"
-                note="Показывать, чем можно ходить"
-                checked={settings.hints}
-                onChange={(hints) => settings.set({ hints })}
-              />
-              <Switch
-                title="Цветные точки"
-                note="Свой цвет для каждого числа в домино"
-                checked={settings.colorDots}
-                onChange={(colorDots) => settings.set({ colorDots })}
-              />
-              <Switch
-                title="Скины соперника"
-                note="Если выключить, его кости и шашки будут обычными"
-                checked={settings.rivalSkins}
-                onChange={(rivalSkins) => settings.set({ rivalSkins })}
-              />
-              <Switch
-                title="Чат с соперниками"
-                note="Если выключить, сообщения не придут"
-                checked={settings.chat}
-                onChange={(chat) => settings.set({ chat })}
-              />
-              {me?.ads && (
-                <Row title="Реклама" note="Когда она бывает и что узнаёт сеть">
-                  <Link to="/profile/settings/ads" style={{ padding: '10px 0' }}>
-                    Настроить
-                  </Link>
-                </Row>
-              )}
+                  <h2>Профиль</h2>
+                  {failure && failure !== 'NICKNAME_TAKEN' && failure !== 'VALIDATION_FAILED' && (
+                    <Alert>{errorText(failure)}</Alert>
+                  )}
+                  <NicknameField state={nickname} />
+                  <AvatarPicker value={avatarId} onChange={setAvatarId} />
+                  <HonorsPicker avatarId={avatarId} value={honors} onChange={setHonors} />
+                  <Button
+                    type="submit"
+                    style={{ alignSelf: 'flex-start' }}
+                    busy={save.isPending}
+                    busyLabel="Сохраняем"
+                  >
+                    Сохранить
+                  </Button>
+                </form>
+              </section>
+              <section className="col" style={{ gap: 4 }}>
+                <h2>Игра</h2>
+                <Switch
+                  title="Звук игры"
+                  note="Стук костей, шашек и кубиков"
+                  checked={settings.sound}
+                  onChange={(sound) => settings.set({ sound })}
+                />
+                <Switch
+                  title="Подсветка ходов"
+                  note="Показывать, чем можно ходить"
+                  checked={settings.hints}
+                  onChange={(hints) => settings.set({ hints })}
+                />
+                <Switch
+                  title="Цветные точки"
+                  note="Свой цвет для каждого числа в домино"
+                  checked={settings.colorDots}
+                  onChange={(colorDots) => settings.set({ colorDots })}
+                />
+                <Switch
+                  title="Скины соперника"
+                  note="Если выключить, его кости и шашки будут обычными"
+                  checked={settings.rivalSkins}
+                  onChange={(rivalSkins) => settings.set({ rivalSkins })}
+                />
+                <Switch
+                  title="Чат с соперниками"
+                  note="Если выключить, сообщения не придут"
+                  checked={settings.chat}
+                  onChange={(chat) => settings.set({ chat })}
+                />
+                {(!me || me.ads) && (
+                  <Row title="Реклама" note="Когда она бывает и что узнаёт сеть">
+                    <Link to="/profile/settings/ads" style={{ padding: '10px 0' }}>
+                      Настроить
+                    </Link>
+                  </Row>
+                )}
+              </section>
+            </div>
+            <section className="panel col" style={{ gap: 4 }}>
+              <h2>Аккаунт</h2>
+              <Row title="Дубль+">
+                <Link to="/plus" style={{ padding: '10px 0' }}>
+                  {me?.plus.active ? 'Управлять' : 'Подключить'}
+                </Link>
+              </Row>
+              <Row title="Пароль">
+                <button
+                  type="button"
+                  className="link"
+                  style={{ padding: '10px 0' }}
+                  onClick={() => setDialog('password')}
+                >
+                  Сменить
+                </button>
+              </Row>
+              <Row title="Код восстановления" note="Нужен, если забудете пароль">
+                <button
+                  type="button"
+                  className="link"
+                  style={{ padding: '10px 0', whiteSpace: 'nowrap', flex: 'none' }}
+                  onClick={() => setDialog('code')}
+                >
+                  {me?.recovery === 'none' ? 'Создать' : 'Создать новый'}
+                </button>
+              </Row>
+              <Row title="Выйти на этом устройстве">
+                <button
+                  type="button"
+                  className="link"
+                  style={{ padding: '10px 0' }}
+                  disabled={signOut.isPending}
+                  onClick={() => signOut.mutate()}
+                >
+                  Выйти
+                </button>
+              </Row>
+              <Row title="Удалить аккаунт">
+                <button
+                  type="button"
+                  className="link"
+                  style={{ padding: '10px 0', color: 'var(--err)' }}
+                  onClick={() => setDialog('delete')}
+                >
+                  Удалить
+                </button>
+              </Row>
             </section>
           </div>
-          <section className="panel col" style={{ gap: 4 }}>
-            <h2>Аккаунт</h2>
-            <Row title="Дубль+">
-              <Link to="/plus" style={{ padding: '10px 0' }}>
-                {me?.plus.active ? 'Управлять' : 'Подключить'}
-              </Link>
-            </Row>
-            <Row title="Пароль">
-              <button
-                type="button"
-                className="link"
-                style={{ padding: '10px 0' }}
-                onClick={() => setDialog('password')}
-              >
-                Сменить
-              </button>
-            </Row>
-            <Row title="Код восстановления" note="Нужен, если забудете пароль">
-              <button
-                type="button"
-                className="link"
-                style={{ padding: '10px 0', whiteSpace: 'nowrap', flex: 'none' }}
-                onClick={() => setDialog('code')}
-              >
-                {me?.recovery === 'none' ? 'Создать' : 'Создать новый'}
-              </button>
-            </Row>
-            <Row title="Выйти на этом устройстве">
-              <button
-                type="button"
-                className="link"
-                style={{ padding: '10px 0' }}
-                disabled={signOut.isPending}
-                onClick={() => signOut.mutate()}
-              >
-                Выйти
-              </button>
-            </Row>
-            <Row title="Удалить аккаунт">
-              <button
-                type="button"
-                className="link"
-                style={{ padding: '10px 0', color: 'var(--err)' }}
-                onClick={() => setDialog('delete')}
-              >
-                Удалить
-              </button>
-            </Row>
-          </section>
-        </div>
+        </Ghost>
       </main>
       {dialog === 'password' && <PasswordDialog onClose={() => setDialog(null)} />}
       {dialog === 'code' && <CodeDialog onClose={() => setDialog(null)} />}

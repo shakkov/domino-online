@@ -8,10 +8,12 @@ import { useEquip } from '../features/shop/purchase.ts'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { money } from '../lib/format.ts'
+import { CHESTS } from '../lib/samples.ts'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { fullName, ItemPicture } from '../ui/items.tsx'
 import { ChestArt, RARITY } from '../ui/season.tsx'
-import { Alert, Button, CoinIcon, LoadError, Skeleton, Stage } from '../ui/ui.tsx'
+import { Alert, Button, CoinIcon, LoadError, Stage } from '../ui/ui.tsx'
 
 /** Сундук за уровень: шансы, крышка, приз. */
 export function Chest() {
@@ -37,7 +39,11 @@ export function Chest() {
       ) : chests.isError ? (
         <LoadError text={textOf(chests.error)} onRetry={() => chests.refetch()} />
       ) : (
-        <Skeleton height={184} width={200} radius={28} />
+        CHESTS.next && (
+          <Ghost>
+            <Closed {...CHESTS.next} busy={false} failed={false} onOpen={() => {}} />
+          </Ghost>
+        )
       )}
     </Stage>
   )

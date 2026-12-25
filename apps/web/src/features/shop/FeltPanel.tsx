@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { queries } from '../../lib/api.ts'
 import { textOf } from '../../lib/errors.ts'
 import { coinsLack, money } from '../../lib/format.ts'
+import { SHOP } from '../../lib/samples.ts'
+import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { KIND } from '../../ui/items.tsx'
-import { LoadError, Skeleton } from '../../ui/ui.tsx'
+import { LoadError } from '../../ui/ui.tsx'
 import { useCost } from '../coins/Cost.tsx'
 import { BuyDialog } from './BuyDialog.tsx'
 import { ItemCards } from './ItemCards.tsx'
@@ -77,7 +79,15 @@ export function FeltPanel({ trying, onTry, onClose }: Props) {
         ) : shop.isError ? (
           <LoadError text={textOf(shop.error)} onRetry={() => shop.refetch()} />
         ) : (
-          <Skeleton height={130} radius={18} />
+          <Ghost>
+            <ItemCards
+              kind="background"
+              items={SHOP.items.filter((i) => i.kind === 'background').slice(0, 6)}
+              shop={SHOP}
+              shown=""
+              onPick={() => {}}
+            />
+          </Ghost>
         )}
         {item &&
           (balance < price ? (

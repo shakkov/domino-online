@@ -5,7 +5,9 @@ import { useEffect, useRef } from 'react'
 import { api, patchMe, queries } from '../../lib/api.ts'
 import { textOf } from '../../lib/errors.ts'
 import { money, reducedMotion } from '../../lib/format.ts'
+import { PROGRESS } from '../../lib/samples.ts'
 import { toast } from '../../lib/toast.ts'
+import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { Bar, Button, Coin, Level } from '../../ui/ui.tsx'
 import { untilNext } from './Earned.tsx'
@@ -156,36 +158,11 @@ function QuestRow({ quest }: { quest: Quest }) {
   )
 }
 
-/** Место под блок, чтобы страница под ним не прыгала: похожее содержимое, только невидимое. */
 export const TodayWait = () => (
-  <div className="day wait" aria-hidden="true">
-    <div className="bon1">
-      <h2>Бонус дня</h2>
-      <ol className="bst">
-        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-          <li key={i}>
-            <span>0</span>
-          </li>
-        ))}
-      </ol>
-      <span className="b full">Забрать</span>
-    </div>
-    <div className="qs">
-      <div className="row sp">
-        <h2>Задания на сегодня</h2>
-        <span className="ll" />
-      </div>
-      <ul>
-        {[1, 2, 3].map((slot) => (
-          <li key={slot}>
-            <i />
-            <span>
-              <b>Сыграйте 2 партии</b>
-              <Bar value={0} max={1} label="" />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  </div>
+  <Ghost>
+    <section className="day">
+      <Bonus {...PROGRESS.bonus} />
+      <Quests progress={PROGRESS} />
+    </section>
+  </Ghost>
 )

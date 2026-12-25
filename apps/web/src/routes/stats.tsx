@@ -12,11 +12,14 @@ import { type ReactNode, useState } from 'react'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { clock, money, plural, signed } from '../lib/format.ts'
+import { DETAILED } from '../lib/samples.ts'
+import { plusSeen } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
+import { Ghost, useOpening } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Shell } from '../ui/Shell.tsx'
-import { Alert, BackLink, Filter, LoadError, Nick, Skeleton } from '../ui/ui.tsx'
+import { Alert, BackLink, Filter, LoadError, Nick } from '../ui/ui.tsx'
 
 const PERIOD: Record<StatsPeriod, readonly [name: string, over: string]> = {
   '7d': ['7 дней', 'за 7 дней'],
@@ -34,7 +37,13 @@ export function Stats() {
           <BackLink to="/profile">Кабинет</BackLink>
           <h1>Подробная статистика</h1>
         </div>
-        {plus ? <Report /> : plus === false && <Locked />}
+        {plus ? (
+          <Report />
+        ) : (
+          <Ghost when={plus === undefined}>
+            {plus === undefined && plusSeen.get() ? <Report /> : <Locked />}
+          </Ghost>
+        )}
       </main>
     </Shell>
   )
@@ -64,7 +73,7 @@ const Locked = () => (
 function Report() {
   const game = useSettings((s) => s.game)
   const [period, setPeriod] = useState<StatsPeriod>('30d')
-  const stats = useQuery(queries.detailed(game, period))
+  const stats = useQuery({ ...queries.detailed(game, period), enabled: !useOpening() })
   return (
     <>
       <GameSwitch light />
@@ -79,10 +88,9 @@ function Report() {
       ) : stats.isError ? (
         <LoadError text={textOf(stats.error)} onRetry={() => stats.refetch()} />
       ) : (
-        <>
-          <Skeleton height={103} radius={22} />
-          <Skeleton height={320} radius={22} />
-        </>
+        <Ghost>
+          <Blocks s={DETAILED} game={game} period={period} />
+        </Ghost>
       )}
     </>
   )

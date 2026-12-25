@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { queries } from '../../lib/api.ts'
 import { money } from '../../lib/format.ts'
+import { COINS } from '../../lib/samples.ts'
+import { pricesSeen } from '../../lib/session.ts'
+import { useSample } from '../../ui/Ghost.tsx'
 import { price } from '../plus/plus.ts'
 import { packOf } from './coins.ts'
 
@@ -9,7 +13,12 @@ const BASE = 'coins_8k'
 
 /** null: монеты сейчас не продаются, и цен в деньгах нет нигде. */
 export function useCost() {
-  const { data } = useQuery(queries.coins)
+  const { data: info } = useQuery(queries.coins)
+  const sample = useSample()
+  useEffect(() => {
+    if (info) pricesSeen.set(info.available)
+  }, [info])
+  const data = info ?? (sample && pricesSeen.get() ? COINS : undefined)
   const pack = data?.available ? packOf(data, BASE) : undefined
   if (!pack) return null
   return {

@@ -948,17 +948,6 @@ body:has(.game[data-felt="carpet"]) {
     visibility: hidden;
   }
 }
-/* Полоса «Дубль+», пока не знаем, открыта ли оплата */
-.z .plg.wait {
-  background: var(--soft);
-}
-.z .plg.wait > * {
-  visibility: hidden;
-}
-/* Полоса магазина, пока список фонов загружается: пустая, но уже нужной высоты */
-.z .pro.wait > * {
-  visibility: hidden;
-}
 /* Планшет и телефон на боку: четыре пункта меню рядом с большим балансом.
    Кабинет есть в меню, поэтому аватар убираем. */
 @container z (min-width: 721px) and (max-width: 900px) {
@@ -983,10 +972,6 @@ body:has(.game[data-felt="carpet"]) {
   .z .pro .ft + .ft {
     display: none;
   }
-}
-/* Блок «Сегодня», пока данные загружаются: пустой, но уже нужной высоты */
-.z .day.wait > * {
-  visibility: hidden;
 }
 /* Имя соперника со звездой уровня: в многоточие уходит только ник */
 .z .pl .nm > span {
@@ -1040,21 +1025,6 @@ body:has(.game[data-felt="carpet"]) {
 /* На низком экране плашка опыта сжималась меньше своего текста */
 .z .dlg .xp {
   flex: none;
-}
-/* Полоса сезона, пока данные загружаются: пустая, но уже нужной высоты */
-.z .sea.wait {
-  visibility: hidden;
-}
-.z .sea.wait > span {
-  display: flex;
-  align-items: center;
-  min-height: 76px;
-  padding: 12px 18px;
-}
-@container z (max-width: 720px) {
-  .z .sea.wait > span {
-    min-height: 68px;
-  }
 }
 /* Крышка сундука качается, пока сервер не ответит */
 .z .chs.shake .lid {
@@ -1309,4 +1279,148 @@ body:has(.game[data-felt="carpet"]) {
   .z .fg .wide {
     display: none;
   }
+}
+/* Скелетон: блок экрана с образцом данных, где вместо текста и картинок серые плашки (ui/Ghost.tsx).
+   Размеры задаёт сам блок, поэтому после загрузки ничего не сдвигается. */
+.z .gh {
+  --bone: #d9defa;
+  --box: var(--soft);
+  display: contents;
+}
+.z :is(.lb, .stage, .band) .gh {
+  --bone: rgba(255, 255, 255, 0.16);
+  --box: rgba(255, 255, 255, 0.08);
+}
+.z .gh *,
+.z .gh *::before,
+.z .gh *::after {
+  color: transparent !important;
+  border-color: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+.z .gh *::before,
+.z .gh *::after {
+  visibility: hidden;
+}
+.z .purse .gh,
+.z .bal .gh {
+  --bone: rgba(14, 23, 71, 0.14);
+}
+/* Плашки: текст целиком, кнопки, картинки и поля */
+.z .gh :not(:has(*), :empty, svg *, option),
+.z
+  .gh
+  :is(
+    p,
+    h1,
+    h2,
+    h3,
+    dt,
+    dd,
+    svg,
+    input,
+    select,
+    .b,
+    .tag,
+    .coin,
+    .amt,
+    .num,
+    .mute,
+    .bar,
+    .hash,
+    .ft,
+    .tbl,
+    .nb
+  ) {
+  border-radius: 8px;
+  background: var(--bone) !important;
+  /* Соседние строки не слипаются, а место занимают прежнее. */
+  clip-path: inset(2px 0 round 8px);
+}
+.z .gh :is(.b, .bar) {
+  clip-path: none;
+}
+.z .gh .b {
+  border-radius: 14px;
+}
+.z .gh .seg,
+.z .gh .seg * {
+  background: var(--bone) !important;
+}
+.z .gh :is(.ft, .tbl, .nb) {
+  border-radius: 18px;
+  clip-path: none;
+}
+.z .gh :is(p, h1, h2, h3, svg, .b, .tag, .coin, .amt, .num, .mute, .bar, .hash, .ft, .tbl, .nb) * {
+  visibility: hidden;
+}
+.z .gh :is(p, h1, h2, h3, b, dt, dd, .mute, .num):not(.b) {
+  width: fit-content;
+}
+/* Цветные блоки становятся одинаковыми светлыми */
+.z
+  .gh
+  :is(
+    .bon1,
+    .qs,
+    .plg,
+    .plo,
+    .pro,
+    .sea a,
+    .lk,
+    .cpk li,
+    .earn li,
+    .lh,
+    .chb,
+    .qall,
+    .ql li,
+    .ahd,
+    .ac,
+    .hid,
+    .shd,
+    .trk li,
+    .ptr,
+    .ptr li,
+    .rkl button,
+    .lvs li,
+    .al,
+    .stats div,
+    .lvc,
+    .way,
+    .panel,
+    .fpv,
+    .fac,
+    .fc,
+    .sets li,
+    .sart,
+    .ppl,
+    .li .ic,
+    .sets a,
+    .lks li,
+    .odp,
+    .ppl label,
+    .me
+  ) {
+  background: var(--box) !important;
+}
+.z .gh .sets li {
+  overflow: hidden;
+  border-radius: 24px;
+}
+.z .gh .lw > span:has(*) {
+  border-radius: 8px;
+  background: var(--bone) !important;
+  clip-path: inset(3px 0 round 8px);
+}
+/* Ячейки таблицы: полоса внутри ячейки, а не ячейка целиком */
+.z .gh .ptb :is(th, td) {
+  width: auto;
+  background: var(--bone) !important;
+  clip-path: inset(12px 14px round 8px);
+}
+.z .gh .ptb :is(th, td) * {
+  visibility: hidden;
 }

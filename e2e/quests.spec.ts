@@ -58,6 +58,11 @@ test('замена начатого задания спрашивает, а за
 test('достижения: группы, ступени и скрытые', async ({ browser }) => {
   const { page } = await newPlayer(browser, { width: 390, height: 844 })
   await page.goto('/quests/achievements')
+  // Сначала две группы, остальные и скрытые по кнопке.
+  await expect(page.locator('.gh')).toHaveCount(0)
+  await expect(page.locator('.ac')).toHaveCount(20)
+  await expect(page.getByText('???')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Показать ещё' }).click()
   await expect(page.locator('.ac')).toHaveCount(41)
   await expect(page.getByText('???')).toHaveCount(12)
   await page.getByRole('button', { name: 'Нарды', exact: true }).click()

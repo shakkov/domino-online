@@ -6,14 +6,18 @@ import { untilNext } from '../features/progress/Earned.tsx'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { money, plural } from '../lib/format.ts'
+import { PROGRESS, SHOP } from '../lib/samples.ts'
+import { Ghost, useSample } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { fullName, ItemPicture } from '../ui/items.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { ChestArt } from '../ui/season.tsx'
-import { Bar, Coin, Level, LoadError, RANKS, rankOf, Skeleton } from '../ui/ui.tsx'
+import { Bar, Coin, Level, LoadError, RANKS, rankOf } from '../ui/ui.tsx'
 
 export function Levels() {
   const progress = useQuery(queries.progress)
+  // Сундук и предметы на шкале приходят отдельно: ждём всё, чтобы они не появлялись по одному.
+  const rest = [useQuery(queries.chests), useQuery(queries.shop)].some((q) => q.isPending)
   return (
     <Shell section="profile">
       <main className="main">
@@ -24,15 +28,14 @@ export function Levels() {
           </Link>
           <h1>Уровни</h1>
         </div>
-        {progress.data ? (
+        {progress.data && !rest ? (
           <Scale progress={progress.data} />
         ) : progress.isError ? (
           <LoadError text={textOf(progress.error)} onRetry={() => progress.refetch()} />
         ) : (
-          <>
-            <Skeleton height={190} radius={28} />
-            <Skeleton height={480} radius={18} />
-          </>
+          <Ghost>
+            <Scale progress={progress.data ?? PROGRESS} />
+          </Ghost>
         )}
       </main>
     </Shell>
@@ -139,7 +142,9 @@ function Scale({ progress }: { progress: Progress }) {
 
 function Grid({ first, level }: { first: number; level: number }) {
   const me = useQuery(queries.me).data
-  const items = new Map(useQuery(queries.shop).data?.items.map((i) => [i.level, i]))
+  const sample = useSample()
+  const shop = useQuery(queries.shop).data ?? (sample ? SHOP : undefined)
+  const items = new Map(shop?.items.map((i) => [i.level, i]))
   const cell = (n: number, item: ShopItem | undefined) => (
     <li key={n} className={`${n <= level ? 'got' : n === level + 1 ? 'next' : ''} ${item ? 'it' : ''}`}>
       <span className="lnn">{n}</span>

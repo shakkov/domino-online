@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { queries } from '../../lib/api.ts'
 import { plural } from '../../lib/format.ts'
+import { plusSeen, pricesSeen } from '../../lib/session.ts'
+import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { PlusMark } from '../../ui/ui.tsx'
 import { price } from './plus.ts'
@@ -19,21 +21,7 @@ export function monthly(plans: PlusPlan[] | undefined): string | null {
 export function PlusStrip({ me }: { me: Me }) {
   const { data, isPending } = useQuery(queries.plus)
   if (me.plus.active) {
-    const left = data?.quota?.left
-    return (
-      <Link className="plo" to="/plus">
-        <PlusMark size={34} plain />
-        <span>
-          <b>Дубль+ работает</b>
-          <span className="mute sm">
-            {left === undefined
-              ? 'Рекламы нет'
-              : `Сегодня ${plural(left, 'остался', 'осталось', 'осталось')} ${left} ${plural(left, 'разбор', 'разбора', 'разборов')}`}
-          </span>
-        </span>
-        <span className="b sec">Открыть</span>
-      </Link>
-    )
+    return isPending ? <PlusStripWait /> : <Works left={data?.quota?.left} />
   }
   if (isPending) return <PlusStripWait />
   const cost = monthly(data?.plans)
@@ -50,12 +38,38 @@ export function PlusStrip({ me }: { me: Me }) {
   )
 }
 
-/** Место под полосу, пока не знаем, открыта ли оплата. */
+/** Полоса подписчика. */
+const Works = ({ left }: { left: number | undefined }) => (
+  <Link className="plo" to="/plus">
+    <PlusMark size={34} plain />
+    <span>
+      <b>Дубль+ работает</b>
+      <span className="mute sm">
+        {left === undefined
+          ? 'Рекламы нет'
+          : `Сегодня ${plural(left, 'остался', 'осталось', 'осталось')} ${left} ${plural(left, 'разбор', 'разбора', 'разборов')}`}
+      </span>
+    </span>
+    <span className="b sec">Открыть</span>
+  </Link>
+)
+
 export const PlusStripWait = () => (
-  <div className="plg wait" aria-hidden="true">
-    <Content />
-    <span className="b lt">Что входит</span>
-  </div>
+  <Ghost>
+    {plusSeen.get() ? (
+      <Works left={20} />
+    ) : (
+      <div className="plg">
+        <Content soon={!pricesSeen.get()} />
+        {pricesSeen.get() && (
+          <span className="plc">
+            <small>от</small> 2,08 $ <small>в месяц</small>
+          </span>
+        )}
+        <span className="b lt">Что входит</span>
+      </div>
+    )}
+  </Ghost>
 )
 
 const Content = ({ soon }: { soon?: boolean }) => (

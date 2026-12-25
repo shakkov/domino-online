@@ -9,9 +9,11 @@ import { sameItem, setFrame, setItems, useEquip, useGoal } from '../features/sho
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { coins, coinsLack, lowerFirst, money, monthName, reducedMotion } from '../lib/format.ts'
+import { SHOP } from '../lib/samples.ts'
 import { useSettings } from '../lib/settings.ts'
 import { type ChainData, TableChain, Tile } from '../ui/domino.tsx'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import {
   FeltThumb,
@@ -28,18 +30,7 @@ import {
 import { Board, MIDDLE } from '../ui/nardy.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { RARITY, seasonName, themeOf } from '../ui/season.tsx'
-import {
-  Bar,
-  Button,
-  Coin,
-  FramedAvatar,
-  Level,
-  LoadError,
-  PlusMark,
-  Skeleton,
-  Steps,
-  SubTabs,
-} from '../ui/ui.tsx'
+import { Bar, Button, Coin, FramedAvatar, Level, LoadError, PlusMark, Steps, SubTabs } from '../ui/ui.tsx'
 import { NotFound } from './errors.tsx'
 
 const TABS = [
@@ -75,9 +66,11 @@ const HAND = [
 /** Данные магазина или сообщение, почему их нет. */
 function Loaded({ children }: { children: (shop: ShopData) => ReactNode }) {
   const shop = useQuery(queries.shop)
-  if (shop.data) return children(shop.data)
+  // Баланс, сундуки и цены в деньгах приходят отдельно: без них карточки меняли бы высоту на глазах.
+  const rest = [useQuery(queries.me), useQuery(queries.coins), useQuery(queries.chests)]
+  if (shop.data && !rest.some((q) => q.isPending)) return children(shop.data)
   if (shop.isError) return <LoadError text={textOf(shop.error)} onRetry={() => shop.refetch()} />
-  return <Skeleton height={560} radius={28} />
+  return <Ghost>{children(shop.data ?? SHOP)}</Ghost>
 }
 
 function Page({

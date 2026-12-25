@@ -1,10 +1,12 @@
-import { GAMES, LEAGUE_GAMES, type Season } from '@domino/contracts'
+import { type Chests, GAMES, LEAGUE_GAMES, type Season } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { queries } from '../../lib/api.ts'
 import { days, lowerFirst, money, plural } from '../../lib/format.ts'
+import { SEASON } from '../../lib/samples.ts'
 import { useSettings } from '../../lib/settings.ts'
+import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { ChestArt, LeagueBadge, leagueName, seasonName } from '../../ui/season.tsx'
 import { GAME_NAME } from '../match/texts.ts'
@@ -23,18 +25,22 @@ const text = (title: string, note: ReactNode) => (
 /** Сезон, лига и сундук. Данные не пришли: полосы нет, игра работает и без неё. */
 export function SeasonStrip() {
   const { data, isPending } = useQuery(queries.season)
-  const chests = useQuery(queries.chests).data
-  if (isPending) return <SeasonWait />
-  if (!data) return null
+  const chests = useQuery(queries.chests)
+  // Сундук добавляет в полосу третью карточку, поэтому ждём и его.
+  if (isPending || chests.isPending) return <SeasonWait />
+  return data ? <Strip season={data} chests={chests.data} /> : null
+}
+
+function Strip({ season, chests }: { season: Season; chests?: Chests | undefined }) {
   return (
     <nav className="sea" aria-label="Сезон и лига">
       <Link to="/season">
         <span className="si">
           <Icon name="flag" size={28} />
         </span>
-        {text(seasonName(data), about(data))}
+        {text(seasonName(season), about(season))}
       </Link>
-      <LeagueLink season={data} />
+      <LeagueLink season={season} />
       {chests?.next && (
         <Link className="hot" to="/chest">
           <span className="si">
@@ -80,14 +86,8 @@ function LeagueLink({ season: { myLeague } }: { season: Season }) {
   )
 }
 
-/** Место под полосу, чтобы страница не прыгала: то же содержимое, только невидимое. */
 export const SeasonWait = () => (
-  <div className="sea wait" aria-hidden="true">
-    {['Сезон', 'Лига'].map((title) => (
-      <span key={title}>
-        <span className="si" />
-        {text(title, 'Шаг 1 из 30')}
-      </span>
-    ))}
-  </div>
+  <Ghost>
+    <Strip season={SEASON} />
+  </Ghost>
 )

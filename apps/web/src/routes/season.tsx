@@ -10,18 +10,21 @@ import {
 } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { daysLeft } from '../features/progress/SeasonStrip.tsx'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { days, money, plural } from '../lib/format.ts'
+import { leaderboard, SEASON } from '../lib/samples.ts'
 import { useSettings } from '../lib/settings.ts'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { ItemPicture, KIND } from '../ui/items.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { LeagueBadge, leagueName, leagueRange, seasonName } from '../ui/season.tsx'
-import { Bar, Coin, FramedAvatar, Level, LoadError, PlusMark, Skeleton, SubTabs } from '../ui/ui.tsx'
+import { Bar, Coin, FramedAvatar, Level, LoadError, PlusMark, SubTabs } from '../ui/ui.tsx'
+import { MoreButton } from './wallet.tsx'
 
 const TABS = [
   { to: '/season', label: 'Сезон' },
@@ -42,10 +45,9 @@ export function Season() {
         ) : isError ? (
           <LoadError text={textOf(error)} onRetry={() => refetch()} />
         ) : (
-          <>
-            <Skeleton height={200} radius={28} />
-            <Skeleton height={420} radius={18} />
-          </>
+          <Ghost>
+            <Track season={SEASON} />
+          </Ghost>
         )}
       </main>
     </Shell>
@@ -181,6 +183,7 @@ function StepCell({ step, at }: { step: SeasonStep; at: number }) {
 export function Leaders() {
   const game = useSettings((s) => s.game)
   const { data, isError, error, refetch } = useQuery(queries.leaders(game))
+  const mine = useQuery(queries.me).data?.ratings[game].games ?? LEAGUE_GAMES
   return (
     <Shell section="lobby">
       <main className="main">
@@ -191,9 +194,9 @@ export function Leaders() {
         </div>
         <ol className="lad" aria-label="Лиги">
           {LEAGUES.map(({ id }, i) => {
-            const mine = data?.me.league === id
+            const here = data?.me.league === id
             return (
-              <li key={id} className={mine ? 'on' : ''} aria-current={mine || undefined}>
+              <li key={id} className={here ? 'on' : ''} aria-current={here || undefined}>
                 <LeagueBadge league={id} size={40} />
                 <b>{leagueName(id)}</b>
                 <span className="num">{leagueRange(i)}</span>
@@ -202,18 +205,28 @@ export function Leaders() {
           })}
         </ol>
         {data ? (
-          <Rows {...data} />
+          <Rows key={game} {...data} />
         ) : isError ? (
           <LoadError text={textOf(error)} onRetry={() => refetch()} />
         ) : (
-          <Skeleton height={520} radius={18} />
+          <Ghost>
+            <Rows {...leaderboard(ROWS, Math.min(mine, LEAGUE_GAMES))} />
+          </Ghost>
         )}
       </main>
     </Shell>
   )
 }
 
+/** Сколько строк таблицы показываем за раз. */
+const ROWS = 20
+
 function Rows({ leaders, me }: Leaderboard) {
+  const [shown, setShown] = useState(ROWS)
+  const more = leaders.filter((l) => l.place <= LEADERS).length > shown
+  // Своё место видно всегда, даже если до него ещё не долистали.
+  const own = leaders.findIndex((l) => l.mine)
+  const rows = leaders.filter((_, i) => i < shown || i === own)
   const need = LEAGUE_GAMES - me.games
   return (
     <>
@@ -232,9 +245,9 @@ function Rows({ leaders, me }: Leaderboard) {
       {leaders.length ? (
         <>
           <ol className="ldb">
-            {leaders.map((l) => (
+            {rows.map((l, i) => (
               <Fragment key={l.place}>
-                {l.place > LEADERS + 1 && (
+                {i > 0 && l.place > (rows[i - 1]?.place ?? 0) + 1 && (
                   <li className="gap" aria-hidden="true">
                     · · ·
                   </li>
@@ -243,8 +256,9 @@ function Rows({ leaders, me }: Leaderboard) {
               </Fragment>
             ))}
           </ol>
+          {more && <MoreButton busy={false} onClick={() => setShown(shown + ROWS)} />}
           <p className="mute sm">
-            Показаны первые {LEADERS} игроков и ваше место. Четвёртая партия с одним соперником за день
+            В таблице первые {LEADERS} игроков и ваше место. Четвёртая партия с одним соперником за день
             рейтинг не меняет.
           </p>
         </>

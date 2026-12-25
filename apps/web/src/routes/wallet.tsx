@@ -2,6 +2,7 @@ import {
   BONUS_STEPS,
   levelCoins,
   MAX_LEVEL,
+  type Progress,
   RANK_SIZE,
   SEASON_COINS,
   type WalletEntry,
@@ -23,12 +24,13 @@ import { todayStep, useBonus } from '../features/progress/Today.tsx'
 import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, signed, when } from '../lib/format.ts'
+import { ENTRY, PROGRESS } from '../lib/samples.ts'
 import { paidPack } from '../lib/session.ts'
+import { Ghost } from '../ui/Ghost.tsx'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { fullName, KIND } from '../ui/items.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { Button, Count, Filter, Level, LoadError } from '../ui/ui.tsx'
-import { ListSkeleton } from './lobby.tsx'
 
 const KINDS: Record<WalletEntry['kind'], { icon: IconName; tone: string; title: string }> = {
   payout: { icon: 'up', tone: 't', title: 'Выигрыш' },
@@ -107,6 +109,19 @@ function EntryRow({ entry }: { entry: WalletEntry }) {
   )
 }
 
+/** Строк на первом экране списка, пока он грузится. */
+export const FIRST_ROWS = 6
+const EntriesWait = () => (
+  <Ghost>
+    <ul>
+      {Array.from({ length: FIRST_ROWS }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: строки одинаковые
+        <EntryRow key={i} entry={ENTRY} />
+      ))}
+    </ul>
+  </Ghost>
+)
+
 export function Wallet() {
   const me = useQuery(queries.me).data
   const balance = me?.balance ?? 0
@@ -135,7 +150,9 @@ export function Wallet() {
           <div>
             <p style={{ fontWeight: 600 }}>На счёте</p>
             <p className="d num">
-              <Count value={balance} />
+              <Ghost when={!me}>
+                <span>{me ? <Count value={balance} /> : money(1000)}</span>
+              </Ghost>
             </p>
             <p className="sm">монет</p>
           </div>
@@ -173,7 +190,7 @@ export function Wallet() {
             ) : entries.isError ? (
               <LoadError text={textOf(entries.error)} onRetry={() => entries.refetch()} />
             ) : (
-              <ListSkeleton />
+              <EntriesWait />
             )}
             {entries.hasNextPage && (
               <MoreButton busy={entries.isFetchingNextPage} onClick={() => entries.fetchNextPage()} />
@@ -212,7 +229,15 @@ function useWaiting() {
 
 /** Откуда берутся монеты. */
 function Earn() {
-  const { data } = useQuery(queries.progress)
+  const { data, isPending } = useQuery(queries.progress)
+  return (
+    <Ghost when={isPending}>
+      <Ways progress={isPending ? PROGRESS : data} />
+    </Ghost>
+  )
+}
+
+function Ways({ progress: data }: { progress: Progress | undefined }) {
   const bonus = data?.bonus
   const take = useBonus()
   const row = (icon: ReactNode, title: string, note: string, action: ReactNode) => (

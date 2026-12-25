@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { queries } from '../../lib/api.ts'
 import { coins, money } from '../../lib/format.ts'
+import { Ghost } from '../../ui/Ghost.tsx'
 import { FeltThumb, fullName, ItemPicture, SHELF, type ShopKind } from '../../ui/items.tsx'
 import { Bar } from '../../ui/ui.tsx'
 
@@ -55,11 +56,12 @@ function GoalStrip({ kind, id, price }: Goal) {
   )
 }
 
-/** Место под полосу, чтобы карточки ниже не прыгали: то же содержимое, только невидимое. */
 export const StripWait = () => (
-  <div className="pro wait" aria-hidden="true">
-    <Content ids={['dusk', 'dusk', 'dusk']} note="Фоны, кости, шашки и кубики, от 4 000 монет" />
-  </div>
+  <Ghost>
+    <div className="pro">
+      <Content ids={['dusk', 'dusk', 'dusk']} note="Фоны, кости, шашки и кубики, от 4 000 монет" />
+    </div>
+  </Ghost>
 )
 
 const Content = ({ ids, note }: { ids: string[]; note: string }) => (
