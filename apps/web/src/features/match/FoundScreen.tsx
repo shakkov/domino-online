@@ -1,12 +1,15 @@
-import type { MatchFound } from '@domino/contracts'
+import type { Look, MatchFound } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { queries } from '../../lib/api.ts'
 import { money } from '../../lib/format.ts'
 import { useNow } from '../../lib/hooks.ts'
 import { Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
-import { DicePair } from '../../ui/nardy.tsx'
-import { Avatar, BotAvatar, Coin, Stage } from '../../ui/ui.tsx'
+import { SetPicture } from '../../ui/nardy.tsx'
+import { titleOf } from '../../ui/skins.ts'
+import { BotAvatar, Coin, FramedAvatar, Level, Nick, Stage } from '../../ui/ui.tsx'
+import { badged } from '../plus/plus.ts'
+import { useLooks } from './looks.ts'
 import { useLive } from './store.ts'
 import { GAME_FULL } from './texts.ts'
 
@@ -22,22 +25,44 @@ export function FoundScreen({
   const me = useQuery(queries.me).data
   const offset = useLive((s) => s.offset)
   const left = found.startsAt - useNow(true, 100) - offset
-  const { game, opponent, stake, mode } = found
+  const { game, opponent, stake, mode, you } = found
+  const { mine, rival } = useLooks(found.looks, you)
+  const set = (look: Look, other: boolean) =>
+    game === 'nardy' ? (
+      <SetPicture rival={other} checkers={look.checkers} dice={look.dice} />
+    ) : (
+      <Tile a={6} b={other ? 5 : 6} width={44} skin={look.tile} />
+    )
   return (
     <Stage onClose={onClose}>
       <h1>{mode === 'bot' ? 'Партия с ботом' : 'Соперник найден'}</h1>
-      <p className="mute">{GAME_FULL[game]}</p>
+      <p className="mute">
+        {GAME_FULL[game]}
+        {stake > 0 && ` · ставка ${money(stake)}`}
+      </p>
       <div className="vs">
         <div>
-          <Avatar id={me?.avatarId ?? 0} size={112} />
-          <h3>{me?.nickname}</h3>
+          <FramedAvatar id={me?.avatarId ?? 0} frame={mine.frame} size={112} />
+          <h3>{me?.nickname && <Nick of={{ nickname: me.nickname, plus: badged(me) }} size={22} />}</h3>
+          <Rank look={mine} />
           <span className="mute num">{money(found.yourRating)}</span>
+          {set(mine, false)}
         </div>
-        {game === 'nardy' ? <DicePair values={[5, 2]} /> : <Tile a={6} b={6} width={72} />}
+        <b className="d" style={{ fontSize: 28, alignSelf: 'center' }}>
+          против
+        </b>
         <div>
-          {mode === 'bot' ? <BotAvatar size={112} /> : <Avatar id={opponent.avatarId} size={112} />}
-          <h3>{opponent.nickname}</h3>
+          {mode === 'bot' ? (
+            <BotAvatar size={112} />
+          ) : (
+            <FramedAvatar id={opponent.avatarId} frame={rival.frame} size={112} />
+          )}
+          <h3>
+            <Nick of={opponent} size={22} />
+          </h3>
+          <Rank look={rival} />
           <span className="mute num">{opponent.rating === null ? 'Тренировка' : money(opponent.rating)}</span>
+          {set(rival, true)}
         </div>
       </div>
       {stake > 0 && (
@@ -61,3 +86,12 @@ export function FoundScreen({
     </Stage>
   )
 }
+
+/** Уровень и титул. У бота их нет. */
+const Rank = ({ look: { level, title } }: { look: Look }) =>
+  level && (
+    <span className="row sm" style={{ gap: 6 }}>
+      <Level n={level} size={26} />
+      {titleOf(title) ?? `${level}-й уровень`}
+    </span>
+  )

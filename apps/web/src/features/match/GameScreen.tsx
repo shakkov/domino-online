@@ -1,11 +1,16 @@
 import type { FinishReason, Game, MatchFound } from '@domino/contracts'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { queries } from '../../lib/api.ts'
 import { clock, money } from '../../lib/format.ts'
 import { useNow } from '../../lib/hooks.ts'
 import { useSettings } from '../../lib/settings.ts'
 import { Icon } from '../../ui/icons.tsx'
+import { feltOf } from '../../ui/items.tsx'
 import { Coin, CoinIcon, CopyButton, Dialog, DialogHead, Logo } from '../../ui/ui.tsx'
+import { LevelUp } from '../progress/LevelUp.tsx'
+import { FeltPanel } from '../shop/FeltPanel.tsx'
 import { Chat } from './Chat.tsx'
 import { DominoTable } from './domino/DominoTable.tsx'
 import { NardyTable } from './nardy/NardyTable.tsx'
@@ -20,19 +25,19 @@ const RESULT_DELAY: Record<Game, Partial<Record<FinishReason, number>>> = {
 }
 const WORDS = {
   domino: {
-    bot: 'Партия с ботом, без ставки',
+    bot: 'С ботом, без ставки',
     fair: 'Честная раздача',
     fixed: 'Раздача уже зафиксирована',
     after: 'После партии секрет откроется, и вы сможете проверить, что отпечаток тот же.',
   },
   nardy: {
-    bot: 'Нарды с ботом, без ставки',
+    bot: 'С ботом, без ставки',
     fair: 'Честные броски',
     fixed: 'Броски уже зафиксированы',
     after: 'После партии секрет откроется, и вы сможете пересчитать все броски.',
   },
 }
-type Panel = null | 'resign' | 'chat' | 'fair'
+type Panel = null | 'resign' | 'chat' | 'fair' | 'felt'
 
 export function GameScreen({ found }: { found: MatchFound }) {
   const { matchId, game, opponent, mode, stake, you } = found
@@ -55,19 +60,46 @@ export function GameScreen({ found }: { found: MatchFound }) {
 
   const [panel, setPanel] = useState<Panel>(null)
   useEffect(() => {
-    if (over) setPanel(null)
+    // Панель фонов остаётся: в ней могла начаться покупка.
+    if (over) setPanel((open) => (open === 'felt' ? open : null))
   }, [over])
   // Чат справа виден только на широком экране, там сообщения сразу прочитаны.
   useEffect(() => {
     if (unread && (panel === 'chat' || matchMedia('(min-width: 1081px)').matches)) live.set({ unread: 0 })
   }, [unread, panel])
 
+  const mine = useQuery(queries.me).data?.equipped.background
+  const [trying, setTrying] = useState<string | null>(null)
+  const felt = feltOf(trying ?? mine)
+  // Купленный фон уже свой: примерка закончилась.
+  useEffect(() => {
+    if (trying === mine) setTrying(null)
+  }, [trying, mine])
+  const root = useRef<HTMLDivElement>(null)
+  const palette = useRef<HTMLButtonElement>(null)
+  const closeFelts = () => {
+    setTrying(null)
+    setPanel(null)
+    palette.current?.focus({ preventScroll: true })
+  }
+  // Полоса браузера над страницей того же цвета, что стол.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: цвет меняется вместе с фоном
+  useLayoutEffect(() => {
+    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!bar || !root.current) return
+    const before = bar.content
+    bar.content = getComputedStyle(root.current).getPropertyValue('--table').trim()
+    return () => {
+      bar.content = before
+    }
+  }, [felt])
+
   const started = now >= found.startsAt
   const showResult = finished && local - finishedAt >= (RESULT_DELAY[finished.game][finished.reason] ?? 0)
   const table = { found, now, over, blocked: finished?.reason === 'blocked', presence }
 
   return (
-    <div className="game">
+    <div className="game" data-felt={felt} ref={root}>
       <header className="gt dark">
         <Logo to="/lobby" />
         <div className="bank">
@@ -75,7 +107,7 @@ export function GameScreen({ found }: { found: MatchFound }) {
             <span className="tag n">{words.bot}</span>
           ) : (
             <>
-              <span className="mute" style={{ color: '#CFD6FF' }}>
+              <span className="mute" style={{ color: 'var(--gs)' }}>
                 Банк
               </span>
               <Coin size={24}>{money(stake * 2)}</Coin>
@@ -104,6 +136,16 @@ export function GameScreen({ found }: { found: MatchFound }) {
           >
             <Icon name="sound" />
           </button>
+          <button
+            ref={palette}
+            type="button"
+            className="ib"
+            aria-label="Фон стола"
+            aria-expanded={panel === 'felt'}
+            onClick={() => (panel === 'felt' ? closeFelts() : setPanel('felt'))}
+          >
+            <Icon name="felt" />
+          </button>
           <Link
             className="ib desk"
             to="/rules"
@@ -131,6 +173,7 @@ export function GameScreen({ found }: { found: MatchFound }) {
         <DominoTable {...table} view={view?.game === 'domino' ? view : null} />
       )}
 
+      {panel === 'felt' && <FeltPanel trying={trying} onTry={setTrying} onClose={closeFelts} />}
       {panel === 'chat' && (
         <Dialog label="Чат" onClose={() => setPanel(null)}>
           <DialogHead title="Чат" onClose={() => setPanel(null)} />
@@ -200,11 +243,16 @@ export function GameScreen({ found }: { found: MatchFound }) {
       )}
       {cancelled && <CancelledDialog refund={cancelled.refund} />}
       {finished && showResult && (
-        <ResultDialog
-          result={finished}
-          opponent={opponent}
-          ends={view?.game === 'domino' ? view.ends : null}
-        />
+        <>
+          <ResultDialog
+            result={finished}
+            opponent={opponent}
+            ends={view?.game === 'domino' ? view.ends : null}
+            waited={local - finishedAt}
+          />
+          {/* После итога, а не внутри него: окно, которое открыли последним, лежит сверху. */}
+          <LevelUp />
+        </>
       )}
     </div>
   )

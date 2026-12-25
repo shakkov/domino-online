@@ -1,0 +1,1 @@
+ALTER TABLE "billing_checkouts" ADD COLUMN "closed_at" timestamp with time zone;

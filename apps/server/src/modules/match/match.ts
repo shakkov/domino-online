@@ -1,6 +1,7 @@
 import type {
   FinishReason,
   Game,
+  Look,
   MatchFinished,
   MatchMode,
   Outcome,
@@ -10,15 +11,22 @@ import type {
 } from '@domino/contracts'
 import { IllegalMoveError, other } from '@domino/engine'
 import { createSecret } from '@domino/fair'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, isNotNull } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { uuidv7 } from 'uuidv7'
 import type { Db, Tx } from '../../db/index.ts'
-import { matchEvents, matches, matchPlayers, playerStats, profiles } from '../../db/schema.ts'
+import type { Lease } from '../../db/lease.ts'
+import { matchEvents, matches, matchPlayers, playerStats, plusAccess, profiles } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
+import { PLAIN_LOOK } from '../items/catalog.ts'
+import { looksOf } from '../items/items.ts'
+import { badgedOf, plusBadge } from '../plus/access.ts'
 import { BOT, toPlayer } from '../profile/profile.ts'
 import { lockStats, openStats, ratingOf } from '../profile/stats.ts'
+import { dayOf } from '../progress/quests.ts'
+import type { Seasons } from '../seasons/seasons.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 import { type AnyCommand, type AnyEvent, type AnyModule, type AnyState, games } from './games/index.ts'
 import { nextRating } from './rating.ts'
@@ -28,6 +36,7 @@ type Timer = ReturnType<typeof setTimeout>
 type LiveSeat = {
   userId: string | null
   player: Player
+  look: Look
   seed: string | null
   reserveMs: number
   online: boolean
@@ -82,22 +91,36 @@ type Settled = { finished: [MatchFinished, MatchFinished]; balances: Map<string,
 
 const SEATS = [0, 1] as const
 const RETRY_MS = 2_000
+/** Сколько партий пары за день меняют рейтинг. Иначе его можно поднять со второго аккаунта. */
+const RATED_PER_PAIR = 3
 
 export class Matches {
   private readonly db: Db
   private readonly wallet: Wallet
+  private readonly seasons: Seasons
   private readonly rt: Realtime
   private readonly log: Log
   private readonly timing: Timing
+  private readonly lease: Lease
   private readonly live = new Map<string, Live>()
   private readonly byUser = new Map<string, string>()
   private hooks: MatchHooks = { onCreated() {}, onFinished() {} }
   private stopped = false
 
-  constructor(db: Db, wallet: Wallet, rt: Realtime, log: Log, timing: Timing) {
+  constructor(
+    db: Db,
+    wallet: Wallet,
+    seasons: Seasons,
+    rt: Realtime,
+    log: Log,
+    timing: Timing,
+    lease: Lease,
+  ) {
     this.timing = timing
+    this.lease = lease
     this.db = db
     this.wallet = wallet
+    this.seasons = seasons
     this.rt = rt
     this.log = log
   }
@@ -108,6 +131,14 @@ export class Matches {
 
   isPlaying(userId: string) {
     return this.byUser.has(userId)
+  }
+
+  /** Транзакция над партией. Проходит, только пока партии ведёт этот сервер. */
+  private write<T>(job: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      await this.lease.guard(tx)
+      return job(tx)
+    })
   }
 
   // ---- создание
@@ -123,8 +154,10 @@ export class Matches {
     let balances = new Map<string, number>()
     let found: (typeof profiles.$inferSelect)[] = []
     let ratings = new Map<string, number>()
+    let looks = new Map<string, Look>()
+    let badged = new Set<string>()
     try {
-      await this.db.transaction(async (tx) => {
+      await this.write(async (tx) => {
         startsAt = Date.now() + this.timing.startDelay
         // Блокировка не даёт удалить аккаунт, пока матч создаётся.
         found = await tx
@@ -135,6 +168,8 @@ export class Matches {
           .for('share')
         if (found.filter((p) => p.nickname).length !== humans.length) throw new AppError('NOT_FOUND')
         ratings = await openStats(tx, game, humans)
+        looks = await looksOf(tx, humans)
+        badged = await badgedOf(tx, humans)
         await tx.insert(matches).values({
           id,
           game,
@@ -153,6 +188,7 @@ export class Matches {
             userId: users[seat],
             reserveMs: this.timing.reserve,
             ratingBefore: mode === 'ranked' ? ratings.get(users[seat] ?? '') : null,
+            look: looks.get(users[seat] ?? '') ?? PLAIN_LOOK,
           })),
         )
         if (stake > 0) balances = await this.wallet.holdStakes(tx, id, stake, humans)
@@ -174,7 +210,12 @@ export class Matches {
         player:
           userId === null
             ? BOT
-            : toPlayer(found.find((p) => p.userId === userId) ?? null, ratings.get(userId) ?? null),
+            : toPlayer(
+                found.find((p) => p.userId === userId) ?? null,
+                ratings.get(userId) ?? null,
+                badged.has(userId),
+              ),
+        look: looks.get(userId ?? '') ?? PLAIN_LOOK,
         seed: userId === null ? '' : null,
         reserveMs: this.timing.reserve,
         online: true,
@@ -270,7 +311,7 @@ export class Matches {
       if (live.closed || live.state || mine.seed !== null || Date.now() > live.seedBy) {
         throw new AppError('ILLEGAL_MOVE')
       }
-      await this.db.update(matchPlayers).set({ seed }).where(this.seatRow(matchId, seat))
+      await this.write((tx) => tx.update(matchPlayers).set({ seed }).where(this.seatRow(matchId, seat)))
       mine.seed = seed
       if (live.seats.every((s) => s.seed !== null)) await this.deal(live)
     })
@@ -285,7 +326,7 @@ export class Matches {
     if (live.state) return
     const { state, events, dealTiles } = await live.rules.start(this.fairInput(live))
     const turnEndsAt = Math.max(Date.now(), live.startsAt) + this.timing.turn
-    await this.db.transaction(async (tx) => {
+    await this.write(async (tx) => {
       await tx
         .update(matches)
         .set({ state, dealTiles, version: 1, turnEndsAt: new Date(turnEndsAt) })
@@ -365,7 +406,7 @@ export class Matches {
     if (rules.mustPass(state)) turnEndsAt = Math.max(turnEndsAt, now + this.timing.pass * 2)
 
     const version = live.version + 1
-    const settled = await this.db.transaction(async (tx) => {
+    const settled = await this.write(async (tx) => {
       await tx
         .update(matches)
         .set({ state, version, turnEndsAt: new Date(turnEndsAt) })
@@ -419,7 +460,7 @@ export class Matches {
       this.remove(live)
       return
     }
-    const settled = await this.db.transaction((tx) => this.settle(tx, live, live.state, reason, winner))
+    const settled = await this.write((tx) => this.settle(tx, live, live.state, reason, winner))
     this.announce(live, settled, reason)
   }
 
@@ -430,9 +471,10 @@ export class Matches {
     reason: FinishReason,
     winner: Seat | null,
   ): Promise<Settled> {
+    const { at, season } = await this.seasons.finish(tx)
     const closed = await tx
       .update(matches)
-      .set({ status: 'finished', reason, winnerSeat: winner, finishedAt: new Date() })
+      .set({ status: 'finished', reason, winnerSeat: winner, finishedAt: at })
       .where(and(eq(matches.id, live.id), eq(matches.status, 'active')))
       .returning({ id: matches.id })
     if (!closed.length) throw new Error('Матч уже рассчитан')
@@ -447,21 +489,24 @@ export class Matches {
         : await this.wallet.refund(tx, live.id, live.stake, humans)
     }
 
+    const { game } = live.rules
     const ratings: [[number | null, number | null], [number | null, number | null]] = [
       [null, null],
       [null, null],
     ]
+    let rated = false
     if (live.mode !== 'bot') {
-      const rows = await lockStats(tx, live.rules.game, humans)
+      const rows = await lockStats(tx, game, humans)
+      rated = live.mode === 'ranked' && (await this.ratedToday(tx, humans, at)) < RATED_PER_PAIR
       for (const seat of SEATS) {
         const me = rows.find((r) => r.userId === users[seat])
         const rival = rows.find((r) => r.userId === users[other(seat)])
         if (!me || !rival) continue
         const score = winner === null ? 0.5 : winner === seat ? 1 : 0
-        const rating =
-          live.mode === 'ranked' ? nextRating(me.rating, rival.rating, me.games, score) : me.rating
+        const rating = rated ? nextRating(me.rating, rival.rating, me.games, score) : me.rating
         const streak = score === 1 ? me.streak + 1 : 0
-        if (live.mode === 'ranked') ratings[seat] = [me.rating, rating]
+        if (live.mode === 'ranked') ratings[seat] = [me.rating, rated ? rating : null]
+        if (rated && season) await this.seasons.rate(tx, season, me.userId, game, rating, at)
         await tx
           .update(playerStats)
           .set({
@@ -502,9 +547,30 @@ export class Matches {
         delta: outcome === 'win' ? live.stake : outcome === 'loss' ? -live.stake : 0,
         ratingBefore: ratings[seat][0],
         ratingAfter: ratings[seat][1],
+        rated,
+        unratedReason: live.mode === 'ranked' && !rated ? 'same_opponent' : null,
       }
     }
     return { finished: [result(0), result(1)], balances }
+  }
+
+  /** Сколько партий этой пары за день уже изменили рейтинг, в обеих играх вместе. */
+  private async ratedToday(tx: Tx, users: string[], at: Date): Promise<number> {
+    const rival = alias(matchPlayers, 'rival')
+    const [first = '', second = ''] = users
+    const [row] = await tx
+      .select({ n: count() })
+      .from(matchPlayers)
+      .innerJoin(rival, and(eq(rival.matchId, matchPlayers.matchId), eq(rival.userId, second)))
+      .innerJoin(matches, eq(matches.id, matchPlayers.matchId))
+      .where(
+        and(
+          eq(matchPlayers.userId, first),
+          isNotNull(matchPlayers.ratingAfter),
+          gte(matches.finishedAt, new Date(dayOf(at))),
+        ),
+      )
+    return row?.n ?? 0
   }
 
   private announce(live: Live, settled: Settled, reason: FinishReason) {
@@ -590,6 +656,7 @@ export class Matches {
       mode: live.mode,
       opponent: live.seats[other(seat)].player,
       yourRating: player.rating ?? 0,
+      looks: this.looks(live),
       stake: live.stake,
       you: seat,
       dealHash: live.hash,
@@ -598,6 +665,8 @@ export class Matches {
       serverNow: Date.now(),
     })
   }
+
+  private looks = (live: Live): [Look, Look] => [live.seats[0].look, live.seats[1].look]
 
   private broadcast(live: Live) {
     for (const seat of SEATS) this.sendState(live, seat)
@@ -618,6 +687,7 @@ export class Matches {
       matchId: live.id,
       version: live.version,
       stake: live.stake,
+      looks: this.looks(live),
       lastEvents: live.lastEvents.map((e) => rules.publicEvent(e, seat)),
       log: live.log.map((e) => rules.publicEvent(e, seat)),
       clock: {
@@ -659,9 +729,10 @@ export class Matches {
     for (const row of rows) {
       const rules = games[row.game]
       const players = await this.db
-        .select({ seat: matchPlayers, profile: profiles })
+        .select({ seat: matchPlayers, profile: profiles, plus: plusBadge })
         .from(matchPlayers)
         .leftJoin(profiles, eq(profiles.userId, matchPlayers.userId))
+        .leftJoin(plusAccess, eq(plusAccess.userId, matchPlayers.userId))
         .where(eq(matchPlayers.matchId, row.id))
         .orderBy(asc(matchPlayers.seat))
       const [first, second] = players
@@ -685,7 +756,8 @@ export class Matches {
       const startsAt = Math.max(now, row.startsAt.getTime())
       const seat = (p: typeof first): LiveSeat => ({
         userId: p.seat.userId,
-        player: p.seat.userId ? toPlayer(p.profile, ratings[p.seat.seat] ?? null) : BOT,
+        player: p.seat.userId ? toPlayer(p.profile, ratings[p.seat.seat] ?? null, p.plus) : BOT,
+        look: p.seat.look ?? PLAIN_LOOK,
         seed: p.seat.userId ? p.seat.seed : '',
         reserveMs: p.seat.reserveMs,
         online: true,
@@ -722,7 +794,7 @@ export class Matches {
   }
 
   private async cancel(matchId: string, stake: number, users: string[]) {
-    const balances = await this.db.transaction(async (tx) => {
+    const balances = await this.write(async (tx) => {
       await tx
         .update(matches)
         .set({ status: 'cancelled', finishedAt: new Date() })

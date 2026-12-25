@@ -12,6 +12,7 @@ import {
 import { useSettings } from '../../../lib/settings.ts'
 import { Icon } from '../../../ui/icons.tsx'
 import { Board, mineOnScreen, positionOf, toBoard } from '../../../ui/nardy.tsx'
+import { boardSkins, useLooks } from '../looks.ts'
 import { send } from '../socket.ts'
 import {
   hurry,
@@ -135,6 +136,7 @@ export function NardyTable(props: TableProps<NardyView>) {
   const drawn = openingAt === opened.length - 1
 
   const started = now >= found.startsAt
+  const skins = boardSkins(useLooks(found.looks, you))
   const myTurn = !over && view !== null && started && view.turn === you
   const turnStart = (view?.clock.turnEndsAt ?? 0) - TURN
   const autoRoll = turnStart + (isFirst ? (opened.length - 1) * TIE : 0) + AUTO_ROLL
@@ -460,6 +462,7 @@ export function NardyTable(props: TableProps<NardyView>) {
               movable={hints ? movable : []}
               last={lastPoints}
               drag={drag}
+              skins={skins}
               label="Доска, ваши шашки белые, шашки соперника красные"
               points={label}
             />

@@ -1,13 +1,20 @@
 import { existsSync } from 'node:fs'
+import { isIP } from 'node:net'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  adNextSchema,
   botMatchSchema,
   createRoomSchema,
   deleteAccountSchema,
+  equipSchema,
   gameSchema,
+  goalSchema,
   matchResultFilter,
   nicknameSchema,
   profilePatchSchema,
+  purchaseSchema,
+  replaceQuestSchema,
   roomCodeSchema,
   topupSchema,
   walletKindFilter,
@@ -20,26 +27,63 @@ import Fastify, { type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { Config } from './config.ts'
 import { openDb } from './db/index.ts'
+import { Lease } from './db/lease.ts'
 import { session } from './db/schema.ts'
 import { AppError } from './errors.ts'
-import { Limiter } from './limiter.ts'
+import { Limiter, networkOf } from './limiter.ts'
 import { loggerOptions } from './log.ts'
+import { Ads, lobbyCodes } from './modules/ads/ads.ts'
+import { adsHost } from './modules/ads/frame.ts'
+import { lobbyPage } from './modules/ads/lobby.ts'
+import { Analyses } from './modules/analysis/analyses.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
-import { type Mailer, smtpMailer } from './modules/auth/mailer.ts'
 import { authRoutes } from './modules/auth/routes.ts'
+import { Billing } from './modules/billing/billing.ts'
+import { Checkouts } from './modules/billing/checkouts.ts'
+import { Coins } from './modules/billing/coins.ts'
+import { limited } from './modules/billing/provider.ts'
+import { TestBilling } from './modules/billing/test.ts'
 import { Chat } from './modules/chat/chat.ts'
+import { Chests } from './modules/chests/chests.ts'
+import { Items } from './modules/items/items.ts'
 import { History } from './modules/match/history.ts'
 import { Matches } from './modules/match/match.ts'
 import { Rematches } from './modules/match/rematch.ts'
 import { defaultTiming, type Timing } from './modules/match/timing.ts'
 import { Matchmaking } from './modules/matchmaking/matchmaking.ts'
+import { Looks } from './modules/plus/looks.ts'
+import { Plus } from './modules/plus/plus.ts'
+import { plusRoutes, testBillingRoutes, WEBHOOK_PATH } from './modules/plus/routes.ts'
 import { Profiles } from './modules/profile/profile.ts'
+import { Progress } from './modules/progress/progress.ts'
 import { Rooms } from './modules/rooms/rooms.ts'
+import { Seasons } from './modules/seasons/seasons.ts'
 import { Wallet } from './modules/wallet/wallet.ts'
 import { Realtime } from './realtime/realtime.ts'
 
 const WEB_ROOT = fileURLToPath(new URL('../../web/dist', import.meta.url))
-type Options = { mailer?: Mailer; logger?: boolean; timing?: Partial<Timing>; sessionCheckMs?: number }
+type Options = {
+  logger?: boolean
+  timing?: Partial<Timing>
+  sessionCheckMs?: number
+  leaseCheckMs?: number
+  rewardCheckMs?: number
+  paymentCheckMs?: number
+  /** Сколько ждём ответа платёжного сервиса. */
+  paymentAnswerMs?: number
+  /** Предел времени на разбор партии. */
+  analysisMs?: number
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** Адрес посетителя, который нельзя подделать. */
+    clientIp: string
+  }
+}
+
+/** Прежнему серверу не сменили смену: новый забрал партии, но так и не заработал. */
+const HANDOVER_MS = 5 * 60_000
 
 /** Проверяет вход по схеме и называет поля, которые не подошли. */
 function parse<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
@@ -57,18 +101,60 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   // Простая форма с чужого сайта шлёт text/plain без проверки CORS. Принимаем только JSON.
   app.removeContentTypeParser('text/plain')
+  app.decorateRequest('clientIp', {
+    getter(this: FastifyRequest) {
+      const given = config.CLIENT_IP_HEADER && this.headers[config.CLIENT_IP_HEADER]
+      return typeof given === 'string' && isIP(given) ? given : this.ip
+    },
+  })
   const log = app.log
   const { db, pool } = openDb(config.DATABASE_URL)
   pool.on('error', (err) => log.error({ err }, 'database connection lost'))
 
   const rt = new Realtime()
-  const mailer = options.mailer ?? smtpMailer(config.SMTP_URL, config.MAIL_FROM)
-  const auth = createAuth(config, db, mailer, (ended) => rt.endSession(ended.id))
+  const auth = createAuth(config, db, (ended) => rt.endSession(ended.id))
   const wallet = new Wallet(db)
-  const profiles = new Profiles(db, wallet)
+  const ads = new Ads(db, config)
+  const seasons = new Seasons(db)
+  const progress = new Progress(db, wallet, seasons, rt, log)
+  const plus = new Plus(db, progress, wallet, seasons)
+  const testing = config.BILLING_PROVIDER === 'test' || config.COINS_PROVIDER === 'test'
+  const testBilling = testing ? new TestBilling(db, config) : null
+  const payments = testBilling && limited(testBilling, options.paymentAnswerMs ?? 10_000)
+  const checkouts = new Checkouts(db, log)
+  const billing = new Billing(
+    db,
+    plus,
+    config.BILLING_PROVIDER === 'test' ? payments : null,
+    checkouts,
+    rt,
+    log,
+  )
+  const coins = new Coins(
+    db,
+    wallet,
+    config.COINS_PROVIDER === 'test' ? payments : null,
+    config.COINS_SALE_ENABLED,
+    checkouts,
+    rt,
+    log,
+  )
+  const profiles = new Profiles(db, wallet, ads, plus, config.TOPUP_ENABLED)
+  const items = new Items(db, wallet, progress)
+  const looks = new Looks(db, items)
+  const analyses = new Analyses(db, log, options.analysisMs)
+  const chests = new Chests(db, wallet, progress)
   const timing = { ...defaultTiming, ...options.timing }
-  const matches = new Matches(db, wallet, rt, log, timing)
-  const rematches = new Rematches(matches, wallet, rt, log, timing)
+  const lease = new Lease(db, () => {
+    log.info({}, 'another server took over')
+    queue.stop()
+    rooms.stop()
+    rematches.stop()
+    matches.stop().catch(logFailure('match stop failed'))
+    rt.retire()
+  })
+  const matches = new Matches(db, wallet, seasons, rt, log, timing, lease)
+  const rematches = new Rematches(matches, wallet, ads, rt, log, timing)
   const queue = new Matchmaking(db, matches, profiles, wallet, rt, log)
   const rooms = new Rooms(db, matches, profiles, wallet, rt, log)
   const history = new History(db)
@@ -84,11 +170,15 @@ export async function buildApp(config: Config, options: Options = {}) {
       }
     },
     onFinished(match) {
+      progress.start(match.id)
       rematches.open(match).catch(logFailure('rematch open failed'))
     },
   })
 
   // ---- общие правила HTTP
+
+  const adsPage = adsHost(config)
+  if (adsPage) app.addHook('onRequest', adsPage)
 
   const secure = config.APP_URL.startsWith('https:')
   await app.register(helmet, {
@@ -105,6 +195,7 @@ export async function buildApp(config: Config, options: Options = {}) {
         baseUri: ["'none'"],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
+        frameSrc: [config.ADS_PROVIDER === 'none' ? "'none'" : (config.ADS_ORIGIN ?? "'none'")],
       },
     },
     frameguard: { action: 'deny' },
@@ -113,13 +204,14 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   await app.register(rateLimit, {
     global: false,
+    keyGenerator: (req) => networkOf(req.clientIp),
     errorResponseBuilder: () => new AppError('RATE_LIMITED'),
   })
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof AppError) {
       return reply
         .status(error.status)
-        .send({ code: error.code, message: error.code, ...(error.fields ? { fields: error.fields } : {}) })
+        .send({ code: error.code, message: error.code, fields: error.fields, price: error.price })
     }
     const status = (error as { statusCode?: number }).statusCode ?? 500
     if (status < 500)
@@ -128,7 +220,14 @@ export async function buildApp(config: Config, options: Options = {}) {
     return reply.status(500).send({ code: 'INTERNAL', message: 'Внутренняя ошибка' })
   })
   app.addHook('onRequest', async (req, reply) => {
-    if (secure && config.TRUSTED_PROXIES.length && req.protocol === 'http' && req.url !== '/health') {
+    // Платёжный сервис подтверждает себя подписью.
+    if (req.routeOptions.url === WEBHOOK_PATH) return
+    if (
+      secure &&
+      config.TRUSTED_PROXIES.length &&
+      req.protocol === 'http' &&
+      !req.url.startsWith('/health')
+    ) {
       return reply.redirect(config.APP_URL + req.url, 308)
     }
     if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store')
@@ -143,7 +242,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     for (const [name, value] of Object.entries(req.headers)) {
       if (typeof value === 'string') headers.set(name, value)
     }
-    headers.set(CLIENT_IP_HEADER, req.ip)
+    headers.set(CLIENT_IP_HEADER, req.clientIp)
     return headers
   }
   const renewed = new WeakMap<FastifyRequest, string[]>()
@@ -160,7 +259,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     // Раз в сутки Better Auth продлевает вход. Новый срок должен узнать и браузер.
     const cookies = headers.getSetCookie()
     if (cookies.length) renewed.set(req, cookies)
-    return { id: found.user.id, email: found.user.email }
+    return { id: found.user.id, sessionId: found.session.id }
   }
   const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: 60_000 } } })
   const pageQuery = z.object({ cursor: z.uuid().optional() })
@@ -175,6 +274,11 @@ export async function buildApp(config: Config, options: Options = {}) {
 
   // ---- адреса
 
+  // Для хостинга. Базу не трогаем: её короткий сбой не повод перезапускать сервер, и пусть спит, пока нет игроков.
+  app.get('/health/live', async (_req, reply) => {
+    const stuck = lease.lostAt !== null && Date.now() - lease.lostAt > HANDOVER_MS
+    return reply.status(stuck ? 503 : 200).send({ ok: !stuck })
+  })
   app.get('/health', async (_req, reply) => {
     try {
       await db.execute(sql`select 1`)
@@ -184,7 +288,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     }
   })
 
-  authRoutes({ app, auth, db, config, toHeaders })
+  const { confirm } = authRoutes({ app, auth, profiles, config, rt, parse, account, toHeaders })
 
   app.get('/api/me', async (req) => profiles.me(await account(req)))
   app.patch('/api/me/profile', async (req) => {
@@ -192,24 +296,98 @@ export async function buildApp(config: Config, options: Options = {}) {
     await profiles.update(me.id, parse(profilePatchSchema, req.body))
     return profiles.me(me)
   })
-  app.delete('/api/me', perMinute(5), async (req) => {
+  app.delete('/api/me', async (req) => {
     const me = await account(req)
     const { password } = parse(deleteAccountSchema, req.body)
     if (matches.isPlaying(me.id)) throw new AppError('ALREADY_IN_MATCH')
-    if (!(await profiles.checkPassword(auth, me.id, password))) {
-      throw new AppError('VALIDATION_FAILED', { fields: { password: 'Пароль не подошёл' } })
-    }
+    const known = await confirm(me.id, password)
+    // Сначала останавливаем списания. Если сервис оплаты не ответил, аккаунт остаётся.
+    await billing.cancel(me.id)
     queue.leave(me.id)
     rematches.leave(me.id)
     await rooms.closeOwn(me.id)
-    await profiles.remove(me.id)
+    await profiles.remove(me.id, known)
     rt.endUser(me.id)
     chat.forget(me.id)
+    analyses.forget(me.id)
     return { ok: true }
+  })
+  // Предел общий для бонуса, помощи, покупки и выбора предмета.
+  const rewardChanges = new Limiter(30, 60_000)
+  const player = async (req: FastifyRequest) => {
+    const me = await account(req)
+    await profiles.ensure(me.id)
+    return me
+  }
+  const changing = async (req: FastifyRequest) => {
+    const me = await player(req)
+    if (!rewardChanges.take(me.id)) throw new AppError('RATE_LIMITED')
+    return me
+  }
+  app.get('/api/shop', async (req) => items.shop((await player(req)).id))
+  app.post('/api/shop/:kind/:id/purchase', async (req) => {
+    const me = await changing(req)
+    const { price } = parse(purchaseSchema, req.body)
+    const { kind, id } = req.params as { kind: string; id: string }
+    const { charged, ...result } = await items.buy(me.id, kind, id, price)
+    if (charged) rt.send(me.id, 'wallet:balance', { balance: result.balance })
+    return result
+  })
+  app.put('/api/me/equipped', async (req) => {
+    const me = await changing(req)
+    const { kind, id } = parse(equipSchema, req.body)
+    return items.equip(me.id, kind, id)
+  })
+  app.put('/api/me/goal', async (req) => {
+    const me = await changing(req)
+    return items.setGoal(me.id, parse(goalSchema, req.body))
+  })
+  app.get('/api/progress', async (req) => progress.get((await player(req)).id))
+  app.get('/api/achievements', async (req) => progress.achievements((await player(req)).id))
+  app.post('/api/me/quests/replace', async (req) => {
+    const me = await changing(req)
+    const { period, slot } = parse(replaceQuestSchema, req.body)
+    return progress.replace(me.id, period, slot)
+  })
+  app.post('/api/me/bonus', async (req) => {
+    const me = await changing(req)
+    const result = await progress.bonus(me.id)
+    if (result.granted) rt.send(me.id, 'wallet:balance', { balance: result.balance })
+    return result
+  })
+  app.post('/api/me/relief', async (req) => {
+    const me = await changing(req)
+    const result = await progress.relief(me.id)
+    if (result.granted) rt.send(me.id, 'wallet:balance', { balance: result.balance })
+    return result
+  })
+  const gameQuery = z.object({ game: gameSchema })
+  app.get('/api/season', async (req) => seasons.get((await player(req)).id))
+  app.get('/api/season/last', async (req) => seasons.last((await player(req)).id))
+  app.post('/api/season/last/seen', async (req) => {
+    await seasons.seen((await changing(req)).id)
+    return { ok: true }
+  })
+  app.get('/api/leaderboard', async (req) => {
+    const me = await player(req)
+    return seasons.leaderboard(me.id, parse(gameQuery, req.query).game)
+  })
+  app.post('/api/ads/next', async (req) => {
+    const me = await changing(req)
+    return { show: await ads.take(me.id, parse(adNextSchema, req.body).matchId) }
+  })
+  app.get('/api/chests', async (req) => chests.list((await player(req)).id))
+  app.post('/api/chests/:id/open', async (req) => {
+    const me = await changing(req)
+    const id = z.uuid().safeParse((req.params as { id: string }).id)
+    if (!id.success) throw new AppError('NOT_FOUND')
+    const { first, ...opened } = await chests.open(me.id, id.data)
+    if (first) rt.send(me.id, 'wallet:balance', { balance: opened.balance })
+    return opened
   })
   app.get('/api/me/stats', async (req) => {
     const me = await account(req)
-    return profiles.stats(me.id, parse(z.object({ game: gameSchema }), req.query).game)
+    return profiles.stats(me.id, parse(gameQuery, req.query).game)
   })
   app.get('/api/me/matches', async (req) => {
     const me = await account(req)
@@ -217,9 +395,10 @@ export async function buildApp(config: Config, options: Options = {}) {
     return history.list(me.id, parse(pageQuery.extend(filters), req.query))
   })
   app.get('/api/nicknames/check', perMinute(30), async (req) => {
-    const me = await account(req)
+    // При регистрации входа ещё нет. В настройках свой ник свободен для себя.
+    const me = await account(req).catch(() => null)
     const { value } = parse(z.object({ value: nicknameSchema }), req.query)
-    return { available: await profiles.nicknameFree(me.id, value) }
+    return { available: await profiles.nicknameFree(me?.id ?? null, value) }
   })
   app.get('/api/matches/:id', async (req) => {
     const me = await account(req)
@@ -240,6 +419,7 @@ export async function buildApp(config: Config, options: Options = {}) {
   })
   app.post('/api/topups', perMinute(10), async (req) => {
     const me = await account(req)
+    if (!config.TOPUP_ENABLED) throw new AppError('FORBIDDEN')
     const body = parse(topupSchema, req.body)
     await profiles.ensure(me.id)
     const fail = body.simulate === 'fail' && config.ALLOW_SIMULATED_FAILURES
@@ -269,6 +449,9 @@ export async function buildApp(config: Config, options: Options = {}) {
     return { ok: true }
   })
 
+  await plusRoutes({ app, db, plus, billing, coins, analyses, looks, seasons, parse, player, changing })
+  if (testBilling) await testBillingRoutes(app, testBilling)
+
   // ---- клиент
 
   const hasWeb = existsSync(WEB_ROOT)
@@ -281,8 +464,14 @@ export async function buildApp(config: Config, options: Options = {}) {
       },
     })
   }
+  if (hasWeb && lobbyCodes(config)) {
+    const lobby = lobbyPage(join(WEB_ROOT, 'index.html'), config.APP_URL)
+    app.get('/lobby', (_req, reply) => lobby(reply))
+  }
   app.setNotFoundHandler((req, reply) => {
-    if (hasWeb && req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html')
+    // Адреса с расширением это файлы: вместо пропавшего файла страницу отдавать нельзя.
+    const page = !req.url.startsWith('/api/') && !/\.\w+$/.test(req.url.split('?')[0] ?? '')
+    if (hasWeb && req.method === 'GET' && page) return reply.sendFile('index.html')
     return reply.status(404).send({ code: 'NOT_FOUND', message: 'Не найдено' })
   })
 
@@ -308,7 +497,7 @@ export async function buildApp(config: Config, options: Options = {}) {
     },
     onOffline(userId) {
       queue.drop(userId)
-      rematches.leave(userId)
+      rematches.offline(userId)
       matches.setOnline(userId, false)
       chat.forget(userId)
     },
@@ -318,6 +507,7 @@ export async function buildApp(config: Config, options: Options = {}) {
         rematches.leave(userId)
         await rooms.closeOwn(userId)
       },
+      'queue:accept': (userId, table) => queue.accept(userId, table),
       'queue:leave': (userId) => queue.leave(userId),
       'match:seed': (userId, d) => matches.seed(userId, d.matchId, d.seed),
       'match:play': (userId, { matchId, version, tile, end }) =>
@@ -330,6 +520,7 @@ export async function buildApp(config: Config, options: Options = {}) {
       'rematch:offer': (userId, d) => rematches.offer(userId, d.matchId),
       'rematch:cancel': (userId, d) => rematches.cancel(userId, d.matchId),
       'rematch:decline': (userId, d) => rematches.decline(userId, d.matchId),
+      'rematch:ready': (userId, d) => rematches.ready(userId, d.matchId),
       'chat:send': (userId, d) => chat.send(userId, d.matchId, d.text),
     },
   })
@@ -350,17 +541,54 @@ export async function buildApp(config: Config, options: Options = {}) {
     options.sessionCheckMs ?? 60_000,
   )
 
+  const leaseTimer = setInterval(() => {
+    if (rt.hasSockets()) lease.check().catch(logFailure('lease check failed'))
+  }, options.leaseCheckMs ?? 3_000)
+
+  // Без игроков базу не будим: пропущенное подождёт до первого подключения.
+  const catchUp = async () => {
+    await progress.readPast()
+    await progress.catchUp()
+    await seasons.close()
+    await items.adoptBackgrounds()
+    if (!config.TOPUP_ENABLED) await progress.clearTopups()
+  }
+  const rewardTimer = setInterval(() => {
+    if (rt.hasSockets()) catchUp().catch(logFailure('reward catch-up failed'))
+  }, options.rewardCheckMs ?? 60_000)
+
+  const checkPayments = () =>
+    Promise.all([
+      billing.reconcile().catch(logFailure('subscriptions check failed')),
+      coins.reconcile().catch(logFailure('coin payments check failed')),
+    ])
+  const paymentTimer = setInterval(
+    () => {
+      if (rt.hasSockets()) void checkPayments()
+    },
+    options.paymentCheckMs ?? 10 * 60_000,
+  )
+
   app.addHook('onReady', async () => {
+    await lease.claim()
+    await seasons.at(db, new Date())
     await matches.restore()
+    void catchUp().catch(logFailure('reward catch-up failed'))
+    void checkPayments()
     queue.start()
     rooms.start()
   })
   app.addHook('preClose', async () => {
     clearInterval(sessionTimer)
+    clearInterval(leaseTimer)
+    clearInterval(rewardTimer)
+    clearInterval(paymentTimer)
     queue.stop()
     rooms.stop()
     rematches.stop()
     await matches.stop()
+    await progress.stop()
+    await analyses.stop()
     await rt.close()
   })
   app.addHook('onClose', async () => {

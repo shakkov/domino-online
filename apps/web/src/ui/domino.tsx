@@ -1,5 +1,6 @@
 import type { PlacedTile } from '@domino/contracts'
-import type { ReactNode } from 'react'
+import { type ReactNode, useId } from 'react'
+import { boneSkin, drawn } from './skins.ts'
 import { starPath } from './star.ts'
 
 /** Отрисовка из design/reference.js. Числа менять нельзя: по ним сверяется макет. */
@@ -45,39 +46,90 @@ export type Pair = [number, number]
 export const tilePair = (tile: string): Pair => [Number(tile[0]), Number(tile[2])]
 export const tileName = (tile: string) => `${tile[0]}–${tile[2]}`
 
-type TileProps = { x: number; y: number; u: number; a: number; b: number; vertical: boolean; shadow?: string }
+type TileProps = {
+  x: number
+  y: number
+  u: number
+  a: number
+  b: number
+  vertical: boolean
+  shadow?: string
+  skin?: string | undefined
+  /** Рисунок дорогого скина движется. На длинной цепочке оживает только последняя кость. */
+  live?: boolean | undefined
+}
 
 /** Кость: (x, y) — левый верхний угол, u — половина кости. Стоя: a сверху. Лёжа: a слева. */
-export function TileShape({ x, y, u, a, b, vertical, shadow = '#0E1747' }: TileProps) {
+export function TileShape({ x, y, u, a, b, vertical, shadow = '#0E1747', skin, live }: TileProps) {
+  const { face, edge, line, pips, texture, rim, lux } = boneSkin(skin)
+  const id = `t${useId().replace(/\W/g, '')}`
+  const colors = pips ?? PIP_COLORS
   const w = vertical ? u : 2 * u
   const h = vertical ? 2 * u : u
   const rx = r1(u * 0.2)
+  const top = { x: r1(x), y: r1(y), width: w, height: r1(h - u * 0.06), rx }
   const half = (n: number, cx: number, cy: number) =>
     PIPS[n]?.map(([p, q]) => {
       const [dx, dy] = vertical ? [p, q] : [q, p]
       return (
         <circle
           key={`${cx}:${p}:${q}`}
-          className="pip"
+          className={pips ? 'pip lit' : 'pip'}
           cx={r1(cx + dx * u * 0.27)}
           cy={r1(cy + dy * u * 0.27)}
           r={r1(u * 0.1)}
-          fill={PIP_COLORS[n]}
+          fill={colors[n]}
         />
       )
     })
   return (
     <>
       <rect x={r1(x)} y={r1(y + u * 0.09)} width={w} height={h} rx={rx} fill={shadow} />
-      <rect x={r1(x)} y={r1(y)} width={w} height={h} rx={rx} fill="#C6CCEC" />
-      <rect x={r1(x)} y={r1(y)} width={w} height={r1(h - u * 0.06)} rx={rx} fill="#fff" />
+      <rect x={r1(x)} y={r1(y)} width={w} height={h} rx={rx} fill={edge} />
+      <rect {...top} fill={face} />
+      {texture && (
+        <>
+          <clipPath id={id}>
+            <rect {...top} />
+          </clipPath>
+          <g clipPath={`url(#${id})`}>
+            {[0, 1].map((i) => (
+              <g
+                key={i}
+                transform={`translate(${r1(x + (vertical ? 0 : i * u))} ${r1(y + (vertical ? i * u : 0))}) scale(${+(u / texture.size).toFixed(3)})`}
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: постоянная строка из skins.json
+                dangerouslySetInnerHTML={{ __html: texture.svg }}
+              />
+            ))}
+          </g>
+        </>
+      )}
+      {lux && (
+        <g
+          transform={`translate(${r1(x)} ${r1(vertical ? y : y + u)})${vertical ? '' : ' rotate(-90)'} scale(${+(u / 60).toFixed(4)})`}
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: постоянная строка из skins.json
+          dangerouslySetInnerHTML={{ __html: drawn(lux, id, live) }}
+        />
+      )}
+      {rim && (
+        <rect
+          x={r1(x + u * 0.05)}
+          y={r1(y + u * 0.05)}
+          width={r1(w - u * 0.1)}
+          height={r1(h - u * 0.16)}
+          rx={r1(u * 0.16)}
+          fill="none"
+          stroke={rim}
+          strokeWidth={r1(u * 0.035)}
+        />
+      )}
       <path
         d={
           vertical
             ? `M${r1(x + u * 0.16)} ${r1(y + u)}H${r1(x + u * 0.84)}`
             : `M${r1(x + u)} ${r1(y + u * 0.16)}V${r1(y + u * 0.84)}`
         }
-        stroke="#B4BBDD"
+        stroke={line}
         strokeWidth={r1(u * 0.045)}
       />
       {half(a, x + u / 2, y + u / 2)}
@@ -87,10 +139,11 @@ export function TileShape({ x, y, u, a, b, vertical, shadow = '#0E1747' }: TileP
 }
 
 /** Отдельная кость стоя: рука, итоги, украшения. */
-export function Tile({ a, b, width = 62 }: { a: number; b: number; width?: number }) {
+type SoloProps = { a: number; b: number; width?: number; skin?: string | undefined; live?: boolean }
+export function Tile({ a, b, width = 62, skin, live = true }: SoloProps) {
   return (
     <svg width={width} height={width * 2} viewBox="-1 -1 62 124" aria-hidden="true">
-      <TileShape x={0} y={0} u={60} a={a} b={b} vertical />
+      <TileShape x={0} y={0} u={60} a={a} b={b} vertical skin={skin} live={live} />
     </svg>
   )
 }
@@ -235,6 +288,8 @@ type ChainProps = {
   aim?: End | null
   onGhost?: (end: End) => void
   decorative?: boolean
+  /** Скин кости по её названию, например «6-4». */
+  skinOf?: (tile: string) => string | undefined
   children?: ReactNode
 }
 
@@ -248,7 +303,8 @@ const bounds = (laid: Laid[]) =>
   ] as const
 
 export function Chain(props: ChainProps) {
-  const { chain, className, cols, minWidth, minHeight, ghosts, last, aim, onGhost, decorative } = props
+  const { chain, className, cols, minWidth, minHeight, ghosts, last, aim, onGhost, decorative, skinOf } =
+    props
   const laid = place(chain, cols, ghosts)
   const [x0, y0, x1, y1] = bounds(laid)
   const w = Math.max(x1 - x0 + 20, minWidth)
@@ -308,6 +364,8 @@ export function Chain(props: ChainProps) {
               b={t.b}
               vertical={t.vertical}
               shadow="#13237F"
+              skin={skinOf?.(t.key)}
+              live={last === t.key}
             />
             {last === t.key && (
               <rect
@@ -390,29 +448,6 @@ export const ART_SMALL: ChainData = {
     [3, 3],
     [3, 5],
     [5, 1],
-  ],
-}
-export const ART_BIG: ChainData = {
-  first: [6, 6],
-  left: [
-    [6, 4],
-    [4, 4],
-    [4, 2],
-    [2, 2],
-    [2, 5],
-    [5, 0],
-    [0, 3],
-  ],
-  right: [
-    [6, 3],
-    [3, 3],
-    [3, 5],
-    [5, 5],
-    [5, 1],
-    [1, 4],
-    [4, 0],
-    [0, 0],
-    [0, 6],
   ],
 }
 export const ART_RULES: ChainData = {

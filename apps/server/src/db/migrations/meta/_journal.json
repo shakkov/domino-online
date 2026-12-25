@@ -15,6 +15,83 @@
       "when": 1798108586150,
       "tag": "0001_nardy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798113312973,
+      "tag": "0002_lease",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798115424059,
+      "tag": "0003_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798119584368,
+      "tag": "0004_backgrounds",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798127467741,
+      "tag": "0005_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798131467487,
+      "tag": "0006_seasons",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798133212017,
+      "tag": "0007_ads",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798134307036,
+      "tag": "0008_background_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798136439212,
+      "tag": "0009_plus",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798145374176,
+      "tag": "0010_checkout_closed",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798146198764,
+      "tag": "0011_coin_purchases",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798147969664,
+      "tag": "0012_coin_refund_asks",
+      "breakpoints": true
     }
   ]
 }

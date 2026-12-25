@@ -3,8 +3,30 @@ body {
   margin: 0;
 }
 /* Safari на iPhone красит полосы за часами и адресной строкой в фон страницы. Цвет тот же, что --table. */
-body:has(.stage, .game) {
+body:has(.stage, .game, .hv) {
   background: #1a2fb0;
+  transition: background-color 0.2s;
+}
+body:has(.game[data-felt="dusk"]) {
+  background: #222d3f;
+}
+body:has(.game[data-felt="felt"]) {
+  background: #173a2f;
+}
+body:has(.game[data-felt="asphalt"]) {
+  background: #2b2d31;
+}
+body:has(.game[data-felt="walnut"]) {
+  background: #37281f;
+}
+body:has(.game[data-felt="plum"]) {
+  background: #35223e;
+}
+body:has(.game[data-felt="sea"]) {
+  background: #0f3741;
+}
+body:has(.game[data-felt="carpet"]) {
+  background: #27253d;
 }
 .z button {
   font-family: inherit;
@@ -58,47 +80,68 @@ body:has(.stage, .game) {
   }
 }
 .z .toast {
+  width: max-content;
+  white-space: normal;
   position: fixed;
   inset: 20px auto auto 50%;
   margin: 0;
   border: 0;
 }
+.z .rkl b {
+  margin: 0 -4px;
+  white-space: nowrap;
+}
+/* Предметы комплекта ужимаются вместе с карточкой */
+.z .sart > svg {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+}
+.z .stl small {
+  display: inline-block;
+}
 /* Цветные точки выключены в настройках */
 .mono .pip {
   fill: #0e1747;
 }
-/* Код из письма: одно настоящее поле поверх шести клеток, чтобы работали вставка и подсказка почты */
-.z .code {
-  position: relative;
-}
-.z .code > input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  font-size: 16px;
-  cursor: text;
-}
-.z .code span.in {
-  display: grid;
-  place-items: center;
-}
-.z .code > input:not(:focus) ~ .is-focus {
-  outline: 0;
-  border-color: var(--field);
+.mono .pip.lit {
+  fill: #fff;
 }
 /* Партия */
 .z .game {
   height: 100dvh;
 }
-/* 100vh в Safari больше видимой части: без этого под столом видна белая полоса обёртки. */
-.z:has(.game) {
+/* 100vh на телефоне больше видимой части, пока видна строка адреса: страница прокручивалась в пустоту. */
+.z,
+.z .app,
+.z .auth,
+.z .stage {
   min-height: 100dvh;
+}
+.z:has(.stage) {
   background: var(--table);
+}
+/* Стол бывает разного цвета, его показывает фон страницы */
+.z:has(.game) {
+  background: transparent;
+}
+/* Смена фона стола. Движение отключает ui.css */
+.z .game,
+.z .fpv,
+.z [data-felt] .tbl,
+.z [data-felt] .tm,
+.z .side section {
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.z .game .nb :is(rect, path),
+.z .fpv .nb :is(rect, path) {
+  transition: fill 0.2s;
+}
+/* Панель фонов: у стола под ней свои кнопки, окна поверх неё обычные */
+.z .ov.fo > dialog {
+  pointer-events: auto;
 }
 .z .tm.spend small {
   display: inline;
@@ -118,6 +161,11 @@ body:has(.stage, .game) {
 .z .bone .fly {
   display: block;
   position: relative;
+}
+/* Узор стола не просвечивает сквозь бледную кость, иначе её точки не разобрать */
+.z .bone.no .fly {
+  border-radius: 20% / 10%;
+  background: var(--table);
 }
 /* Safari не перерисовывает outline у svg, пока кость сдвигается. Та же рамка отдельным слоем рисуется целиком. */
 .z .bone.can svg,
@@ -481,7 +529,7 @@ body:has(.stage, .game) {
   .z .main,
   .z .band,
   .z .foot,
-  .z .hero .in2 {
+  .z .hbd {
     padding-right: max(40px, env(safe-area-inset-right));
     padding-left: max(40px, env(safe-area-inset-left));
   }
@@ -521,4 +569,873 @@ body:has(.stage, .game) {
   .z .bcol:has(.hand.many) .ctl p span {
     display: none;
   }
+}
+/* На самых узких экранах текст двух кнопок рядом не помещается */
+@container z (max-width: 350px) {
+  .z .acts2 {
+    flex-direction: column;
+  }
+  .z .dlg .acts {
+    flex-direction: column-reverse;
+  }
+}
+
+.z .set > .link {
+  flex: none;
+}
+/* Пять кнопок в шапке партии: на узком экране слову «Банк» места нет, монета говорит сама */
+@container z (max-width: 380px) {
+  .z .gt {
+    gap: 4px;
+    padding-left: 12px;
+  }
+  .z .gt .bank .mute {
+    display: none;
+  }
+}
+/* Шесть аватаров сжимаются вместе с формой, а не вылезают за край */
+.z .auth fieldset {
+  min-width: 0;
+}
+.z .auth .avs {
+  grid-template-columns: repeat(6, minmax(0, 56px));
+}
+.z .auth .avs :is(label, svg) {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+/* Углы вращающегося кольца шире узкого экрана и сдвигали страницу вбок */
+.z .stage {
+  overflow-x: clip;
+}
+/* Низкий экран: кольцо меньше, чтобы кнопки под ним были видны сразу */
+@media (max-height: 620px) {
+  .z .orb {
+    zoom: 0.5;
+  }
+}
+/* Телефон на боку: подпись ложится на картинку, места ей нет */
+@media (max-height: 500px) {
+  .z .auth .art > p {
+    display: none;
+  }
+}
+/* Планшет: двери не выше картинок, лишнее остаётся фону */
+@container z (min-width: 721px) and (max-width: 1100px) {
+  .z .hbd {
+    align-content: center;
+    grid-auto-rows: clamp(380px, 48cqw, 480px);
+  }
+  .z .door {
+    min-height: 0;
+  }
+}
+/* Телефон на боку: обе двери с названиями видны сразу */
+@media (max-height: 500px) and (orientation: landscape) {
+  .z .hv .top {
+    height: 56px;
+  }
+  .z .hv h1 {
+    font-size: 30px;
+  }
+  .z .hv .lead {
+    font-size: 15px;
+  }
+  .z .hbt {
+    gap: 4px;
+    padding-top: 0;
+    padding-bottom: 12px;
+  }
+  .z .hbd {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    gap: 12px;
+  }
+  .z .door {
+    min-height: 190px;
+    padding: 12px 18px;
+    border-radius: 26px;
+  }
+  .z .door .dp {
+    inset: 0 0 66px;
+  }
+  .z .dt {
+    font-size: 14px;
+    gap: 0;
+  }
+  .z .dt .d {
+    font-size: 26px;
+  }
+  .z .door i {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+  .z .hv .bon {
+    padding: 12px 24px 16px;
+  }
+}
+/* Карточка покупки одного размера: все описания раздела лежат в одной клетке, видно одно */
+.z .fac {
+  display: grid;
+}
+.z .fact {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.z .fact.size {
+  visibility: hidden;
+}
+.z .fact .row.sp {
+  min-height: 40px;
+}
+.z .fact .do {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+}
+/* Карточка достижения и звание это кнопки, а не ссылки, как в макете */
+.z .ac,
+.z .rkl button {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.z .ac {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  height: 100%;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: var(--soft);
+  color: var(--ink);
+  text-align: left;
+}
+.z .ac:hover {
+  box-shadow: inset 0 0 0 2px var(--table);
+}
+.z .rkl li {
+  padding: 0;
+}
+.z .rkl button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 12px 2px;
+  border-radius: 16px;
+  background: none;
+}
+.z .rkl button[aria-pressed="true"] b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.z .up .avf {
+  animation: zup 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+/* Номер уровня не прячется под картинкой фона */
+.z .lvs .rp:has(.ft) {
+  padding-top: 14px;
+}
+@container z (max-width: 1080px) {
+  .z .rkl {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .z .sets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .z .sets li,
+  .z .sets .big {
+    grid-column: auto;
+  }
+  .z .sets li:first-child {
+    grid-column: 1 / -1;
+  }
+}
+@container z (max-width: 720px) {
+  .z .sit4 .ft {
+    width: 84px;
+  }
+  .z .ac {
+    gap: 12px;
+    padding: 14px;
+  }
+  .z .sets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container z (max-width: 360px) {
+  .z .rkl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+/* Двери в лобби: настоящий radio лежит поверх, рамку рисует сама дверь */
+.z .ld .door input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.z .ld .door:has(input:focus-visible) {
+  outline: 5px solid var(--turq-l);
+  outline-offset: 4px;
+}
+.z .lb {
+  padding-right: max(32px, env(safe-area-inset-right));
+  padding-left: max(32px, env(safe-area-inset-left));
+}
+.z .near .yes:focus {
+  outline: none;
+}
+/* Кто-то ждёт рядом: кольцо меньше, списку нужно место */
+.z .sm-orb {
+  zoom: 0.6;
+}
+@media (max-height: 620px) {
+  .z .sm-orb {
+    zoom: 0.8;
+  }
+}
+@container z (max-width: 720px) {
+  .z .lb {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}
+/* Телефон на боку: двери ниже, чтобы ставка была видна */
+@media (max-height: 500px) and (orientation: landscape) {
+  .z .lb {
+    padding-top: 14px;
+    padding-bottom: 20px;
+  }
+  .z .lb > div {
+    gap: 14px;
+  }
+  .z .lb h1 {
+    font-size: 28px;
+  }
+  .z .ld .door {
+    min-height: 116px;
+    padding: 14px 20px;
+  }
+  .z .ld .door .dp {
+    inset: 6px 72px 6px 38%;
+  }
+  .z .ld .dt .d {
+    font-size: 28px;
+  }
+  .z .ld .dt span:not(.d) {
+    display: none;
+  }
+  .z .sm-orb {
+    display: none;
+  }
+}
+/* Планшет: шесть ставок занимают всю строку, банк и кнопка под ними */
+@container z (min-width: 721px) and (max-width: 1000px) {
+  .z .lk {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .z .lk > .col {
+    grid-column: 1 / -1;
+  }
+}
+/* Самый узкий телефон: название игры и галочка помещаются в одну строку */
+@container z (max-width: 350px) {
+  .z .ld .door {
+    padding: 10px 12px;
+  }
+  .z .ld .dt .d {
+    font-size: 19px;
+  }
+  .z .ld .door i {
+    width: 28px;
+    height: 28px;
+  }
+}
+/* Ряды, которые листаются вбок, по вертикали не двигаются. Черту под вкладками рисует тень:
+   рамка с отрицательным отступом давала лишнюю точку высоты, и ряд прокручивался вниз. */
+.z .sub {
+  overflow-y: hidden;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--line);
+}
+.z .sub a {
+  margin-bottom: 0;
+}
+@container z (max-width: 720px) {
+  .z .ov.fo .fgr {
+    /* На телефоне боком высоты не хватает: листается вся панель, а карточки не сжимаются. */
+    flex: none;
+    overflow-y: hidden;
+  }
+}
+/* Телефон на боку: фоны одним рядом, строки под ними рядом, чтобы над панелью был виден примеряемый фон */
+@media (max-height: 500px) and (orientation: landscape) {
+  .z .ov.fo {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .z .ov.fo > .dlg {
+    flex-flow: row wrap;
+    align-items: center;
+    max-width: none;
+    padding: 4px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+    gap: 4px 16px;
+    border-radius: 22px 22px 0 0;
+  }
+  .z .ov.fo > .dlg > * {
+    flex: none;
+    width: 100%;
+  }
+  .z .ov.fo > .dlg > :is(p, .b) {
+    width: auto;
+    max-width: 100%;
+  }
+  .z .ov.fo > .dlg > .b {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+  .z .ov.fo > .dlg h2 {
+    font-size: 18px;
+  }
+  .z .ov.fo .fgr {
+    display: flex;
+    margin: 0;
+    padding: 3px;
+    overflow: auto hidden;
+  }
+  .z .ov.fo .fc {
+    flex: none;
+    width: 124px;
+    padding-bottom: 8px;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  .z .ov.fo > .dlg > .b ~ .mute {
+    display: none;
+  }
+}
+/* Самый узкий телефон: «290 000» рядом с рисунком и ценой помещается в одну строку */
+.z .cpk .num {
+  white-space: nowrap;
+}
+@container z (max-width: 350px) {
+  .z .cpk svg {
+    width: 46px;
+    height: 34px;
+  }
+}
+/* Клавиатура телефона поднимает нижнее меню на середину экрана, прямо на кнопки под полем. */
+@media (pointer: coarse) {
+  .z .tabs.typing {
+    visibility: hidden;
+  }
+}
+/* Планшет и телефон на боку: четыре пункта меню рядом с большим балансом.
+   Кабинет есть в меню, поэтому аватар убираем. */
+@container z (min-width: 721px) and (max-width: 900px) {
+  .z .app > .top {
+    gap: 12px;
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
+  }
+  .z .app > .top .nav {
+    gap: 0;
+  }
+  .z .app > .top .nav a {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .z .app > .top .hpl {
+    margin-right: 0;
+  }
+  .z .app > .top .pf {
+    display: none;
+  }
+  .z .pro .ft + .ft {
+    display: none;
+  }
+}
+/* Имя соперника со звездой уровня: в многоточие уходит только ник */
+.z .pl .nm > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Кнопка «К бонусу и заданиям»: блок встаёт под шапкой, а не под ней */
+.z .day {
+  scroll-margin: 90px 0;
+}
+/* У бота нет уровня, и его столбец короче: оба аватара всё равно стоят на одной высоте */
+.z .vs {
+  align-items: flex-start;
+}
+/* Рамок больше шести: переносим столько, сколько не поместилось */
+.z .avs.fr {
+  grid-template-columns: repeat(auto-fill, 56px);
+}
+@container z (max-width: 720px) {
+  .z .avs.fr {
+    grid-template-columns: repeat(auto-fill, 52px);
+  }
+}
+/* Самый узкий телефон: кнопка под текстом, иначе он идёт по слову в строке */
+@container z (max-width: 350px) {
+  .z .earn li {
+    flex-wrap: wrap;
+  }
+  .z .earn li > span:nth-child(2) {
+    flex-basis: 70%;
+  }
+  .z .earn li > :nth-child(3):not(.tag) {
+    flex: 1 0 100%;
+  }
+  .z .ll .bar {
+    width: 48px;
+  }
+  .z .lvc > .lvl {
+    width: 44px;
+    height: 44px;
+  }
+  .z .lvc b {
+    font-size: 17px;
+  }
+}
+/* Рядом с длинным заголовком полоса уровня выходила за край блока */
+.z .ll .bar {
+  max-width: 100%;
+}
+/* На низком экране плашка опыта сжималась меньше своего текста */
+.z .dlg .xp {
+  flex: none;
+}
+/* Крышка сундука качается, пока сервер не ответит */
+.z .chs.shake .lid {
+  transform-origin: 60px 50px;
+  animation: lid 0.3s ease-in-out infinite alternate;
+}
+@keyframes lid {
+  from {
+    transform: rotate(-3deg) translateY(-1px);
+  }
+  to {
+    transform: rotate(3deg) translateY(-5px);
+  }
+}
+/* Длинный ник в таблице сезона: одна строка с многоточием */
+.z .ldb .ln {
+  white-space: nowrap;
+}
+.z .ldb .ln .lvl {
+  flex: none;
+}
+@container z (max-width: 350px) {
+  /* Пять лиг в ряд: название занимает всю плитку, значок уровня уступает место нику */
+  .z .lad {
+    gap: 3px;
+    margin-inline: -8px;
+  }
+  .z .lad li {
+    padding-inline: 0;
+  }
+  .z .lad b {
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+  .z .ldb li {
+    grid-template-columns: minmax(20px, auto) 40px minmax(0, 1fr) 24px auto;
+    gap: 6px;
+    padding: 0 4px;
+  }
+  .z .ldb .ln .lvl {
+    display: none;
+  }
+  .z .odds li {
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+}
+
+/* Два вида одного места: видимый сейчас и невидимый следующий, под который сразу держим высоту. */
+.z .stk {
+  display: grid;
+}
+.z .stk > *,
+.z .stk[data-next]::after {
+  grid-area: 1 / 1;
+}
+.z .stk[data-next]::after {
+  content: attr(data-next);
+}
+.z .stk[data-next]::after,
+.z .nx {
+  visibility: hidden;
+}
+/* Реклама и пауза перед реваншем: окно на весь экран */
+.z dialog.full {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--table);
+  overflow: auto;
+}
+.z dialog.full:not([open]) {
+  display: none;
+}
+.z dialog.full .stage {
+  min-height: 100%;
+}
+.z .adf {
+  position: relative;
+  height: 100%;
+}
+.z .adh {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+.z .adfo {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+/* Кадр загружен заранее, но до показа его закрывает экран ожидания. */
+.z .adw {
+  position: absolute;
+  inset: 0;
+  background: var(--table);
+}
+.z .adfr {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  color-scheme: normal;
+}
+.z .adm {
+  min-height: 0;
+  align-items: stretch;
+}
+.z .adbn {
+  height: 100px;
+}
+
+.z .ldb .num {
+  white-space: nowrap;
+}
+.z .beside > .row {
+  justify-content: center;
+}
+/* Белая кнопка на синем: общий светлый фон при наведении прятал её текст */
+.z .b.out.lt2:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+/* Сундук и пауза перед реваншем на низком экране: картинка слева, текст и кнопки справа */
+@media (max-height: 500px) and (orientation: landscape) {
+  .z .beside {
+    display: grid;
+    grid-template-columns: auto minmax(0, 420px);
+    grid-auto-rows: auto;
+    align-content: center;
+    justify-content: center;
+    gap: 14px 40px;
+    padding-top: 0;
+    text-align: left;
+  }
+  .z .beside h1 {
+    font-size: 32px;
+  }
+  .z .beside > * {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .z .beside > :first-child {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: center;
+  }
+  .z .beside > .won {
+    zoom: 0.8;
+  }
+  .z .beside > .row {
+    justify-content: flex-start;
+  }
+  .z .beside > .odp {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    justify-self: stretch;
+    margin-top: 14px;
+  }
+  .z .beside > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  .z .beside > :first-child {
+    zoom: 0.7;
+  }
+}
+@container z (max-width: 350px) {
+  .z .adh {
+    gap: 10px;
+  }
+  .z .adc {
+    padding-inline: 12px;
+    font-size: 15px;
+  }
+}
+/* Подписка: заголовок экрана без панели, стрелка вперёд и график для узкого экрана */
+.z .empty .h2 {
+  font-size: 28px;
+}
+.z .flip {
+  display: grid;
+  transform: scaleX(-1);
+}
+.z .ast [aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+.z .fg .slim {
+  display: none;
+}
+.z .empty .bar {
+  width: min(320px, 100%);
+}
+/* Safari считает высоту legend дважды. Плавающий legend для него обычный блок */
+.z .ppl fieldset {
+  display: block;
+}
+.z .ppl legend {
+  float: left;
+  width: 100%;
+}
+.z .ppl fieldset > :nth-child(2) {
+  clear: both;
+}
+.z .ppl fieldset > :last-child {
+  margin-top: 10px;
+}
+/* Нажимается вся карточка, а не только слова посередине */
+.z .lks .new button {
+  flex: 1;
+  align-self: stretch;
+  justify-content: center;
+}
+/* Подписи графика читаются и там, где их пересекает линия */
+.z .fg .halo {
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 4px;
+}
+/* Планшет: в узких колонках слова не помещались */
+@container z (max-width: 1000px) {
+  .z .alay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .z .asum {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .z .asum .hot {
+    grid-column: 1 / -1;
+  }
+  .z .lks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .z .ptr ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container z (max-width: 720px) {
+  .z .asum {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .z .lks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .z .op {
+    table-layout: fixed;
+    font-size: 15px;
+  }
+  .z .op th,
+  .z .op td {
+    padding-inline: 4px;
+  }
+  .z .op th:first-child {
+    width: 36%;
+    overflow-wrap: anywhere;
+  }
+  .z .ppl .b.big {
+    font-size: 17px;
+    padding-inline: 10px;
+  }
+  .z .fg .slim {
+    display: block;
+  }
+  .z .fg .wide {
+    display: none;
+  }
+}
+/* Скелетон: блок экрана с образцом данных, где вместо текста и картинок серые плашки (ui/Ghost.tsx).
+   Размеры задаёт сам блок, поэтому после загрузки ничего не сдвигается. */
+.z .gh {
+  --bone: #d9defa;
+  --box: var(--soft);
+  display: contents;
+}
+.z :is(.lb, .stage, .band) .gh {
+  --bone: rgba(255, 255, 255, 0.16);
+  --box: rgba(255, 255, 255, 0.08);
+}
+.z .gh *,
+.z .gh *::before,
+.z .gh *::after {
+  color: transparent !important;
+  border-color: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+.z .gh *::before,
+.z .gh *::after {
+  visibility: hidden;
+}
+.z .purse .gh,
+.z .bal .gh {
+  --bone: rgba(14, 23, 71, 0.14);
+}
+/* Плашки: текст целиком, кнопки, картинки и поля */
+.z .gh :not(:has(*), :empty, svg *, option),
+.z
+  .gh
+  :is(
+    p,
+    h1,
+    h2,
+    h3,
+    dt,
+    dd,
+    svg,
+    input,
+    select,
+    .b,
+    .tag,
+    .coin,
+    .amt,
+    .num,
+    .mute,
+    .bar,
+    .hash,
+    .ft,
+    .tbl,
+    .nb
+  ) {
+  border-radius: 8px;
+  background: var(--bone) !important;
+  /* Соседние строки не слипаются, а место занимают прежнее. */
+  clip-path: inset(2px 0 round 8px);
+}
+.z .gh :is(.b, .bar) {
+  clip-path: none;
+}
+.z .gh .b {
+  border-radius: 14px;
+}
+.z .gh .seg,
+.z .gh .seg * {
+  background: var(--bone) !important;
+}
+.z .gh :is(.ft, .tbl, .nb) {
+  border-radius: 18px;
+  clip-path: none;
+}
+.z .gh :is(p, h1, h2, h3, svg, .b, .tag, .coin, .amt, .num, .mute, .bar, .hash, .ft, .tbl, .nb) * {
+  visibility: hidden;
+}
+.z .gh :is(p, h1, h2, h3, b, dt, dd, .mute, .num):not(.b) {
+  width: fit-content;
+}
+/* Цветные блоки становятся одинаковыми светлыми */
+.z
+  .gh
+  :is(
+    .bon1,
+    .qs,
+    .plg,
+    .plo,
+    .pro,
+    .sea a,
+    .lk,
+    .cpk li,
+    .earn li,
+    .lh,
+    .chb,
+    .qall,
+    .ql li,
+    .ahd,
+    .ac,
+    .hid,
+    .shd,
+    .trk li,
+    .ptr,
+    .ptr li,
+    .rkl button,
+    .lvs li,
+    .al,
+    .stats div,
+    .lvc,
+    .way,
+    .panel,
+    .fpv,
+    .fac,
+    .fc,
+    .sets li,
+    .sart,
+    .ppl,
+    .li .ic,
+    .sets a,
+    .lks li,
+    .odp,
+    .ppl label,
+    .me
+  ) {
+  background: var(--box) !important;
+}
+.z .gh .sets li {
+  overflow: hidden;
+  border-radius: 24px;
+}
+.z .gh .lw > span:has(*) {
+  border-radius: 8px;
+  background: var(--bone) !important;
+  clip-path: inset(3px 0 round 8px);
+}
+/* Ячейки таблицы: полоса внутри ячейки, а не ячейка целиком */
+.z .gh .ptb :is(th, td) {
+  width: auto;
+  background: var(--bone) !important;
+  clip-path: inset(12px 14px round 8px);
+}
+.z .gh .ptb :is(th, td) * {
+  visibility: hidden;
 }

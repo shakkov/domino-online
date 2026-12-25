@@ -7,11 +7,17 @@ import type {
   MatchFinished,
   ServerEvents,
 } from '@domino/contracts'
+import { MAX_LEVEL } from '@domino/contracts'
 import { createSeed } from '@domino/fair'
 import { io, type Socket } from 'socket.io-client'
 import { patchMe, queries, queryClient, refreshAccount } from '../../lib/api.ts'
 import { nav } from '../../lib/nav.ts'
 import { savedFair } from '../../lib/session.ts'
+import { stopAds, watchInPause } from '../ads/ads.ts'
+import { coinsChanged, coinsCredited } from '../coins/coins.ts'
+import { refundAnswered } from '../coins/Refund.tsx'
+import { plusChanged } from '../plus/plus.ts'
+import { announce } from '../progress/rewards.ts'
 import { live } from './store.ts'
 
 let socket: Socket<ServerEvents, ClientEvents> | null = null
@@ -52,6 +58,7 @@ export function connect() {
     clockFrom(found.serverNow)
     const isNew = live.get().found?.matchId !== found.matchId
     if (isNew) {
+      stopAds()
       live.set({
         found,
         queue: null,
@@ -60,6 +67,7 @@ export function connect() {
         finished: null,
         cancelled: null,
         rematch: null,
+        pause: null,
         chat: [],
         unread: 0,
       })
@@ -92,7 +100,22 @@ export function connect() {
   })
   s.on('rematch:state', (rematch) => {
     clockFrom(rematch.serverNow)
-    live.set({ rematch })
+    const { pause, found } = live.get()
+    if (rematch.status !== 'closed' || pause?.matchId !== rematch.matchId) return live.set({ rematch })
+    const own = rematch.reason === 'declined' && rematch.by === found?.you
+    live.set({
+      rematch,
+      pause: own || rematch.reason === 'started' ? null : { ...pause, lost: rematch.reason },
+    })
+  })
+  s.on('rematch:pause', (pause) => {
+    clockFrom(pause.serverNow)
+    // Лобби в соседней вкладке паузы не касается. Зашли заново сразу в лобби: это уход, его заметит PauseScreen.
+    if (location.pathname === '/lobby' && !pause.again) return
+    // Отказ ещё в пути или потерялся вместе со связью: повторяем, чтобы это не сошло за возвращение.
+    if (pause.matchId === left) return leaveRematch(pause.matchId)
+    live.set({ pause: { ...pause, lost: null } })
+    void watchInPause(pause, () => void comeBack(pause.matchId))
   })
   s.on('chat:message', (message) => {
     const { chat, view, unread } = live.get()
@@ -100,6 +123,19 @@ export function connect() {
     const mine = view?.you === message.seat
     live.set({ chat: [...chat, message], unread: mine ? unread : unread + 1 })
   })
+  s.on('progress:updated', (progress) => {
+    if (progress.matchId) live.set({ progress })
+    patchMe({ level: Math.min(MAX_LEVEL, progress.levelAfter) })
+    const items =
+      progress.items.length || progress.plusItems.length || progress.seasonSteps.some((s) => 'item' in s)
+    const keys = ['progress', 'achievements', 'entries', 'season', 'chests', ...(items ? ['shop'] : [])]
+    for (const key of keys) void queryClient.invalidateQueries({ queryKey: [key] })
+    announce(progress)
+  })
+  s.on('plus:updated', () => void plusChanged())
+  s.on('coins:updated', () => coinsChanged())
+  s.on('coins:refund', ({ purchaseId, approved }) => void refundAnswered(purchaseId, approved))
+  s.on('coins:credited', ({ coins }) => coinsCredited(coins))
   s.on('wallet:balance', ({ balance }) => patchMe({ balance }))
   s.on('room:updated', (room) => {
     live.set({ room })
@@ -112,6 +148,7 @@ export function disconnect() {
   socket?.removeAllListeners()
   socket?.disconnect()
   socket = null
+  stopAds()
   live.reset()
 }
 
@@ -125,6 +162,24 @@ export async function send<K extends CommandName>(name: K, data: CommandData<K>)
   } catch {
     return 'INTERNAL'
   }
+}
+
+/** Игрок вернулся после рекламы. Сервер мог уже забыть о реванше: тогда говорим, что он не начался. */
+export async function comeBack(matchId: string) {
+  if ((await send('rematch:ready', { matchId })) !== 'REMATCH_UNAVAILABLE') return
+  // Так же он отвечает, когда партия уже создаётся. Даём ей секунду.
+  setTimeout(() => loseRematch(matchId), 1_000)
+}
+let left = ''
+/** Игрок ушёл с паузы перед реваншем: соперник узнаёт сразу, ставка не списывается. */
+export function leaveRematch(matchId: string) {
+  left = matchId
+  live.set({ pause: null })
+  void send('rematch:decline', { matchId })
+}
+export function loseRematch(matchId: string) {
+  const { pause } = live.get()
+  if (pause?.matchId === matchId && !pause.lost) live.set({ pause: { ...pause, lost: 'own_late' } })
 }
 
 /** Отпечаток и своё число сохраняем до раздачи: без них полная проверка невозможна. */
@@ -146,7 +201,9 @@ async function catchUp(matchId: string) {
   const detail = await queryClient.fetchQuery(queries.match(matchId)).catch(() => null)
   if (!detail || live.activeId() !== matchId) return
   const { mode, stake, you, outcome, reason, delta, ratingBefore, ratingAfter } = detail
-  const common = { matchId, mode, stake, you, outcome, reason, delta, ratingBefore, ratingAfter }
+  const { rated, unratedReason } = detail
+  const rating = { ratingBefore, ratingAfter, rated, unratedReason }
+  const common = { matchId, mode, stake, you, outcome, reason, delta, ...rating }
   const finished: MatchFinished =
     detail.game === 'nardy'
       ? { ...common, game: 'nardy', off: detail.off, mars: detail.mars }

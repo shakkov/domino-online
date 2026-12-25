@@ -1,32 +1,15 @@
 import { type Browser, expect, type Page } from '@playwright/test'
 
-const MAIL = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8026'
-export const PASSWORD = 'domino-e2e-password'
+export const PASSWORD = 'nine-green-boats'
 
 const byte = () => Math.floor(Math.random() * 256)
-let n = 0
-const unique = () => `${Date.now().toString(36)}${(n++).toString(36)}`
 
-/** Последнее письмо на адрес: ждём, пока оно дойдёт до Mailpit. */
-export async function lastMail(to: string): Promise<string> {
-  let text = ''
-  await expect
-    .poll(async () => {
-      const found = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`).then((r) =>
-        r.json(),
-      )
-      const id = found.messages?.[0]?.ID
-      if (!id) return false
-      text = (await fetch(`${MAIL}/api/v1/message/${id}`).then((r) => r.json())).Text
-      return true
-    })
-    .toBe(true)
-  return text
-}
+export type Player = { page: Page; nickname: string; code: string }
 
-export type Player = { page: Page; nickname: string; email: string }
+/** Окно нового уровня. Приходит поверх чего угодно, поэтому тесты закрывают его сами. */
+export const levelUp = (page: Page) => page.getByRole('dialog', { name: /^Нов(ый уровень|ое звание)$/ })
 
-/** Новый игрок в отдельном окне: регистрация, код из письма, ник. */
+/** Новый игрок в отдельном окне: ник, пароль, код восстановления. */
 export async function newPlayer(browser: Browser, viewport = { width: 1440, height: 900 }): Promise<Player> {
   const context = await browser.newContext({
     viewport,
@@ -35,28 +18,50 @@ export async function newPlayer(browser: Browser, viewport = { width: 1440, heig
     extraHTTPHeaders: { 'x-forwarded-for': `10.${byte()}.${byte()}.${byte()}` },
   })
   const page = await context.newPage()
-  const id = unique()
-  const email = `player-${id}@example.test`
-  const nickname = `P_${id}`.slice(0, 16)
+  await page.addLocatorHandler(levelUp(page), () =>
+    levelUp(page).getByRole('button', { name: 'Дальше' }).click(),
+  )
+  const nickname = `P_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
   await page.goto('/signup')
-  await page.getByLabel('Почта').fill(email)
+  await page.getByLabel('Ник', { exact: true }).fill(nickname)
+  await expect(page.getByText('Свободен.')).toBeVisible()
   await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD)
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Создать аккаунт' }).click()
-  await expect(page.getByRole('heading', { name: 'Код из письма' })).toBeVisible()
-  const code = (await lastMail(email)).match(/\b\d{6}\b/)?.[0] ?? ''
-  await page.getByLabel('Код из 6 цифр').fill(code)
-  await expect(page.getByRole('heading', { name: 'Как вас называть за столом?' })).toBeVisible()
-  await page.getByLabel('Ник', { exact: true }).fill(nickname)
-  await expect(page.getByText('Свободен')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Сохраните код восстановления' })).toBeVisible()
+  const code =
+    (await page.locator('.rc').getAttribute('aria-label'))?.replace('Код восстановления ', '') ?? ''
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Продолжить' }).click()
+  await page.getByLabel('Аватар 2').check({ force: true })
   await page.getByRole('button', { name: 'Сесть за стол' }).click()
-  await expect(page.getByRole('heading', { name: 'Первая партия' })).toBeVisible()
-  return { page, nickname, email }
+  await expect(page.getByRole('heading', { name: 'Здесь появятся ваши партии' })).toBeVisible()
+  return { page, nickname, code }
 }
 
 export const balanceOf = async (page: Page) => {
   const label = await page.locator('.bal').getAttribute('aria-label')
   return Number(label?.replace(/\D/g, ''))
+}
+
+/** Монеты для покупок: тестовому серверу нужен TOPUP_ENABLED=true. Не больше 10 000 на игрока. */
+export async function addCoins(page: Page, amount: number) {
+  const sent = await page.request.post('/api/topups', {
+    data: { amount, clientKey: crypto.randomUUID() },
+    headers: { origin: new URL(page.url()).origin },
+  })
+  expect(sent.status()).toBe(200)
+  await page.reload()
+}
+/** Карточка в магазине. */
+export const card = (page: Page, name: string) => page.locator('button.fc:not(.gh *)', { hasText: name })
+/** Описание выбранного предмета: рядом лежат невидимые копии, по которым держится высота. */
+export const fact = (page: Page) => page.locator('.fact:not(.size)')
+
+/** Сколько монет принесли и унесли партии. Награды за задания и уровни сюда не входят. */
+export const matchCoins = async (page: Page): Promise<number> => {
+  const { items } = await (await page.request.get('/api/wallet/entries?kind=match')).json()
+  return items.reduce((sum: number, e: { amount: number }) => sum + e.amount, 0)
 }
 
 /** Один шаг за игрока: первая подходящая кость или базар. true, если партия закончилась. */

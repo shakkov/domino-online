@@ -9,7 +9,17 @@ type Settings = {
   hints: boolean
   colorDots: boolean
   chat: boolean
+  /** Показывать скины соперника. */
+  rivalSkins: boolean
+  /** Последняя выбранная ставка. */
   stake: number | null
+  /** Последняя своя сумма и была ли она последним выбором. */
+  ownStake: number | null
+  own: boolean
+  /** Можно ли подбирать рекламу под игрока. null: ещё не спрашивали. */
+  adConsent: 'personal' | 'basic' | null
+  /** Можно ли загружать в лобби код рекламной сети. null: ещё не спрашивали. */
+  adCode: boolean | null
   set: (patch: Partial<Omit<Settings, 'set'>>) => void
 }
 
@@ -22,7 +32,12 @@ export const useSettings = create<Settings>()(
       hints: true,
       colorDots: true,
       chat: true,
+      rivalSkins: true,
       stake: null,
+      ownStake: null,
+      own: false,
+      adConsent: null,
+      adCode: null,
       set: (patch) => set(patch),
     }),
     { name: 'domino-settings' },

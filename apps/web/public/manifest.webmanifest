@@ -1,0 +1,15 @@
+{
+  "name": "Дубль: домино и нарды",
+  "short_name": "Дубль",
+  "description": "Домино и длинные нарды один на один с живым соперником. Играйте бесплатно на виртуальные монеты.",
+  "lang": "ru",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#1A2FB0",
+  "background_color": "#1A2FB0",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

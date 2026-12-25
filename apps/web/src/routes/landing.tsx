@@ -1,82 +1,83 @@
 import { APP_NAME } from '@domino/contracts'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ART_BIG, ART_SMALL, Art, Tile } from '../ui/domino.tsx'
-import { Icon } from '../ui/icons.tsx'
-import { NardyArt } from '../ui/nardy.tsx'
-import { CoinIcon, Logo } from '../ui/ui.tsx'
+import { GAME_NAME } from '../features/match/texts.ts'
+import { monthly } from '../features/plus/PlusStrip.tsx'
+import { DOORS } from '../features/stake/Doors.tsx'
+import { queries } from '../lib/api.ts'
+import { useSettings } from '../lib/settings.ts'
+import { BothGames, StepFace } from '../ui/brand.tsx'
+import { Ghost } from '../ui/Ghost.tsx'
+import { Icon, type IconName } from '../ui/icons.tsx'
+import { CoinIcon, Logo, PlusMark } from '../ui/ui.tsx'
 
 const STEPS = [
-  { tile: 1, title: 'Создайте аккаунт', text: 'Понадобятся почта, пароль и ник.' },
+  { title: 'Создайте аккаунт', text: 'Нужны только ник и пароль, почту не спрашиваем.' },
   {
-    tile: 2,
-    title: 'Выберите ставку',
-    text: 'От 50 до 1 000 монет. Банк забирает победитель, комиссии нет.',
+    title: 'Выберите игру и ставку',
+    text: 'От 50 до 20 000 монет. Банк забирает победитель, комиссии нет.',
   },
   {
-    tile: 3,
     title: 'Сядьте за стол',
     text: 'Подберём соперника вашего уровня или откройте комнату для друга.',
   },
 ]
 const PROMISES = [
   'Раздачу костей и каждый бросок кубиков можно проверить после партии.',
+  'Монеты общие для обеих игр, а рейтинг у каждой свой.',
   'Боты всегда подписаны и играют только без ставки.',
   'Если связь пропала, у вас есть минута, чтобы вернуться за стол.',
-]
-const GAMES = [
-  {
-    title: 'Домино',
-    text: '28 костей, базар и рыба. Партия на несколько минут.',
-    picture: <Art chain={ART_SMALL} cols={9} w={200} h={200} />,
-  },
-  {
-    title: 'Длинные нарды',
-    text: '15 шашек, один круг по доске. Партия подлиннее, где решает расчёт.',
-    picture: <NardyArt />,
-  },
 ]
 const heading = { fontSize: 36 }
 
 export function Landing() {
+  const remember = useSettings((s) => s.set)
   return (
     <>
-      <div className="hero">
+      <div className="hv">
         <header className="top dark">
           <Logo />
           <nav className="nav" />
+          <Link className="hpl" to="/plus">
+            <PlusMark size={26} plain />
+            <span>Дубль+</span>
+          </Link>
           <Link className="b dk" to="/login">
             Войти
           </Link>
         </header>
-        <div className="in2">
-          <div className="col" style={{ gap: 28, paddingBottom: 56, justifyContent: 'center' }}>
-            <h1>Домино и нарды, как во дворе. Только онлайн</h1>
-            <p className="lead">
-              Классическое домино и длинные нарды один на один с живым соперником. Играем на виртуальные
-              монеты, без реальных денег.
-            </p>
-            <div className="row wrap">
-              <Link className="b big" to="/signup">
-                Играть бесплатно
-              </Link>
-            </div>
-            <p className="row" style={{ color: '#fff' }}>
-              <CoinIcon size={28} />
-              <span>1 000 монет сразу после регистрации</span>
-            </p>
-          </div>
-          <div style={{ alignSelf: 'center' }}>
-            <Art chain={ART_BIG} cols={12} w={300} h={300} />
-          </div>
+        <div className="hbt">
+          <h1>Во что сыграем?</h1>
+          <p className="lead">Домино и нарды один на один. Играйте бесплатно на виртуальные монеты.</p>
         </div>
+        <div className="hbd">
+          {DOORS.map(({ game, className, text, picture: Picture }) => (
+            <Link key={game} className={`door ${className}`} to="/signup" onClick={() => remember({ game })}>
+              <span className="dp">
+                <Picture />
+              </span>
+              <span className="dt">
+                <b className="d">{GAME_NAME[game]}</b>
+                <span>{text}</span>
+              </span>
+              <i>
+                <Icon name="back" size={28} />
+              </i>
+            </Link>
+          ))}
+        </div>
+        <p className="row bon">
+          <CoinIcon size={28} />
+          <span>1 000 монет сразу после регистрации</span>
+        </p>
       </div>
       <section className="band">
         <div className="col" style={{ gap: 36 }}>
           <h2 style={heading}>От регистрации до первого хода три шага</h2>
           <div className="three">
-            {STEPS.map(({ tile, title, text }) => (
+            {STEPS.map(({ title, text }, i) => (
               <div key={title} className="panel row" style={{ alignItems: 'flex-start', gap: 20 }}>
-                <Tile a={tile} b={0} width={52} />
+                <StepFace n={i + 1} />
                 <div className="col" style={{ gap: 8 }}>
                   <h3>{title}</h3>
                   <p className="mute">{text}</p>
@@ -86,28 +87,11 @@ export function Landing() {
           </div>
         </div>
       </section>
-      <section className="band" style={{ paddingTop: 0 }}>
-        <div className="col" style={{ gap: 28 }}>
-          <h2 style={heading}>Две игры, один счёт</h2>
-          <div className="duo">
-            {GAMES.map(({ title, text, picture }) => (
-              <div key={title} className="gcard">
-                <div className="gpic" aria-hidden="true">
-                  {picture}
-                </div>
-                <div className="col" style={{ gap: 6 }}>
-                  <h3 style={{ fontSize: 22 }}>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <PlusBand />
       <section className="band" style={{ background: 'var(--soft)' }}>
         <div className="two" style={{ alignItems: 'center' }}>
           <div className="col" style={{ gap: 24 }}>
-            <h2 style={heading}>Честный стол</h2>
+            <h2 style={heading}>Честная игра</h2>
             <ul className="col">
               {PROMISES.map((text) => (
                 <li key={text} className="row" style={{ alignItems: 'flex-start' }}>
@@ -119,12 +103,7 @@ export function Landing() {
               ))}
             </ul>
           </div>
-          <div className="row" style={{ justifyContent: 'center', gap: 10 }} aria-hidden="true">
-            <Tile a={6} b={5} width={76} />
-            <Tile a={5} b={5} width={76} />
-            <Tile a={4} b={1} width={76} />
-            <Tile a={3} b={2} width={76} />
-          </div>
+          <BothGames />
         </div>
       </section>
       <section className="band" style={{ background: 'var(--act)', color: '#fff' }}>
@@ -136,11 +115,64 @@ export function Landing() {
         </div>
       </section>
       <footer className="foot">
-        <span>{APP_NAME}. Монеты виртуальные: их нельзя купить за деньги или вывести.</span>
-        <span className="row" style={{ gap: 20 }}>
-          <Link to="/rules">Правила игры</Link>
+        <span>{APP_NAME}. Монеты виртуальные: вывести их или обменять на деньги нельзя.</span>
+        <span className="row wrap" style={{ gap: '8px 20px' }}>
+          <Link to="/rules">Правила домино</Link>
+          <Link to="/rules" search={{ game: 'nardy' }}>
+            Правила нард
+          </Link>
+          <Link to="/privacy">Ваши данные</Link>
         </span>
       </footer>
     </>
+  )
+}
+
+const PLUS: [IconName, string, string][] = [
+  ['x', 'Без рекламы', 'Ни после партий, ни в лобби'],
+  ['chart', 'Разбор партий', 'До 20 в день, с лучшими ходами'],
+  ['up', 'Подробная статистика', 'По периодам и соперникам'],
+  ['gift', 'Скин каждый месяц', 'И ещё 6 за сезон'],
+]
+
+function PlusBand() {
+  const { data, isPending } = useQuery(queries.plans)
+  const cost = monthly(data?.plans)
+  return (
+    <section className="band pmn">
+      <div>
+        <div className="col" style={{ gap: 20 }}>
+          <p className="row" style={{ gap: 12 }}>
+            <PlusMark size={44} plain />
+            <Ghost when={isPending}>
+              <span className="tag pls num">
+                {isPending ? 'от 2,08 $ в месяц' : cost ? `от ${cost} в месяц` : 'Скоро'}
+              </span>
+            </Ghost>
+          </p>
+          <h2 style={heading}>Дубль+: играйте без рекламы</h2>
+          <p style={{ fontSize: 18 }}>
+            Играть в домино и нарды можно бесплатно. Подписка добавляет удобства, на раздачу, кубики и рейтинг
+            она не влияет.
+          </p>
+          <div className="row wrap" style={{ gap: 12 }}>
+            <Link className="b lt big" to="/plus">
+              Что входит
+            </Link>
+          </div>
+        </div>
+        <ul>
+          {PLUS.map(([icon, title, text]) => (
+            <li key={icon}>
+              <Icon name={icon} size={26} />
+              <span>
+                <b>{title}</b>
+                <span>{text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   )
 }

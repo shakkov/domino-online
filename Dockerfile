@@ -22,8 +22,9 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 RUN pnpm install --frozen-lockfile --prod --filter '@domino/server...'
 COPY packages packages
 COPY apps/server apps/server
+COPY apps/ads apps/ads
 COPY --from=web /app/apps/web/dist apps/web/dist
 USER node
 EXPOSE 3000
-HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1:3000/health || exit 1
+HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1:${PORT}/health/live || exit 1
 CMD ["node", "apps/server/src/main.ts"]

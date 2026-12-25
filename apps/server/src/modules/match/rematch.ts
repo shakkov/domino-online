@@ -2,14 +2,17 @@ import type { RematchCloseReason, RematchState, Seat } from '@domino/contracts'
 import { AppError } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
+import type { Ads } from '../ads/ads.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 import type { FinishedMatch, Matches } from './match.ts'
 import type { Timing } from './timing.ts'
 
 type Offer = {
   match: Omit<FinishedMatch, 'users'> & { users: [string, string] }
-  status: 'open' | 'offered' | 'starting'
+  status: 'open' | 'offered' | 'starting' | 'paused'
   by: Seat | null
+  /** Кто уже вернулся за стол после рекламы. */
+  ready: [boolean, boolean]
   expiresAt: number
   timer: ReturnType<typeof setTimeout>
 }
@@ -18,13 +21,15 @@ type Offer = {
 export class Rematches {
   private readonly matches: Matches
   private readonly wallet: Wallet
+  private readonly ads: Ads
   private readonly rt: Realtime
   private readonly log: Log
   private readonly timing: Timing
   private readonly offers = new Map<string, Offer>()
   private readonly byUser = new Map<string, string>()
 
-  constructor(matches: Matches, wallet: Wallet, rt: Realtime, log: Log, timing: Timing) {
+  constructor(matches: Matches, wallet: Wallet, ads: Ads, rt: Realtime, log: Log, timing: Timing) {
+    this.ads = ads
     this.timing = timing
     this.matches = matches
     this.wallet = wallet
@@ -40,6 +45,7 @@ export class Rematches {
       match: { ...match, users: [a, b] },
       status: 'open',
       by: null,
+      ready: [false, false],
       expiresAt,
       timer: setTimeout(() => this.close(match.id, 'expired'), this.timing.rematch),
     }
@@ -53,8 +59,8 @@ export class Rematches {
 
   async offer(userId: string, matchId: string) {
     const { offer, seat } = this.find(userId, matchId)
-    if (offer.status === 'starting') throw new AppError('REMATCH_UNAVAILABLE')
-    if (offer.status === 'offered' && offer.by !== seat) return this.start(offer)
+    if (offer.status !== 'open' && offer.status !== 'offered') throw new AppError('REMATCH_UNAVAILABLE')
+    if (offer.status === 'offered' && offer.by !== seat) return this.agree(offer)
     offer.status = 'offered'
     offer.by = seat
     this.publish(offer)
@@ -74,7 +80,23 @@ export class Rematches {
     this.close(matchId, 'declined', seat)
   }
 
-  /** Игрок отключился либо занялся другим поиском, комнатой или партией. */
+  /** Игрок досмотрел рекламу. Вернулись оба: играем. */
+  async ready(userId: string, matchId: string) {
+    const { offer, seat } = this.find(userId, matchId)
+    if (offer.status !== 'paused') throw new AppError('REMATCH_UNAVAILABLE')
+    offer.ready[seat] = true
+    if (offer.ready[0] && offer.ready[1]) return this.start(offer)
+    this.publish(offer)
+  }
+
+  /** Реклама могла увести игрока со страницы: в паузе ждём его возвращения до конца срока. */
+  offline(userId: string) {
+    const offer = this.offers.get(this.byUser.get(userId) ?? '')
+    if (offer?.status === 'paused') offer.ready[offer.match.users[0] === userId ? 0 : 1] = false
+    else this.leave(userId)
+  }
+
+  /** Игрок занялся другим поиском, комнатой или партией. */
   leave(userId: string) {
     const id = this.byUser.get(userId)
     const offer = id && this.offers.get(id)
@@ -84,7 +106,7 @@ export class Rematches {
   resend(userId: string) {
     const id = this.byUser.get(userId)
     const offer = id && this.offers.get(id)
-    if (offer) this.sendTo(offer, offer.match.users[0] === userId ? 0 : 1)
+    if (offer) this.sendTo(offer, offer.match.users[0] === userId ? 0 : 1, true)
   }
 
   stop() {
@@ -93,9 +115,35 @@ export class Rematches {
     this.byUser.clear()
   }
 
+  /** Согласны оба. Если кому-то положена реклама, сначала пауза: ставки спишем, когда вернутся оба. */
+  private async agree(offer: Offer) {
+    const { id, users } = offer.match
+    offer.status = 'starting'
+    clearTimeout(offer.timer)
+    const due = await Promise.all(users.map((u) => this.ads.due(u, id))).catch((err) => {
+      this.log.error({ err, matchId: id }, 'ads check failed')
+      return [false, false]
+    })
+    if (this.offers.get(id) !== offer) return
+    if (!due.includes(true)) return this.start(offer)
+    offer.status = 'paused'
+    offer.ready = [!due[0], !due[1]]
+    offer.expiresAt = Date.now() + this.timing.rematchPause
+    offer.timer = setTimeout(() => this.late(offer), this.timing.rematchPause)
+    this.publish(offer)
+  }
+
+  /** Срок паузы вышел. Кто вернулся, узнаёт, что не дождался, а кто опоздал, что время вышло. */
+  private late(offer: Offer) {
+    if (offer.status !== 'paused') return
+    const personal = offer.ready.map((ready): RematchCloseReason => (ready ? 'opponent_late' : 'own_late'))
+    this.close(offer.match.id, 'expired', null, personal)
+  }
+
   private async start(offer: Offer) {
     const { id, game, mode, stake, users } = offer.match
     offer.status = 'starting'
+    clearTimeout(offer.timer)
     try {
       await this.matches.create({ game, mode, stake, users, rematchOf: id })
       this.close(id, 'started')
@@ -154,7 +202,17 @@ export class Rematches {
     this.sendTo(offer, 1)
   }
 
-  private sendTo(offer: Offer, seat: Seat) {
+  private sendTo(offer: Offer, seat: Seat, again = false) {
+    if (offer.status === 'paused') {
+      return this.rt.send(offer.match.users[seat], 'rematch:pause', {
+        matchId: offer.match.id,
+        stake: offer.match.stake,
+        until: offer.expiresAt,
+        serverNow: Date.now(),
+        ready: offer.ready[seat],
+        again,
+      })
+    }
     const state: RematchState = {
       matchId: offer.match.id,
       status: offer.status === 'open' ? 'open' : 'offered',

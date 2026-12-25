@@ -1,0 +1,1 @@
+ALTER TABLE "coin_purchases" ADD COLUMN "refund_asks" integer DEFAULT 0 NOT NULL;

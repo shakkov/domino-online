@@ -1,0 +1,41 @@
+# Бесплатный тестовый сайт на Render, база на Neon.
+services:
+  - type: web
+    name: dubl
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health/live
+    autoDeployTrigger: commit
+    envVars:
+      # Это значение Render спросит при создании
+      - key: MIGRATION_DATABASE_URL # Neon, Connect, строка postgresql://...
+        sync: false
+      # Остальное заполняется само
+      - key: DATABASE_APP_PASSWORD
+        generateValue: true
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      # Адрес посетителя ставит Cloudflare перед Render. Запрос, где он уже есть, Cloudflare отклоняет.
+      - key: SIGNUPS_PER_HOUR # с одного адреса: друзья за одним Wi-Fi считаются вместе
+        value: 20
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # Показ рекламы выключен: кнопки видны с пометкой «Скоро», чужой код не загружается. Включить: "true".
+      - key: ADS_ENABLED
+        value: "false"
+      # Рекламная ссылка Adsterra на экране итога. Убрать её: удалить значение.
+      - key: ADS_LINK_URL
+        value: https://araplhn.org/4/c01da3edc0c9ba8ab210521f417dfbf4
+      # Код Adsterra в лобби. Каждый выключается отдельно: удалить значение.
+      - key: ADS_CODE_1_URL
+        value: https://bauval.org/14/a2e5949615a8cede1fb906b2f4a87035
+      - key: ADS_CODE_2_URL
+        value: https://abscloud.org/1/84cc818f49c3c104407e41ef7bdeec3f
+      - key: ADS_NATIVE_URL
+        value: https://bauval.org/21/acb9fbb65aa779fee2520d42adc42895
+      # Тестовые объявления Google выключены, вернуть: google-test. Кадр лежит на другом сайте: это Static Site dubl-ads с папкой apps/ads.
+      - key: ADS_PROVIDER
+        value: none
+      - key: ADS_ORIGIN
+        value: https://dubl-ads.onrender.com

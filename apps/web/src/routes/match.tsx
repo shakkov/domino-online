@@ -5,6 +5,7 @@ import { FoundScreen } from '../features/match/FoundScreen.tsx'
 import { CancelledDialog, GameScreen } from '../features/match/GameScreen.tsx'
 import { send } from '../features/match/socket.ts'
 import { live, useLive } from '../features/match/store.ts'
+import { useHoldToasts } from '../features/progress/rewards.ts'
 import { queries } from '../lib/api.ts'
 import { useNow } from '../lib/hooks.ts'
 import { Stage } from '../ui/ui.tsx'
@@ -22,6 +23,10 @@ function Table({ id }: { id: string }) {
   const cancelled = useLive((s) => (s.cancelled?.matchId === id ? s.cancelled : null))
   const offset = useLive((s) => s.offset)
   const [seated, setSeated] = useState(false)
+  // Награды не закрывают стол: ждут итога, а после него окна нового уровня.
+  useHoldToasts(
+    !useLive((s) => s.finished?.matchId === id && s.progress?.matchId === id && s.levelUp === null),
+  )
   const waiting = found !== null && !seated
   const now = useNow(waiting, 100) + offset
 
@@ -71,10 +76,12 @@ function Joining({ id }: { id: string }) {
     )
     return () => clearTimeout(timer)
   }, [active, id, navigate])
-  return (
-    <Stage>
-      <span className="spin" />
-      <p role="status">Возвращаем вас за стол</p>
-    </Stage>
-  )
+  return <Returning />
 }
+
+export const Returning = () => (
+  <Stage>
+    <span className="spin" />
+    <p role="status">Возвращаем вас за стол</p>
+  </Stage>
+)

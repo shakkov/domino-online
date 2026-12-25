@@ -10,8 +10,10 @@ import { router } from './router.tsx'
 import './styles/fonts.css'
 import './styles/ui.css'
 import './styles/app.css'
+import './styles/felts.css'
 
-nav.toMatch = (id) => void router.navigate({ to: '/match/$id', params: { id } })
+nav.toMatch = (id) =>
+  void router.navigate({ to: '/match/$id', params: { id }, replace: location.pathname === '/search' })
 nav.sessionLost = () => {
   if (!signedIn.here) return
   signedIn.set(false)

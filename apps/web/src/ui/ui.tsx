@@ -1,9 +1,12 @@
-import { APP_NAME } from '@domino/contracts'
-import { Link } from '@tanstack/react-router'
+import { APP_NAME, RANK_SIZE } from '@domino/contracts'
+import { Link, type LinkProps } from '@tanstack/react-router'
 import { animate } from 'motion'
 import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { money, reducedMotion } from '../lib/format.ts'
+import { Mark } from './brand.tsx'
+import { PIPS } from './domino.tsx'
 import { Icon } from './icons.tsx'
+import { type Frame, frameOf } from './skins.ts'
 import { starPath } from './star.ts'
 
 export function CoinIcon({ size = 20 }: { size?: number }) {
@@ -24,6 +27,35 @@ export function Coin({ children, size = 20 }: { children: ReactNode; size?: numb
     </span>
   )
 }
+
+/** Значок «Дубль+» у ника. plain: рядом уже есть слово, и вслух его повторять не нужно. */
+export const PlusMark = ({ size = 18, plain }: { size?: number; plain?: boolean }) => (
+  // biome-ignore lint/a11y/noSvgWithoutTitle: подпись есть, когда рядом нет слова
+  <svg
+    className="plb"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    {...(plain ? { 'aria-hidden': true } : { role: 'img', 'aria-label': 'Подписка Дубль+' })}
+  >
+    <rect y="1.500" width="24" height="22.500" rx="7" fill="#0E1747" />
+    <rect width="24" height="22.500" rx="7" fill="#2B45DB" />
+    <path d="M12 5.500V17M6.250 11.250H17.750" stroke="#FFD45E" strokeWidth="3.400" strokeLinecap="round" />
+  </svg>
+)
+
+/** Ник и значок подписки, если он есть. */
+export const Nick = ({ of, size = 18 }: { of: { nickname: string; plus: boolean }; size?: number }) => (
+  <>
+    {of.nickname}
+    {of.plus && (
+      <>
+        {' '}
+        <PlusMark size={size} />
+      </>
+    )}
+  </>
+)
 
 /** Число, которое досчитывает от старого значения к новому. */
 export function Count({ value }: { value: number }) {
@@ -119,6 +151,179 @@ export function Avatar({ id, size = 44, name }: { id: number; size?: number; nam
   )
 }
 
+/** Аватар в рамке, которую выбрал игрок. */
+export function FramedAvatar(props: {
+  id: number
+  frame?: string | undefined
+  size?: number
+  name?: string
+}) {
+  const { id, frame, size = 44, name } = props
+  const f = frameOf(frame)
+  const gap = f ? Math.round(size * (f.art ? 0.1 : 0.09)) : 0
+  return (
+    <span className="avf" style={{ width: size, height: size }}>
+      {f && !f.art && <Rim {...f} size={size} />}
+      <span style={{ inset: gap }}>
+        <Avatar id={id} size={size - 2 * gap} {...(name && { name })} />
+      </span>
+      {f?.art && <Rim {...f} size={size} />}
+    </span>
+  )
+}
+const Rim = ({ rim, line, dash, art, size }: Frame & { size: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 100 100"
+    aria-hidden="true"
+    {...(art && { style: { overflow: 'visible' } })}
+  >
+    {art ? (
+      <circle cx="50" cy="50" r="45" fill="none" stroke={rim} strokeWidth="10" />
+    ) : (
+      <circle cx="50" cy="50" r="50" fill={rim} />
+    )}
+    <circle
+      cx="50"
+      cy="50"
+      r="45.5"
+      fill="none"
+      stroke={line}
+      strokeWidth="3"
+      {...(dash && { strokeDasharray: dash, strokeLinecap: 'round' })}
+    />
+    {/* biome-ignore lint/security/noDangerouslySetInnerHtml: постоянная строка из skins.ts */}
+    {art && <g dangerouslySetInnerHTML={{ __html: art }} />}
+  </svg>
+)
+
+/** Звания по двадцать уровней: название, цвет звезды и числа. */
+export const RANKS = [
+  ['Новичок', '#FFB81C', '#0E1747'],
+  ['Любитель', '#FF9A5C', '#0E1747'],
+  ['Завсегдатай', '#FF8FA3', '#0E1747'],
+  ['Умелец', '#E6A8F2', '#0E1747'],
+  ['Тактик', '#A9B9FF', '#0E1747'],
+  ['Мастер', '#7FD6F0', '#0E1747'],
+  ['Гроссмейстер', '#7FE0C2', '#0E1747'],
+  ['Виртуоз', '#0C6B4C', '#fff'],
+  ['Чемпион', '#A3124A', '#fff'],
+  ['Легенда', '#2B2150', '#FFD45E'],
+] as const
+/** Номер звания с нуля. */
+export const rankOf = (level: number) =>
+  Math.min(RANKS.length - 1, Math.floor((Math.max(1, level) - 1) / RANK_SIZE))
+
+/** Звезда с номером уровня, цвет показывает звание. */
+export function Level({ n, size = 28 }: { n: number; size?: number }) {
+  const rank = rankOf(n)
+  const [name, color, ink] = RANKS[rank] ?? RANKS[0]
+  const long = n > 99
+  return (
+    <svg
+      className="lvl"
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      role="img"
+      aria-label={`Уровень ${n}, ${name}`}
+    >
+      <path d={starPath(20, 20, 20)} fill={rank > 6 ? '#FFD45E' : '#0E1747'} />
+      <path d={starPath(20, 20, 17)} fill={color} />
+      {rank > 3 && <circle cx="20" cy="20" r="11.5" fill="none" stroke={ink} strokeOpacity=".35" />}
+      <text
+        x="20"
+        y={long ? 25 : 26}
+        textAnchor="middle"
+        fontFamily="Geologica,sans-serif"
+        fontWeight="700"
+        fontSize={long ? 12.5 : 17}
+        fill={ink}
+      >
+        {n}
+      </text>
+    </svg>
+  )
+}
+
+/** Цвета ступеней достижения: грань и точки. Нулевая ещё не взята. */
+const TIERS = [
+  ['#E3E7F7', '#8A93B5'],
+  ['#F0C49A', '#6B3710'],
+  ['#DCE3F0', '#48536F'],
+  ['#FFD77A', '#7A5200'],
+  ['#A6F0E6', '#075E5C'],
+  ['#BECBFF', '#2B3FB8'],
+  ['#FFB3C7', '#8C1238'],
+  ['#5C3A8C', '#FFE08A'],
+  ['#0E1747', '#FFD45E'],
+] as const
+
+/** Ступень достижения: грань с числом точек, седьмая и восьмая это целая кость. */
+export function Medal({ tier, size = 56 }: { tier: number; size?: number }) {
+  const [face, ink] = TIERS[tier] ?? TIERS[0]
+  const whole = tier > 6
+  const dots = (n: number, cy: number) =>
+    PIPS[n]?.map(([p, q]) => (
+      <circle key={`${cy}:${p}:${q}`} cx={20 + p * 8.5} cy={cy + q * 8.5} r="3.1" fill={ink} />
+    ))
+  return (
+    <svg
+      className="mdl"
+      width={size}
+      height={size}
+      viewBox={whole ? '0 0 76 76' : '0 0 40 40'}
+      role="img"
+      aria-label={tier ? `Ступень ${tier}` : 'Ступеней пока нет'}
+    >
+      {whole ? (
+        <g transform="translate(18 -1)">
+          <rect y="3" width="40" height="74" rx="9" fill={tier > 7 ? '#FFD45E' : '#2B2150'} />
+          <rect width="40" height="74" rx="9" fill={face} />
+          <path d="M8 37H32" stroke={ink} strokeWidth="2" />
+          {dots(6, 19)}
+          {dots(tier - 6, 55)}
+        </g>
+      ) : (
+        <>
+          <rect y="2" width="40" height="38" rx="10" fill={ink} />
+          <rect width="40" height="37" rx="10" fill={face} />
+          {tier ? (
+            dots(tier, 18.5)
+          ) : (
+            <path d="M13 18.5H27" stroke={ink} strokeWidth="3" strokeLinecap="round" />
+          )}
+        </>
+      )}
+    </svg>
+  )
+}
+
+/** Сколько из нескольких уже есть. */
+export const Steps = ({ value, max, label }: { value: number; max: number; label: string }) => (
+  <span className="qd" role="img" aria-label={`${label} ${value} из ${max}`}>
+    {Array.from({ length: max }, (_, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: деления одинаковые
+      <i key={i} className={i < value ? 'on' : undefined} />
+    ))}
+  </span>
+)
+
+/** Полоса: сколько уже есть из нужного. */
+export const Bar = ({ value, max, label }: { value: number; max: number; label: string }) => (
+  <span
+    className="bar"
+    role="progressbar"
+    aria-valuenow={value}
+    aria-valuemin={0}
+    aria-valuemax={max}
+    aria-label={label}
+  >
+    <i style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />
+  </span>
+)
+
 export function BotAvatar({ size = 48 }: { size?: number }) {
   return (
     <span
@@ -141,16 +346,7 @@ export function BotAvatar({ size = 48 }: { size?: number }) {
 export function Logo({ to = '/' }: { to?: '/' | '/lobby' }) {
   return (
     <Link className="logo" to={to}>
-      <svg width="22" height="38" viewBox="0 0 22 38" aria-hidden="true">
-        <rect width="22" height="38" rx="6" fill="#CB2E16" />
-        <path d="M4 19H18" stroke="#fff" strokeWidth="1.500" />
-        <g fill="#fff">
-          <circle cx="7" cy="6" r="2.300" />
-          <circle cx="15" cy="13" r="2.300" />
-          <circle cx="7" cy="25" r="2.300" />
-          <circle cx="15" cy="32" r="2.300" />
-        </g>
-      </svg>
+      <Mark />
       {APP_NAME}
     </Link>
   )
@@ -270,6 +466,27 @@ export function Dialog(props: { label: string; wide?: boolean; onClose?: () => v
       el?.close()
     }
   }, [])
+  // Клавиатура телефона ложится поверх страницы, и окно у нижнего края оказывалось под ней вместе с полем.
+  useEffect(() => {
+    const el = ref.current
+    const view = window.visualViewport
+    if (!el || !view) return
+    const lift = () => {
+      const covered = view.scale === 1 ? el.offsetHeight - view.height - view.offsetTop : 0
+      const padding = covered > 100 ? `${Math.round(covered)}px` : ''
+      if (el.style.paddingBottom === padding) return
+      el.style.paddingBottom = padding
+      if (padding && el.contains(document.activeElement))
+        document.activeElement?.scrollIntoView({ block: 'nearest' })
+    }
+    lift()
+    view.addEventListener('resize', lift)
+    view.addEventListener('scroll', lift)
+    return () => {
+      view.removeEventListener('resize', lift)
+      view.removeEventListener('scroll', lift)
+    }
+  }, [])
   return (
     <dialog
       ref={ref}
@@ -306,10 +523,14 @@ export function DialogHead({ title, onClose }: { title: string; onClose: () => v
 export function Toast({
   icon,
   children,
+  className = '',
+  wait = 4_000,
   onDone,
 }: {
   icon: ReactNode
   children: ReactNode
+  className?: string
+  wait?: number
   onDone: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -317,11 +538,11 @@ export function Toast({
   done.current = onDone
   useEffect(() => {
     ref.current?.showPopover?.()
-    const timer = setTimeout(() => done.current(), 4000)
+    const timer = setTimeout(() => done.current(), wait)
     return () => clearTimeout(timer)
-  }, [])
+  }, [wait])
   return (
-    <div className="toast" role="status" popover="manual" ref={ref}>
+    <div className={`toast ${className}`} role="status" popover="manual" ref={ref}>
       {icon}
       {children}
     </div>
@@ -363,7 +584,15 @@ export function CopyButton({
 }
 
 /** Синий экран без меню: поиск, ожидание, ошибки. */
-export function Stage({ onClose, children }: { onClose?: () => void; children: ReactNode }) {
+export function Stage({
+  onClose,
+  className = '',
+  children,
+}: {
+  onClose?: () => void
+  className?: string
+  children: ReactNode
+}) {
   return (
     <div className="stage">
       <header className="top dark">
@@ -380,7 +609,34 @@ export function Stage({ onClose, children }: { onClose?: () => void; children: R
           </button>
         )}
       </header>
-      <main className="ctr">{children}</main>
+      <main className={`ctr ${className}`}>{children}</main>
+    </div>
+  )
+}
+
+export function Switch(props: {
+  title: string
+  note: string
+  checked: boolean
+  onChange: (on: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <div className="set">
+      <label htmlFor={id}>
+        <b>{props.title}</b>
+        <br />
+        <span className="mute sm">{props.note}</span>
+      </label>
+      <input
+        className="sw"
+        type="checkbox"
+        role="switch"
+        aria-checked={props.checked}
+        id={id}
+        checked={props.checked}
+        onChange={(e) => props.onChange(e.target.checked)}
+      />
     </div>
   )
 }
@@ -389,7 +645,7 @@ export function BackLink({
   to,
   children,
 }: {
-  to: '/login' | '/signup' | '/wallet' | '/profile/history'
+  to: '/login' | '/signup' | '/wallet' | '/shop' | '/profile' | '/profile/history' | '/profile/settings'
   children: ReactNode
 }) {
   return (
@@ -410,10 +666,6 @@ export function LoadError({ text, onRetry }: { text: string; onRetry: () => void
       </button>
     </div>
   )
-}
-
-export function Skeleton({ height, radius, width }: { height: number; radius?: number; width?: number }) {
-  return <div className="sk" style={{ height, borderRadius: radius, width }} />
 }
 
 type FilterProps<T extends string> = {
@@ -438,5 +690,39 @@ export function Filter<T extends string>({ label = 'Фильтр', options, valu
         </button>
       ))}
     </div>
+  )
+}
+
+/** Разделы страницы. На узком экране строка прокручивается, открытый раздел виден сразу. */
+export function SubTabs({
+  label,
+  at,
+  tabs,
+}: {
+  label: string
+  at: string
+  tabs: readonly { to: NonNullable<LinkProps['to']>; label: string }[]
+}) {
+  const row = useRef<HTMLElement>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: прокручиваем при смене раздела
+  useEffect(() => {
+    const [box, on] = [row.current, row.current?.querySelector<HTMLElement>('.on')]
+    if (box && on) box.scrollLeft += on.getBoundingClientRect().right - box.getBoundingClientRect().right
+  }, [at])
+  return (
+    <nav className="sub" aria-label={label} ref={row}>
+      {tabs.map((tab) => (
+        <Link
+          key={tab.to}
+          to={tab.to}
+          className={tab.to === at ? 'on' : ''}
+          activeProps={{}}
+          aria-current={tab.to === at ? 'page' : undefined}
+          resetScroll={false}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
   )
 }

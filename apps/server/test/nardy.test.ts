@@ -137,6 +137,13 @@ it('одна партия на обе игры, в разных играх не 
   await b.emit('queue:join', { game: 'nardy', stake: 100 })
   await new Promise((r) => setTimeout(r, 1_300))
   expect(a.last('match:found')).toBeUndefined()
+  // Каждый видит, где ждёт другой, но не кто это.
+  expect((await a.wait('queue:status', (s) => s.others.length > 0)).others).toEqual([
+    { game: 'nardy', stake: 100 },
+  ])
+  expect((await b.wait('queue:status', (s) => s.others.length > 0)).others).toEqual([
+    { game: 'domino', stake: 100 },
+  ])
   await a.emit('queue:join', { game: 'nardy', stake: 100 })
   const { matchId } = await a.wait('match:found')
   expect(await a.emit('queue:join', { game: 'domino', stake: 100 })).toMatchObject({
@@ -150,6 +157,62 @@ it('одна партия на обе игры, в разных играх не 
     game: 'nardy',
     stake: 100,
   })
+})
+
+it('согласились навстречу друг другу: одна партия на меньшую ставку, списано столько же', async () => {
+  const [a, b] = [await w.player(), await w.player()]
+  // Далёкий рейтинг: согласию он не мешает.
+  await w.pool.query(
+    'update player_stats set rating = 2400 where user_id = (select user_id from profiles where nickname = $1)',
+    [a.nickname],
+  )
+  await a.emit('queue:join', { game: 'domino', stake: 777 })
+  await b.emit('queue:join', { game: 'nardy', stake: 333 })
+  await Promise.all([
+    a.emit('queue:accept', { game: 'nardy', stake: 333 }),
+    b.emit('queue:accept', { game: 'domino', stake: 777 }),
+  ])
+  const found = await Promise.all([a, b].map((p) => p.wait('match:found', undefined, 3_000)))
+  expect(found[0]?.matchId).toBe(found[1]?.matchId)
+  // Оба согласия успели до подбора или одно: стол в любом случае из тех, что выбрали оба.
+  expect([333, 777]).toContain(found[0]?.stake)
+  expect(await w.balance(a)).toBe(1000 - (found[0]?.stake ?? 0))
+})
+
+it('согласие: своя очередь остаётся, повтор не меняет, после отмены соперника поиск идёт', async () => {
+  const [a, b] = [await w.player(), await w.player()]
+  const table = { game: 'domino', stake: 1000 } as const
+  expect(await a.emit('queue:accept', table)).toMatchObject({ code: 'VALIDATION_FAILED' })
+  await a.emit('queue:join', { game: 'domino', stake: 61 })
+  expect(await a.emit('queue:accept', { ...table, stake: 1001 })).toMatchObject({
+    code: 'INSUFFICIENT_FUNDS',
+  })
+  await b.emit('queue:join', table)
+  await b.emit('queue:leave', {})
+  expect(await a.emit('queue:accept', table)).toEqual({ ok: true })
+  expect(await a.emit('queue:accept', table)).toEqual({ ok: true })
+  await a.emit('queue:join', { game: 'domino', stake: 61 })
+  await new Promise((r) => setTimeout(r, 1_200))
+  expect(a.last('queue:status')).toMatchObject({ state: 'waiting', stake: 61, also: [table], others: [] })
+  // Другая ставка это другой поиск: прежние согласия к нему не относятся.
+  await a.emit('queue:join', { game: 'domino', stake: 62 })
+  expect(a.last('queue:status')).toMatchObject({ stake: 62, also: [] })
+  await a.emit('queue:leave', {})
+})
+
+it('монеты ушли на фон после согласия: партии нет, у соперника поиск идёт и ставка цела', async () => {
+  const [a, b] = [await w.player(), await w.player()]
+  await w.pool.query(`update wallets set balance = 7500 where user_id = $1`, [a.me.id])
+  await a.emit('queue:join', { game: 'domino', stake: 63 })
+  expect(await a.emit('queue:accept', { game: 'nardy', stake: 900 })).toEqual({ ok: true })
+  expect((await a.http('POST', '/api/shop/background/walnut/purchase', { price: 7000 })).status).toBe(200)
+  await b.emit('queue:join', { game: 'nardy', stake: 900 })
+  await a.wait('queue:status', (s) => s.state === 'left' && s.code === 'INSUFFICIENT_FUNDS', 3_000)
+  expect(b.last('match:found')).toBeUndefined()
+  expect(b.last('queue:status')).toMatchObject({ state: 'waiting', stake: 900 })
+  // 500 осталось от покупки, 20 дали за первый предмет.
+  expect([await w.balance(a), await w.balance(b)]).toEqual([520, 1000])
+  await b.emit('queue:leave', {})
 })
 
 it('комната хранит игру', async () => {

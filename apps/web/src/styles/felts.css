@@ -1,0 +1,79 @@
+/* Собрано scripts/skins.mjs, руками не править. */
+.z {
+  --still-living: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='120'%3E%3Ccircle cx='71' cy='59' r='2.3' fill='%23FFD45E' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='152' cy='44' r='1.1' fill='%23fff' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='56' cy='103' r='2.0' fill='%23fff' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='116' cy='111' r='2.1' fill='%23FFD45E' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='35' cy='31' r='2.1' fill='%23fff' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='20' cy='107' r='2.1' fill='%23fff' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='101' cy='84' r='1.8' fill='%23FFD45E' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='71' cy='102' r='1.8' fill='%23fff' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='137' cy='34' r='2.0' fill='%23fff' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='70' cy='48' r='1.3' fill='%23FFD45E' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='94' cy='30' r='2.3' fill='%23fff' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='129' cy='42' r='2.0' fill='%23fff' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='137' cy='17' r='1.4' fill='%23FFD45E' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='144' cy='4' r='1.2' fill='%23fff' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='64' cy='6' r='2.0' fill='%23fff' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='140' cy='23' r='1.3' fill='%23FFD45E' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='148' cy='82' r='1.2' fill='%23fff' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='22' cy='74' r='1.0' fill='%23fff' fill-opacity='0.5'%3E%3C/circle%3E%3Ccircle cx='127' cy='70' r='2.1' fill='%23FFD45E' fill-opacity='0.25'%3E%3C/circle%3E%3Ccircle cx='23' cy='41' r='2.0' fill='%23fff' fill-opacity='0.5'%3E%3C/circle%3E%3C/svg%3E");
+  --still-fire: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='120'%3E%3Cg transform='translate(25 58) rotate(-12)'%3E%3Cpath d='M0 0C-18 -20 -14 -40 2 -54C18 -38 18 -18 0 0Z' fill='%23FF7A2F' fill-opacity='.18'/%3E%3Cpath d='M0 0C-1 -18 0 -32 2 -48M0 -12L-9 -24M0 -12L10 -24M1 -24L-7 -36M1 -24L10 -36' fill='none' stroke='%23FFC861' stroke-opacity='.3' stroke-width='1.500'/%3E%3Ccircle cx='2' cy='-36' r='4' fill='%23FFC861' fill-opacity='.4'/%3E%3C/g%3E%3Cg transform='translate(75 118) rotate(12)'%3E%3Cpath d='M0 0C-18 -20 -14 -40 2 -54C18 -38 18 -18 0 0Z' fill='%23FF7A2F' fill-opacity='.18'/%3E%3Cpath d='M0 0C-1 -18 0 -32 2 -48M0 -12L-9 -24M0 -12L10 -24M1 -24L-7 -36M1 -24L10 -36' fill='none' stroke='%23FFC861' stroke-opacity='.3' stroke-width='1.500'/%3E%3Ccircle cx='2' cy='-36' r='4' fill='%23FFC861' fill-opacity='.4'/%3E%3C/g%3E%3Ccircle cx='60' cy='20' r='1.800' fill='%23FFC861'%3E%3C/circle%3E%3Ccircle cx='12' cy='96' r='1.800' fill='%23FFC861'%3E%3C/circle%3E%3Ccircle cx='88' cy='56' r='1.800' fill='%23FFC861'%3E%3C/circle%3E%3C/svg%3E");
+}
+.z .game[data-felt="living"],
+.z .game [data-felt="living"] {
+  --gx: var(--still-living);
+}
+.z .game[data-felt="fire"],
+.z .game [data-felt="fire"] {
+  --gx: var(--still-fire);
+}
+/* Safari на iPhone красит полосы за часами и адресной строкой в фон страницы. */
+body:has(.game[data-felt="dusk"]) {
+  background: #222d3f;
+}
+body:has(.game[data-felt="cobalt"]) {
+  background: #1a2fb0;
+}
+body:has(.game[data-felt="felt"]) {
+  background: #173a2f;
+}
+body:has(.game[data-felt="asphalt"]) {
+  background: #2b2d31;
+}
+body:has(.game[data-felt="walnut"]) {
+  background: #37281f;
+}
+body:has(.game[data-felt="plum"]) {
+  background: #35223e;
+}
+body:has(.game[data-felt="sea"]) {
+  background: #0f3741;
+}
+body:has(.game[data-felt="carpet"]) {
+  background: #27253d;
+}
+body:has(.game[data-felt="dawn"]) {
+  background: #3d2128;
+}
+body:has(.game[data-felt="forest"]) {
+  background: #1b2e1e;
+}
+body:has(.game[data-felt="harbor"]) {
+  background: #182b3a;
+}
+body:has(.game[data-felt="observatory"]) {
+  background: #1f2749;
+}
+body:has(.game[data-felt="legend"]) {
+  background: #371e4a;
+}
+body:has(.game[data-felt="jade"]) {
+  background: #132e25;
+}
+body:has(.game[data-felt="amber"]) {
+  background: #392513;
+}
+body:has(.game[data-felt="living"]) {
+  background: #262257;
+}
+body:has(.game[data-felt="royal"]) {
+  background: #17151d;
+}
+body:has(.game[data-felt="fire"]) {
+  background: #4d161e;
+}
+body:has(.game[data-felt="blizzard"]) {
+  background: #212a35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .z [data-felt="living"] {
+    --gx: var(--still-living);
+  }
+  .z [data-felt="fire"] {
+    --gx: var(--still-fire);
+  }
+}

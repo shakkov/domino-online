@@ -2,7 +2,11 @@ import type { ErrorCode } from '@domino/contracts'
 
 const statuses: Partial<Record<ErrorCode, number>> = {
   UNAUTHORIZED: 401,
-  EMAIL_NOT_VERIFIED: 403,
+  INVALID_CREDENTIALS: 401,
+  RECOVERY_FAILED: 400,
+  PASSWORD_TOO_SHORT: 422,
+  PASSWORD_TOO_LONG: 422,
+  PASSWORD_TOO_WEAK: 422,
   VALIDATION_FAILED: 422,
   TOPUP_FAILED: 502,
   ROOM_NOT_FOUND: 404,
@@ -10,6 +14,8 @@ const statuses: Partial<Record<ErrorCode, number>> = {
   NOT_FOUND: 404,
   MATCH_NOT_FOUND: 404,
   FORBIDDEN: 403,
+  PLUS_REQUIRED: 403,
+  BILLING_UNAVAILABLE: 502,
   RATE_LIMITED: 429,
   INTERNAL: 500,
 }
@@ -19,12 +25,18 @@ export class AppError extends Error {
   readonly fields: Record<string, string> | undefined
   /** Кого касается ошибка, если в операции участвуют двое. */
   readonly userId: string | undefined
-  constructor(code: ErrorCode, extra: { fields?: Record<string, string>; userId?: string } = {}) {
+  /** Нынешняя цена, если игрок видел другую. */
+  readonly price: number | undefined
+  constructor(
+    code: ErrorCode,
+    extra: { fields?: Record<string, string>; userId?: string; price?: number } = {},
+  ) {
     super(code)
     this.name = 'AppError'
     this.code = code
     this.fields = extra.fields
     this.userId = extra.userId
+    this.price = extra.price
   }
   get status() {
     return statuses[this.code] ?? 409

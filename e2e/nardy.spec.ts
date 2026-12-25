@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
-import { balanceOf, nardyStep, newPlayer, playWith } from './player.ts'
+import { matchCoins, nardyStep, newPlayer, playWith } from './player.ts'
 
-const pickNardy = (page: Page) => page.locator('.seg label', { hasText: 'Нарды' }).click()
+const pickNardy = (page: Page) => page.getByRole('radio', { name: 'Нарды' }).check()
 const spot = (page: Page, kind: string) => page.locator(`.nb svg:visible [data-kind="${kind}"]`)
 const button = (page: Page, name: string) => page.getByRole('button', { name })
 
@@ -16,6 +16,8 @@ async function rollIfMine(page: Page) {
 }
 
 test('двое играют в нарды до конца, банк сходится, броски проверяются', async ({ browser }) => {
+  // Больше ста ходов: на загруженной машине четырёх минут мало.
+  test.setTimeout(480_000)
   const [a, b] = await Promise.all([newPlayer(browser), newPlayer(browser, { width: 390, height: 844 })])
   for (const { page } of [a, b]) {
     await pickNardy(page)
@@ -29,13 +31,13 @@ test('двое играют в нарды до конца, банк сходит
   for (const { page } of [a, b]) await expect(page.locator('.nb')).toBeVisible()
 
   await playWith(nardyStep, 6000, [a.page, b.page])
-  const balances = []
+  const won = []
   for (const { page } of [a, b]) {
     await page.getByRole('dialog').getByRole('link', { name: 'В лобби' }).click()
     await expect(page.getByRole('heading', { name: 'Последние партии' })).toBeVisible()
-    balances.push(await balanceOf(page))
+    won.push(await matchCoins(page))
   }
-  expect(balances.toSorted()).toEqual([1100, 900].toSorted())
+  expect(won.toSorted((x, y) => x - y)).toEqual([-100, 100])
 
   await a.page.locator('.li a').first().click()
   await a.page.getByRole('link', { name: 'Проверить броски' }).click()
@@ -44,7 +46,7 @@ test('двое играют в нарды до конца, банк сходит
   // Рейтинг домино эта партия не тронула.
   await a.page.goto('/profile')
   await expect(a.page.getByText('1 500')).toBeHidden()
-  await a.page.locator('.seg label', { hasText: 'Домино' }).click()
+  await a.page.getByRole('radio', { name: 'Домино' }).check()
   await expect(a.page.getByText('1 500')).toBeVisible()
 })
 
@@ -116,6 +118,8 @@ test('комната для нард: игра видна до входа, ре�
 })
 
 test('нарды с ботом до конца', async ({ browser }) => {
+  // Больше ста ходов: на загруженной машине четырёх минут мало.
+  test.setTimeout(480_000)
   const { page } = await newPlayer(browser, { width: 390, height: 844 })
   await pickNardy(page)
   await button(page, 'Партия с ботом').click()

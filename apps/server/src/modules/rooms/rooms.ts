@@ -1,18 +1,17 @@
 import { randomInt } from 'node:crypto'
-import { type Game, ROOM_TTL_MS, type RoomInfo, type Stake } from '@domino/contracts'
+import { CODE_ALPHABET, type Game, ROOM_TTL_MS, type RoomInfo, type Stake } from '@domino/contracts'
 import { and, desc, eq, lte } from 'drizzle-orm'
 import type { Db } from '../../db/index.ts'
-import { profiles, rooms } from '../../db/schema.ts'
+import { plusAccess, profiles, rooms } from '../../db/schema.ts'
 import { AppError, uniqueViolation } from '../../errors.ts'
 import type { Log } from '../../log.ts'
 import type { Realtime } from '../../realtime/realtime.ts'
 import type { Matches } from '../match/match.ts'
+import { plusBadge } from '../plus/access.ts'
 import type { Profiles } from '../profile/profile.ts'
 import type { Wallet } from '../wallet/wallet.ts'
 
-/** Без похожих знаков: нет 0 и O, 1, I и L, 5 и S, 8 и B, 2 и Z. */
-const ALPHABET = '34679ACDEFGHJKMNPQRTUVWXY'
-const newCode = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
+const newCode = () => Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
 
 export class Rooms {
   private readonly db: Db
@@ -34,6 +33,8 @@ export class Rooms {
 
   start() {
     this.timer = setInterval(() => {
+      // Без игроков сообщать некому, а запросы не дали бы бесплатной базе уснуть.
+      if (!this.rt.hasSockets()) return
       this.expire().catch((err) => this.log.error({ err }, 'room expiry failed'))
     }, 5_000)
   }
@@ -62,12 +63,12 @@ export class Rooms {
   }
 
   async info(userId: string, code: string): Promise<RoomInfo> {
-    const { room, host } = await this.find(code)
+    const { room, host, plus } = await this.find(code)
     return {
       code: room.code,
       game: room.game,
       stake: room.stake,
-      host: { nickname: host.nickname ?? '', avatarId: host.avatarId },
+      host: { nickname: host.nickname ?? '', avatarId: host.avatarId, plus },
       mine: room.hostId === userId,
       expiresAt: room.expiresAt.toISOString(),
     }
@@ -125,9 +126,10 @@ export class Rooms {
 
   private async find(code: string) {
     const [row] = await this.db
-      .select({ room: rooms, host: profiles })
+      .select({ room: rooms, host: profiles, plus: plusBadge })
       .from(rooms)
       .innerJoin(profiles, eq(profiles.userId, rooms.hostId))
+      .leftJoin(plusAccess, eq(plusAccess.userId, rooms.hostId))
       .where(eq(rooms.code, code))
       .orderBy(desc(rooms.createdAt))
       .limit(1)

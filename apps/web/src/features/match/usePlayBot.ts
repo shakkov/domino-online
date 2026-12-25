@@ -7,6 +7,11 @@ export function usePlayBot(game: Game) {
   const navigate = useNavigate()
   return useMutation({
     mutationFn: () => api.playBot(game),
-    onSuccess: ({ matchId }) => navigate({ to: '/match/$id', params: { id: matchId } }),
+    onSuccess: ({ matchId }) =>
+      navigate({
+        to: '/match/$id',
+        params: { id: matchId },
+        replace: location.pathname === '/search',
+      }),
   })
 }

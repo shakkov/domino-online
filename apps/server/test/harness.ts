@@ -19,12 +19,11 @@ import { buildApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
 import { openDb } from '../src/db/index.ts'
 import { prepareDatabase } from '../src/db/prepare.ts'
-import type { Mail } from '../src/modules/auth/mailer.ts'
 import type { Timing } from '../src/modules/match/timing.ts'
 
 const ORIGIN = 'http://domino.test'
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? 'postgres://domino:domino@127.0.0.1:5433/domino'
-const PASSWORD = 'dominodomino'
+const PASSWORD = 'kettle-on-tuesday'
 
 export const FAST: Partial<Timing> = { startDelay: 60, seedWindow: 40, pass: 10, bot: () => 1 }
 
@@ -34,7 +33,7 @@ type Events = { [E in keyof ServerEvents]: Parameters<ServerEvents[E]>[0] }
 let counter = 0
 
 /** Отдельная база и отдельный сервер на каждый тестовый файл. */
-export async function startWorld(timing: Partial<Timing> = FAST) {
+export async function startWorld(timing: Partial<Timing> = FAST, env: Record<string, string> = {}) {
   const name = `domino_test_${process.pid}_${Date.now()}_${counter++}`
   const admin = new pg.Client({ connectionString: ADMIN_URL })
   await admin.connect()
@@ -48,25 +47,27 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
   appUrl.password = 'domino_test_app'
   await prepareDatabase(url.href, appUrl.href)
 
-  const mails: Mail[] = []
   const config = loadConfig({
     DATABASE_URL: appUrl.href,
     BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret',
     APP_URL: ORIGIN,
-    SMTP_URL: 'smtp://unused',
-    MAIL_FROM: 'test@domino.test',
     ALLOW_SIMULATED_FAILURES: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
+    TOPUP_ENABLED: 'true',
+    ...env,
   })
-  const mailer = {
-    async send(mail: Mail) {
-      mails.push(mail)
-    },
-  }
   let app: App
   let base = ''
   const boot = async (next = timing) => {
-    app = await buildApp(config, { mailer, logger: false, timing: next, sessionCheckMs: 150 })
+    app = await buildApp(config, {
+      logger: false,
+      timing: next,
+      sessionCheckMs: 150,
+      leaseCheckMs: 50,
+      rewardCheckMs: 150,
+      paymentCheckMs: 150,
+      paymentAnswerMs: 1_500,
+    })
     await app.listen({ port: 0, host: '127.0.0.1' })
     base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
   }
@@ -90,9 +91,9 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
   class Player {
     cookie = ''
     setCookies: string[] = []
-    readonly email = `p${++counter}@domino.test`
-    readonly ip = `10.0.${counter >> 8}.${counter & 255}`
-    readonly nickname = `player_${counter}`
+    readonly ip = `10.0.${++counter >> 8}.${counter & 255}`
+    readonly nickname: string
+    recoveryCode = ''
     me!: Me
     socket: Socket<ServerEvents, ClientEvents> | null = null
     readonly seen: { [E in keyof Events]?: Events[E][] } = {}
@@ -118,20 +119,23 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
       return { status: res.status, body: (text.startsWith('{') ? JSON.parse(text) : null) as any }
     }
 
-    code() {
-      return mails.findLast((m) => m.to === this.email)?.subject.slice(0, 6) ?? ''
+    constructor(nickname = `player_${counter}`) {
+      this.nickname = nickname
     }
 
     signUp(password = PASSWORD) {
-      return this.http('POST', '/api/auth/sign-up/email', { name: 'Игрок', email: this.email, password })
+      return this.http('POST', '/api/auth/sign-up', { nickname: this.nickname, password, adult: true })
+    }
+
+    signIn(password = PASSWORD, nickname = this.nickname) {
+      return this.http('POST', '/api/auth/sign-in', { nickname, password })
     }
 
     async register() {
-      await this.signUp()
-      await this.http('POST', '/api/auth/email-otp/verify-email', { email: this.email, otp: this.code() })
-      const res = await this.http('PATCH', '/api/me/profile', { nickname: this.nickname, avatarId: 1 })
-      if (res.status !== 200) throw new Error(`Регистрация не удалась: ${JSON.stringify(res.body)}`)
-      this.me = res.body
+      const { status, body } = await this.signUp()
+      if (status !== 200) throw new Error(`Регистрация не удалась: ${JSON.stringify(body)}`)
+      this.recoveryCode = body.recoveryCode
+      this.me = (await this.http('GET', '/api/me')).body
       return this
     }
 
@@ -270,10 +274,10 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
 
   return {
     pool,
-    mails,
     config,
-    newPlayer: () => {
-      const p = new Player()
+    adminUrl: ADMIN_URL,
+    newPlayer: (nickname?: string) => {
+      const p = new Player(nickname)
       players.push(p)
       return p
     },
@@ -285,6 +289,12 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
       await app.close()
       await boot(next)
     },
+    /** Запускает новый сервер, не останавливая прежний, как при обновлении на хостинге. Возвращает прежний. */
+    takeOver: async (next?: Partial<Timing>) => {
+      const old = { app, base }
+      await boot(next)
+      return old
+    },
     /** Меняет базу, пока сервер выключен. */
     restartWith: async (change: () => Promise<void>) => {
       await app.close()
@@ -293,7 +303,9 @@ export async function startWorld(timing: Partial<Timing> = FAST) {
     },
     base: () => base,
     async balance(p: Player) {
-      return (await p.http('GET', '/api/me')).body.balance as number
+      const { status, body } = await p.http('GET', '/api/me')
+      if (status !== 200) throw new Error(`GET /api/me: ${status} ${JSON.stringify(body)}`)
+      return body.balance as number
     },
   }
 }

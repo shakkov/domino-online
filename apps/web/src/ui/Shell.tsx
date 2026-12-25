@@ -2,22 +2,30 @@ import type { Me } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { LevelUp } from '../features/progress/LevelUp.tsx'
 import { queries } from '../lib/api.ts'
 import { money } from '../lib/format.ts'
+import { useTyping } from '../lib/hooks.ts'
+import { plusSeen } from '../lib/session.ts'
+import { Ghost, useOpening } from './Ghost.tsx'
 import { Icon } from './icons.tsx'
-import { Avatar, Coin, Count, Logo } from './ui.tsx'
+import { Coin, Count, FramedAvatar, Level, Logo, PlusMark } from './ui.tsx'
 
 const SECTIONS = [
   { to: '/lobby', icon: 'play', label: 'Играть', id: 'lobby' },
+  { to: '/shop', icon: 'shop', label: 'Магазин', id: 'shop' },
   { to: '/wallet', icon: 'wallet', label: 'Кошелёк', id: 'wallet' },
   { to: '/profile', icon: 'user', label: 'Кабинет', id: 'profile' },
 ] as const
 export type Section = (typeof SECTIONS)[number]['id']
 
-type Props = { section?: Section; children: ReactNode; overlay?: ReactNode; loading?: boolean }
+/** С такого баланса слову «Дубль+» в шапке уже нет места. */
+const WIDE_BALANCE = 100_000
+
+type Props = { section?: Section; children: ReactNode; overlay?: ReactNode }
 
 /** Шапка, меню и нижняя панель на телефоне. Гостю вместо меню показываем вход. */
-export function Shell({ section, children, overlay, loading }: Props) {
+export function Shell({ section, children, overlay }: Props) {
   const me: Me | undefined = useQuery({ ...queries.me, enabled: false }).data
   const links = (icons: boolean) =>
     SECTIONS.map((s) => (
@@ -32,7 +40,10 @@ export function Shell({ section, children, overlay, loading }: Props) {
         {s.label}
       </Link>
     ))
-  const guest = !me && !loading
+  const opening = useOpening()
+  const guest = !me && !opening
+  const plus = me ? me.plus.active : opening && plusSeen.get()
+  const typing = useTyping()
   return (
     <>
       <div className="app">
@@ -48,29 +59,52 @@ export function Shell({ section, children, overlay, loading }: Props) {
           ) : (
             <>
               <Link
-                className="bal"
-                to="/wallet/topup"
-                aria-label={me ? `Баланс ${money(me.balance)} монет, пополнить` : 'Пополнить'}
+                className={`hpl ${plus ? 'isp' : ''}`}
+                to="/plus"
+                aria-label={plus ? 'Дубль+, подписка активна' : 'Дубль+'}
               >
-                <Coin>{me ? <Count value={me.balance} /> : '—'}</Coin>
-                <i>
-                  <Icon name="plus" size={18} />
-                </i>
+                <PlusMark size={26} plain />
+                {(me?.balance ?? 0) < WIDE_BALANCE && <span>Дубль+</span>}
               </Link>
-              <Link className="pf" to="/profile" aria-label="Кабинет">
-                <Avatar id={me?.avatarId ?? 0} size={44} />
+              <Link
+                className="bal"
+                to="/wallet"
+                aria-label={me ? `Баланс ${money(me.balance)} монет, в кошелёк` : 'Кошелёк'}
+              >
+                <Ghost when={!me}>
+                  <Coin>{me ? <Count value={me.balance} /> : money(1000)}</Coin>
+                </Ghost>
+              </Link>
+              <Link className="pf" to="/profile" aria-label={me ? `Кабинет, уровень ${me.level}` : 'Кабинет'}>
+                <Ghost when={!me}>
+                  <FramedAvatar id={me?.avatarId ?? 0} frame={me?.equipped.frame} />
+                </Ghost>
+                {me && <Level n={me.level} size={24} />}
               </Link>
             </>
           )}
         </header>
-        {children}
+        {opening && (
+          <p className="vh" role="status">
+            Загружаем
+          </p>
+        )}
+        {opening ? (
+          // Экран сейчас сменится таким же, но новым: нажатое здесь пропало бы. Меню работает.
+          <div style={{ display: 'contents' }} inert>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
         {!guest && (
-          <nav className="tabs" aria-label="Разделы">
+          <nav className={`tabs ${typing ? 'typing' : ''}`} aria-label="Разделы">
             {links(true)}
           </nav>
         )}
       </div>
-      {overlay}
+      {!opening && overlay}
+      {!opening && me && <LevelUp />}
     </>
   )
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Tile, tileName, tilePair } from '../../../ui/domino.tsx'
 
 /** Кости, которые остались у игрока, и сумма очков. */
-export function Remains({ name, tiles, pips }: { name: string; tiles: string[]; pips: number }) {
+export function Remains({ name, tiles, pips }: { name: ReactNode; tiles: string[]; pips: number }) {
   return (
     <div className="row sp" style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
       <div>
