@@ -125,3 +125,75 @@ test('на входе чужого кода нет, а страница о да�
   }
   expect(asked).toEqual([])
 })
+
+const allow = async (page: Page) => {
+  await page.goto('/lobby')
+  await question(page).getByRole('button', { name: 'Разрешить', exact: true }).click()
+  await expect.poll(() => foreign(page)).toBe(4)
+}
+
+test('поиск из лобби с кодом переживает обновление и сажает двоих за стол', async ({ browser }) => {
+  const [a, b, c] = await Promise.all([newPlayer(browser), newPlayer(browser), newPlayer(browser)])
+  const searching = (page: Page) => page.getByRole('heading', { name: 'Ищем соперника' })
+  const start = async (page: Page) => {
+    await page.locator('.st', { hasText: '250' }).click()
+    await page.getByRole('button', { name: 'Найти соперника' }).click()
+    await expect(searching(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/search\?/)
+    expect(await foreign(page)).toBe(0)
+    await page.reload()
+    await expect(searching(page)).toBeVisible()
+  }
+  for (const { page } of [a, b, c]) await network(page)
+  // Отказавшийся тоже открывал лобби с ослабленной политикой.
+  await c.page.goto('/lobby')
+  await question(c.page).getByRole('button', { name: 'Не разрешать' }).click()
+  await start(c.page)
+  await c.page.goBack()
+  await expect(c.page).toHaveURL(/\/lobby/)
+  // Законченный поиск по «Вперёд» сам не начинается.
+  await c.page.goForward()
+  await expect(c.page).toHaveURL(/\/lobby/)
+
+  await allow(a.page)
+  await allow(b.page)
+  await start(a.page)
+  await b.page.locator('.st', { hasText: '250' }).click()
+  await b.page.getByRole('button', { name: 'Найти соперника' }).click()
+  for (const { page } of [a, b]) {
+    await expect(page).toHaveURL(/\/match\//)
+    await expect(page.getByText('ставка 250')).toBeVisible()
+    expect(await foreign(page)).toBe(0)
+  }
+})
+
+test('код из лобби не попадает ни на один другой адрес, даже если сам меняет его', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  await network(page)
+  await allow(page)
+  const paths = `/ /signup /login /recovery-code /onboard /forgot /privacy /rules /plus /search /room/new
+    /room/join /room/ABCD /match/x /season /leaders /chest /wallet /wallet/topup /profile /profile/levels
+    /profile/stats /profile/history /profile/history/x /profile/settings /profile/settings/ads /shop
+    /shop/looks /quests /lobby/ /lobby/x /net-takoy`.split(/\s+/)
+  for (const path of paths)
+    await test.step(path, async () => {
+      await page.goto('/lobby')
+      await expect.poll(() => foreign(page)).toBe(4)
+      const left = page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame() })
+      // Пока страница ещё старая, чужой код следит, не показали ли ему другой экран.
+      await page.evaluate((to) => {
+        sessionStorage.removeItem('seen')
+        new MutationObserver(() => {
+          const h1 = document.querySelector('h1')?.textContent
+          if (h1 && h1 !== 'Во что сыграем?') sessionStorage.setItem('seen', h1)
+        }).observe(document.body, { childList: true, subtree: true, characterData: true })
+        history.pushState({}, '', to)
+      }, path)
+      await left
+      await page.waitForLoadState('load')
+      await expect(page.locator('h1, h2').first()).toBeVisible()
+      expect(await page.evaluate(() => sessionStorage.getItem('seen'))).toBeNull()
+      // Адреса, которые возвращают в лобби, снова загружают код уже там.
+      if (new URL(page.url()).pathname !== '/lobby') expect(await foreign(page)).toBe(0)
+    })
+})

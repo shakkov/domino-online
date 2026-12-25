@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { AdLayer } from './features/ads/AdLayer.tsx'
-import { needsReload } from './features/ads/foreign.ts'
+import { foreignLoaded, needsReload } from './features/ads/foreign.ts'
 import { connect } from './features/match/socket.ts'
 import { freshCode } from './features/profile/recovery.tsx'
 import { failureOf, queries, queryClient } from './lib/api.ts'
@@ -52,6 +52,13 @@ function Root() {
   useEffect(() => {
     document.title = title ? `${title} · ${APP_NAME}` : `${APP_NAME}: домино и нарды онлайн`
   }, [title])
+  // Правило для любого адреса, и для несуществующего: чужой код на другой экран не попадает.
+  const path = useRouterState({ select: (s) => s.matches.at(-1)?.pathname ?? '/' })
+  const dirty = foreignLoaded() && needsReload(path)
+  useEffect(() => {
+    if (dirty) reloadHere()
+  }, [dirty])
+  if (dirty) return null
   return (
     <div className={`z ${colorDots ? '' : 'mono'}`}>
       <FeltPatterns />
@@ -104,14 +111,17 @@ async function requireMe(location: ParsedLocation) {
 
 /**
  * Открывает страницу заново, если на старой работал чужой код или в лобби ему нужно разрешение сервера.
- * Стоит первым у каждого экрана, куда можно уйти из лобби. У корня нельзя: тогда не видны скелетоны.
+ * Держит прежний экран до обновления, чтобы ничего не мелькало. Где её нет, код всё равно не пустит Root.
  */
 async function cleanPage({ pathname }: { pathname: string }) {
   if (!needsReload(pathname)) return
-  // Новый адрес и его состояние уже в истории: обновление откроет именно его, и начатый поиск уцелеет.
+  reloadHere()
+  await new Promise(() => {})
+}
+/** Новый адрес уже в истории: обновление откроет именно его, и начатый поиск уцелеет. */
+function reloadHere() {
   router.history.flush()
   window.location.reload()
-  await new Promise(() => {})
 }
 
 /** Кто уже вошёл, тому экраны входа не нужны. */
@@ -137,7 +147,16 @@ function Opened() {
 // Ответ пришёл: сразу меняем на настоящий экран. Иначе роутер ещё полсекунды держит этот, уже с данными.
 const opened = { pendingComponent: Opened, pendingMs: 200, pendingMinMs: 0 }
 
-const root = createRootRoute({ component: Root, notFoundComponent: NotFound, errorComponent: ServerError })
+/** Адреса вроде /lobby/x роутер считает частью лобби, поэтому Root их не замечает. */
+function Lost() {
+  const dirty = foreignLoaded()
+  useEffect(() => {
+    if (dirty) reloadHere()
+  }, [dirty])
+  return dirty ? null : <NotFound />
+}
+
+const root = createRootRoute({ component: Root, notFoundComponent: Lost, errorComponent: ServerError })
 const guest = { getParentRoute: () => root, beforeLoad: skipIfSignedIn, ...opened }
 
 const app = createRoute({
@@ -196,6 +215,7 @@ const routes = [
     getParentRoute: () => root,
     path: '/forgot',
     component: Forgot,
+    beforeLoad: ({ location }) => cleanPage(location),
     staticData: { title: 'Сброс пароля' },
   }),
   createRoute({

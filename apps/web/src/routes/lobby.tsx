@@ -3,7 +3,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { CodeDialog as AdCodeDialog, ConsentDialog, LobbyAd, LobbyCode } from '../features/ads/AdLayer.tsx'
-import { foreignLoaded } from '../features/ads/foreign.ts'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
@@ -62,10 +61,10 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
             <ReturnBanner />
             {me?.openRoom && !overlay && <RoomBanner {...me.openRoom} />}
             {me && me.recovery !== 'saved' && (
-              // Код и пароль показываем только там, где нет чужого кода.
+              // Пароль и код спрашиваем только там, где чужого кода не бывает: так и написано на /privacy.
               <NoCode
                 onCreate={() =>
-                  foreignLoaded() ? void navigate({ to: '/profile/settings' }) : setRenewing(true)
+                  me.ads?.codes ? void navigate({ to: '/profile/settings' }) : setRenewing(true)
                 }
               />
             )}

@@ -166,6 +166,7 @@ export const savedFair = {
 /**
  * Идущий поиск. В записи истории лежит его номер, но сама запись остаётся и после поиска,
  * поэтому по «Назад» и «Вперёд» она ничего не значит: действует только номер отсюда.
+ * Обновление между лобби с рекламой и другими страницами номер из записи стирает, тогда верим номеру отсюда.
  */
 export const seeking = {
   start: () => {
@@ -173,12 +174,14 @@ export const seeking = {
     write('seek', id)
     return id
   },
-  is: (id: string | undefined) => id !== undefined && read('seek') === id,
+  is: (id = resumed) => id !== null && read('seek') === id,
   stop: () => write('seek', null),
 }
 // Поиск переживает только обновление страницы, а не возвращение на неё с другого сайта.
 const [opened] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
 if (opened?.type !== 'reload') seeking.stop()
+/** Поиск, который шёл до обновления страницы. */
+const resumed = read('seek')
 
 const SIGNED_IN = 'domino-signed-in'
 /** Подсказка, что в этом браузере уже входили: гостям лишний запрос не нужен. */
