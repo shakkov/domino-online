@@ -2,7 +2,7 @@ import { type Chests, GAMES, LEAGUE_GAMES, type Season } from '@domino/contracts
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { queries } from '../../lib/api.ts'
+import { queries, waits } from '../../lib/api.ts'
 import { days, lowerFirst, money, plural } from '../../lib/format.ts'
 import { SEASON } from '../../lib/samples.ts'
 import { useSettings } from '../../lib/settings.ts'
@@ -24,11 +24,11 @@ const text = (title: string, note: ReactNode) => (
 
 /** Сезон, лига и сундук. Данные не пришли: полосы нет, игра работает и без неё. */
 export function SeasonStrip() {
-  const { data, isPending } = useQuery(queries.season)
+  const season = useQuery(queries.season)
   const chests = useQuery(queries.chests)
   // Сундук добавляет в полосу третью карточку, поэтому ждём и его.
-  if (isPending || chests.isPending) return <SeasonWait />
-  return data ? <Strip season={data} chests={chests.data} /> : null
+  if (waits(season, chests)) return <SeasonWait />
+  return season.data ? <Strip season={season.data} chests={chests.data} /> : null
 }
 
 function Strip({ season, chests }: { season: Season; chests?: Chests | undefined }) {

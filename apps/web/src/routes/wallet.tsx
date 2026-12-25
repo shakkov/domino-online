@@ -21,7 +21,7 @@ import { price } from '../features/plus/plus.ts'
 import { isHidden, questOf, seriesName } from '../features/progress/quests.ts'
 import { Relief } from '../features/progress/relief.tsx'
 import { todayStep, useBonus } from '../features/progress/Today.tsx'
-import { queries } from '../lib/api.ts'
+import { queries, waits } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, signed, when } from '../lib/format.ts'
 import { ENTRY, PROGRESS } from '../lib/samples.ts'
@@ -229,10 +229,11 @@ function useWaiting() {
 
 /** Откуда берутся монеты. */
 function Earn() {
-  const { data, isPending } = useQuery(queries.progress)
+  const progress = useQuery(queries.progress)
+  const waiting = waits(progress)
   return (
-    <Ghost when={isPending}>
-      <Ways progress={isPending ? PROGRESS : data} />
+    <Ghost when={waiting}>
+      <Ways progress={waiting ? PROGRESS : progress.data} />
     </Ghost>
   )
 }

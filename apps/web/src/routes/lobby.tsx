@@ -17,7 +17,7 @@ import { ShopStrip, StripWait } from '../features/shop/ShopStrip.tsx'
 import { Doors } from '../features/stake/Doors.tsx'
 import { OwnStake, StakePicker } from '../features/stake/StakePicker.tsx'
 import { isReady, type StakeStart, useStake } from '../features/stake/stake.ts'
-import { queries } from '../lib/api.ts'
+import { queries, waits } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
@@ -85,7 +85,7 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
             balance >= MIN_STAKE &&
             !isNew &&
             // Новичку полосу не показываем, а кто новичок, знаем только по списку партий.
-            (matches.data ? <PlusStrip me={me} /> : <PlusStripWait />)}
+            (matches.data ? <PlusStrip me={me} /> : waits(matches) && <PlusStripWait />)}
           <SeasonStrip />
           <Ways />
           {!unfinished && balance >= MIN_STAKE && <ShopStrip />}

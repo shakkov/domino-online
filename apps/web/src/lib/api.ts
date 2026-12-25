@@ -221,10 +221,20 @@ export const queryClient = new QueryClient({
       // Скелетон при первом открытии уже запросил данные: сама страница не спрашивает о них второй раз.
       staleTime: 1_000,
       // Повторяем только сбои связи: понятный отказ сервера от повтора не изменится.
+      // Без сети не ждём молча: говорим, что связи нет, а когда она вернётся, спросим снова сами.
+      networkMode: 'always',
+      refetchOnReconnect: true,
       retry: (count, error) => count < 2 && failureOf(error).code === 'OFFLINE',
     },
   },
 })
+
+/**
+ * Ждём первого ответа, хорошего или плохого. Просто isPending здесь нельзя: после ошибки открытый экран
+ * спрашивает ещё раз, isPending возвращается, скелетон закрывает экран, и так по кругу без конца.
+ */
+export const waits = (...queries: { isPending: boolean; errorUpdateCount: number }[]) =>
+  queries.some((q) => q.isPending && !q.errorUpdateCount)
 
 export const patchMe = (patch: Partial<Me>) =>
   queryClient.setQueryData(queries.me.queryKey, (me) => (me ? { ...me, ...patch } : me))

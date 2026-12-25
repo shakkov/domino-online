@@ -65,7 +65,7 @@ for (const [name, width, height] of [
     await page.setViewportSize({ width, height })
     // Первый заход запоминает, показывают ли цены в деньгах.
     await page.goto('/shop')
-    await expect(page.locator('.gh')).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('domino-prices'))).not.toBeNull()
     const net = await slow(page)
     for (const [path, title, count] of [...SAME, ...OWN.map((o) => [...o, 0] as const)]) {
       await test.step(path, async () => {
@@ -135,4 +135,59 @@ test('таблица сезона: по 20 строк, своё место ви�
   for (let i = 0; i < 3; i++) await more.click()
   await expect(rows).toHaveCount(101)
   await expect(more).toHaveCount(0)
+})
+
+/** Страница, на которой один адрес не отвечает, и счёт запросов к нему. */
+async function broken(page: Page, api: string, how: '500' | 'обрыв') {
+  const state = { asked: 0, down: true }
+  await page.route(new RegExp(`${api}(\\?|$)`), async (route) => {
+    state.asked++
+    if (!state.down) return route.continue()
+    if (how === 'обрыв') return route.abort()
+    return route.fulfill({ status: 500, json: { code: 'INTERNAL' } })
+  })
+  return state
+}
+
+for (const how of ['500', 'обрыв'] as const) {
+  test(`вспомогательный запрос не прошёл (${how}): экран открывается, запросы не идут по кругу`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000)
+    const { page } = await newPlayer(browser)
+    for (const [path, api, sign] of [
+      ['/wallet', '/api/progress', 'Монеты бесплатно'],
+      ['/profile/levels', '/api/chests', 'Звания'],
+      ['/profile/levels', '/api/shop', 'Звания'],
+      ['/shop', '/api/coins', 'За монеты'],
+      ['/shop', '/api/chests', 'За монеты'],
+      ['/lobby', '/api/chests', 'Последние партии'],
+      ['/lobby', '/api/me/matches', 'Последние партии'],
+    ] as const) {
+      await test.step(`${path} без ${api}`, async () => {
+        const state = await broken(page, api, how)
+        await page.goto(path)
+        // При обрыве сначала две повторные попытки, это около трёх секунд.
+        await expect(page.locator('main .gh')).toHaveCount(0, { timeout: 10_000 })
+        if (path !== '/lobby') await expect(page.getByRole('heading', { name: sign })).toBeVisible()
+        await page.waitForTimeout(4_000)
+        await expect(page.locator('main .gh')).toHaveCount(0)
+        expect(state.asked, 'запросов').toBeLessThan(10)
+        await page.unrouteAll({ behavior: 'ignoreErrors' })
+      })
+    }
+  })
+}
+
+test('связь пропала совсем: экран говорит об этом, а потом открывается сам', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  await page.goto('/lobby')
+  await expect(page.locator('.gh')).toHaveCount(0)
+  await page.context().setOffline(true)
+  await page.getByRole('link', { name: 'Кошелёк' }).first().click()
+  await expect(page.getByText('Сервер не отвечает').first()).toBeVisible({ timeout: 10_000 })
+  await expect(page.locator('main .gh')).toHaveCount(0)
+  await page.context().setOffline(false)
+  await expect(page.getByText('Сервер не отвечает')).toHaveCount(0, { timeout: 10_000 })
+  await expect(page.getByText('Подарок за регистрацию')).toBeVisible()
 })

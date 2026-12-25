@@ -1,11 +1,11 @@
 import type { CoinPack, CoinsInfo } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, queries } from '../../lib/api.ts'
 import { textOf } from '../../lib/errors.ts'
 import { money, shortDay } from '../../lib/format.ts'
 import { COINS } from '../../lib/samples.ts'
-import { paidPack } from '../../lib/session.ts'
+import { paidPack, pricesSeen } from '../../lib/session.ts'
 import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon, type IconName } from '../../ui/icons.tsx'
 import { Alert, Button, Dialog, DialogHead, LoadError } from '../../ui/ui.tsx'
@@ -71,7 +71,10 @@ function obstacle(info: CoinsInfo): string | null {
 export function Packs() {
   const { data: info, isError, error, refetch } = useQuery(queries.coins)
   const [buying, setBuying] = useState<CoinPack | null>(null)
-  const closed = info && !info.available
+  const closed = info ? !info.available : !isError && !pricesSeen.get()
+  useEffect(() => {
+    if (info) pricesSeen.set(info.available)
+  }, [info])
   const why = info && obstacle(info)
   const canBuy = (pack: CoinPack) =>
     info?.available && !info.blocked && info.debt === 0 && info.monthSpent + pack.amount <= info.monthLimit
@@ -106,9 +109,17 @@ export function Packs() {
     <section className="col" aria-labelledby="buy-coins">
       <div className="row wrap" style={{ gap: 12 }}>
         <h2 id="buy-coins">Купить монеты</h2>
-        {closed && <span className="tag pls">Скоро</span>}
+        {closed && (
+          <Ghost when={!info}>
+            <span className="tag pls">Скоро</span>
+          </Ghost>
+        )}
       </div>
-      {closed && <p className="mute">Купить пока нельзя, мы готовим оплату.</p>}
+      {closed && (
+        <Ghost when={!info}>
+          <p className="mute">Купить пока нельзя, мы готовим оплату.</p>
+        </Ghost>
+      )}
       {why && <Alert kind="info">{why}</Alert>}
       {info ? (
         cards(info.packs)

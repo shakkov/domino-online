@@ -6,7 +6,7 @@ import { Cost, CostNote, useCost } from '../features/coins/Cost.tsx'
 import { BuyDialog } from '../features/shop/BuyDialog.tsx'
 import { Shelves } from '../features/shop/ItemCards.tsx'
 import { sameItem, setFrame, setItems, useEquip, useGoal } from '../features/shop/purchase.ts'
-import { queries } from '../lib/api.ts'
+import { queries, waits } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { coins, coinsLack, lowerFirst, money, monthName, reducedMotion } from '../lib/format.ts'
 import { SHOP } from '../lib/samples.ts'
@@ -68,7 +68,7 @@ function Loaded({ children }: { children: (shop: ShopData) => ReactNode }) {
   const shop = useQuery(queries.shop)
   // Баланс, сундуки и цены в деньгах приходят отдельно: без них карточки меняли бы высоту на глазах.
   const rest = [useQuery(queries.me), useQuery(queries.coins), useQuery(queries.chests)]
-  if (shop.data && !rest.some((q) => q.isPending)) return children(shop.data)
+  if (shop.data && !waits(...rest)) return children(shop.data)
   if (shop.isError) return <LoadError text={textOf(shop.error)} onRetry={() => shop.refetch()} />
   return <Ghost>{children(shop.data ?? SHOP)}</Ghost>
 }

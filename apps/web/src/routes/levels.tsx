@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { untilNext } from '../features/progress/Earned.tsx'
-import { queries } from '../lib/api.ts'
+import { queries, waits } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { money, plural } from '../lib/format.ts'
 import { PROGRESS, SHOP } from '../lib/samples.ts'
@@ -17,7 +17,7 @@ import { Bar, Coin, Level, LoadError, RANKS, rankOf } from '../ui/ui.tsx'
 export function Levels() {
   const progress = useQuery(queries.progress)
   // Сундук и предметы на шкале приходят отдельно: ждём всё, чтобы они не появлялись по одному.
-  const rest = [useQuery(queries.chests), useQuery(queries.shop)].some((q) => q.isPending)
+  const rest = waits(useQuery(queries.chests), useQuery(queries.shop))
   return (
     <Shell section="profile">
       <main className="main">
