@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { newPlayer, type Player } from './player.ts'
 
-// Нужен сервер с ADS_PROVIDER=test и ADS_ORIGIN на другом адресе, например http://127.0.0.1:3000.
+// Нужен сервер с ADS_ENABLED=true, ADS_PROVIDER=test и ADS_ORIGIN на другом адресе, например http://127.0.0.1:3000.
 
 const adOf = (page: Page) => page.getByRole('dialog', { name: 'Реклама', exact: true })
 const demo = (page: Page) => adOf(page).frameLocator('iframe').getByText('Здесь будет объявление')

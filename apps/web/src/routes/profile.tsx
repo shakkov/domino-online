@@ -421,7 +421,7 @@ export function Settings() {
                   checked={settings.chat}
                   onChange={(chat) => settings.set({ chat })}
                 />
-                {(!me || me.ads) && (
+                {!me?.plus.active && (
                   <Row title="Реклама" note="Когда она бывает и что узнаёт сеть">
                     <Link to="/profile/settings/ads" style={{ padding: '10px 0' }}>
                       Настроить

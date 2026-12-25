@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { newPlayer } from './player.ts'
 
-// Нужна сборка и сервер с ADS_PROVIDER=none, ADS_LINK_URL=https://ads.invalid/offer,
+// Нужна сборка и сервер с ADS_ENABLED=true, ADS_PROVIDER=none, ADS_LINK_URL=https://ads.invalid/offer,
 // ADS_CODE_1_URL=https://ads.invalid/14/one, ADS_CODE_2_URL=https://ads.invalid/1/two,
 // ADS_NATIVE_URL=https://ads.invalid/21/abc. По настоящим адресам тесты ходить не должны.
 const LINK = 'https://ads.invalid/offer'

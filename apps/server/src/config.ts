@@ -38,6 +38,8 @@ const schema = z
     ALLOW_SIMULATED_FAILURES: flag,
     /** Тестовое пополнение без денег. Выключено: монеты дают бонус, задания и уровни. */
     TOPUP_ENABLED: flag,
+    /** Общий выключатель рекламы. Без него адреса ниже не действуют, а кнопки в игре видны с пометкой «Скоро». */
+    ADS_ENABLED: flag,
     /** Реклама: none её выключает, test показывает свою заглушку, google-test тестовые объявления Google. */
     ADS_PROVIDER: z.enum(['none', 'test', 'google-test']).default('none'),
     /** Отдельный адрес рекламного кадра. Это должен быть другой сайт, иначе скрипты сети увидят игру. */
@@ -101,6 +103,15 @@ const schema = z
 
 export type Config = z.infer<typeof schema>
 
+/** Для остального сервера выключенная реклама не отличается от ненастроенной. */
+const NO_ADS = {
+  ADS_PROVIDER: 'none',
+  ADS_LINK_URL: undefined,
+  ADS_CODE_1_URL: undefined,
+  ADS_CODE_2_URL: undefined,
+  ADS_NATIVE_URL: undefined,
+} as const
+
 export function loadConfig(source: Record<string, string | undefined> = process.env): Config {
   // Пустая строка в панели хостинга значит то же, что отсутствие переменной.
   const env = Object.fromEntries(Object.entries(source).filter(([, v]) => v?.trim()))
@@ -114,5 +125,6 @@ export function loadConfig(source: Record<string, string | undefined> = process.
       throw new Error('MIGRATION_DATABASE_URL: это не адрес базы')
     env.DATABASE_URL = appUrl(env.MIGRATION_DATABASE_URL, env.DATABASE_APP_PASSWORD)
   }
-  return schema.parse(env)
+  const config = schema.parse(env)
+  return config.ADS_ENABLED ? config : { ...config, ...NO_ADS }
 }

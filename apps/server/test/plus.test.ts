@@ -8,7 +8,7 @@ import { type PlayedMatch, summarize } from '../src/modules/plus/stats.ts'
 import { startWorld, type World } from './harness.ts'
 
 const SECRET = 'test-billing-secret'
-const ADS = { ADS_PROVIDER: 'test', ADS_ORIGIN: 'http://ads.test' }
+const ADS = { ADS_ENABLED: 'true', ADS_PROVIDER: 'test', ADS_ORIGIN: 'http://ads.test' }
 const w: World = await startWorld(undefined, {
   BILLING_PROVIDER: 'test',
   BILLING_TEST_SECRET: SECRET,

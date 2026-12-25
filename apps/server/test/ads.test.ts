@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.ts'
 import { lobbyPage } from '../src/modules/ads/lobby.ts'
 import { FAST, startWorld, type World } from './harness.ts'
 
-const ADS = { ADS_PROVIDER: 'test', ADS_ORIGIN: 'http://ads.test' }
+const ADS = { ADS_ENABLED: 'true', ADS_PROVIDER: 'test', ADS_ORIGIN: 'http://ads.test' }
 const PAUSE = 700
 const w: World = await startWorld({ ...FAST, rematchPause: PAUSE }, ADS)
 type P = Awaited<ReturnType<World['player']>>
@@ -208,7 +208,8 @@ describe('адрес рекламного кадра', () => {
 const LINK = 'https://ads.example/offer'
 const CODE = 'https://ads.example/1/abc'
 const CODES = { scripts: [CODE], native: null }
-const linked = await startWorld(FAST, { ADS_LINK_URL: LINK, ADS_CODE_2_URL: CODE })
+const linked = await startWorld(FAST, { ADS_ENABLED: 'true', ADS_LINK_URL: LINK, ADS_CODE_2_URL: CODE })
+const off = await startWorld(FAST, { ...ADS, ADS_ENABLED: 'false', ADS_LINK_URL: LINK, ADS_CODE_2_URL: CODE })
 describe('рекламная ссылка и код для лобби', () => {
   it('видны всем с первой партии, кроме подписчика', async () => {
     const p = await linked.player()
@@ -223,13 +224,20 @@ describe('рекламная ссылка и код для лобби', () => {
     expect(await ads()).toBeNull()
   })
 
+  it('общий выключатель гасит всё, что настроено', async () => {
+    const p = await off.player()
+    expect((await p.http('GET', '/api/me')).body.ads).toBeNull()
+    expect((await p.http('POST', '/api/ads/next', { matchId: uuidv7() })).body.show).toBe(false)
+    expect(off.config).toMatchObject({ ADS_PROVIDER: 'none', ADS_CODE_2_URL: undefined })
+  })
+
   it('только https', () => {
     const base = {
       DATABASE_URL: 'postgres://x',
       BETTER_AUTH_SECRET: 'x'.repeat(32),
       APP_URL: 'https://dubl.test',
     }
-    expect(loadConfig({ ...base, ADS_LINK_URL: LINK })).toMatchObject({
+    expect(loadConfig({ ...base, ADS_ENABLED: 'true', ADS_LINK_URL: LINK })).toMatchObject({
       ADS_LINK_URL: LINK,
       ADS_PROVIDER: 'none',
     })

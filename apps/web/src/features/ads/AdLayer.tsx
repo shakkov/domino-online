@@ -187,18 +187,34 @@ export function ConsentDialog({ onDone }: { onDone?: () => void }) {
  * только по нажатию, и не узнаёт, откуда пришёл игрок. Монеты за нажатие рекламные сети давать запрещают.
  */
 export function AdLink() {
-  const link = useQuery(queries.me).data?.ads?.link
-  if (!link) return null
+  const me = useQuery(queries.me).data
+  const link = me?.ads?.link
+  // Реклама ещё выключена: место и кнопка остаются, но никуда не ведут.
+  const soon = !!me && !me.ads && !me.plus.active
+  if (!link && !soon) return null
   return (
     <aside className="adb" aria-label="Реклама">
       <div className="row sp">
         <span className="sm mute">Реклама</span>
         <NoAds />
       </div>
-      <a className="b out full" href={link} target="_blank" rel="noopener noreferrer sponsored nofollow">
-        Открыть сайт рекламодателя
-      </a>
-      <span className="sm mute">Откроется в новой вкладке. Какой это сайт, выбирает рекламная сеть.</span>
+      {link ? (
+        <>
+          <a className="b out full" href={link} target="_blank" rel="noopener noreferrer sponsored nofollow">
+            Открыть сайт рекламодателя
+          </a>
+          <span className="sm mute">Откроется в новой вкладке. Какой это сайт, выбирает рекламная сеть.</span>
+        </>
+      ) : (
+        <>
+          <button type="button" className="b out full" disabled aria-describedby="ads-soon">
+            Открыть сайт рекламодателя
+          </button>
+          <span id="ads-soon" className="sm mute">
+            Скоро. Сейчас реклама выключена.
+          </span>
+        </>
+      )}
     </aside>
   )
 }

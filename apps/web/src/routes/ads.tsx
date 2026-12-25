@@ -18,9 +18,15 @@ export function AdSettings() {
           <BackLink to="/profile/settings">Настройки</BackLink>
           <h1>Реклама</h1>
         </div>
-        {ads || !me ? (
+        {!plus ? (
           <Ghost when={!me}>
-            {ads?.frame || !me ? <InFrame /> : <ByLink codes={!!ads?.codes} />}
+            {me && !ads && (
+              <p>
+                <span className="tag pls">Скоро</span> Сейчас реклама выключена и её код не загружается. Ваш
+                выбор ниже запомним.
+              </p>
+            )}
+            {ads?.frame ? <InFrame /> : <ByLink codes={!ads || !!ads.codes} />}
             <Link to="/privacy">Как мы храним ваши данные</Link>
             <section className="panel row sp wrap">
               <span>
@@ -34,9 +40,7 @@ export function AdSettings() {
             </section>
           </Ghost>
         ) : (
-          <p className="mute">
-            {plus ? 'С подпиской «Дубль+» рекламы в игре нет.' : 'Сейчас рекламы в игре нет.'}
-          </p>
+          <p className="mute">С подпиской «Дубль+» рекламы в игре нет.</p>
         )}
       </main>
     </Shell>
