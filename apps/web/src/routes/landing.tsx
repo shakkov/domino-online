@@ -116,11 +116,12 @@ export function Landing() {
       </section>
       <footer className="foot">
         <span>{APP_NAME}. Монеты виртуальные: вывести их или обменять на деньги нельзя.</span>
-        <span className="row" style={{ gap: 20 }}>
+        <span className="row wrap" style={{ gap: '8px 20px' }}>
           <Link to="/rules">Правила домино</Link>
           <Link to="/rules" search={{ game: 'nardy' }}>
             Правила нард
           </Link>
+          <Link to="/privacy">Ваши данные</Link>
         </span>
       </footer>
     </>

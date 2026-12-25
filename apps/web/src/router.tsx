@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { AdLayer } from './features/ads/AdLayer.tsx'
+import { needsReload } from './features/ads/foreign.ts'
 import { connect } from './features/match/socket.ts'
 import { freshCode } from './features/profile/recovery.tsx'
 import { failureOf, queries, queryClient } from './lib/api.ts'
@@ -29,6 +30,7 @@ import { Lobby, LobbyLoading } from './routes/lobby.tsx'
 import { Looks } from './routes/looks.tsx'
 import { Match, Returning } from './routes/match.tsx'
 import { Plus } from './routes/plus.tsx'
+import { Privacy } from './routes/privacy.tsx'
 import { History, Profile, Settings } from './routes/profile.tsx'
 import { AchievementList, Quests } from './routes/quests.tsx'
 import { Room, RoomJoin, RoomNew } from './routes/rooms.tsx'
@@ -100,8 +102,21 @@ async function requireMe(location: ParsedLocation) {
   }
 }
 
+/**
+ * Открывает страницу заново, если на старой работал чужой код или в лобби ему нужно разрешение сервера.
+ * Стоит первым у каждого экрана, куда можно уйти из лобби. У корня нельзя: тогда не видны скелетоны.
+ */
+async function cleanPage({ pathname }: { pathname: string }) {
+  if (!needsReload(pathname)) return
+  // Новый адрес и его состояние уже в истории: обновление откроет именно его, и начатый поиск уцелеет.
+  router.history.flush()
+  window.location.reload()
+  await new Promise(() => {})
+}
+
 /** Кто уже вошёл, тому экраны входа не нужны. */
-async function skipIfSignedIn() {
+async function skipIfSignedIn({ location }: { location: ParsedLocation }) {
+  await cleanPage(location)
   if (!signedIn.get()) return
   const me = await queryClient.ensureQueryData(queries.me).catch(() => null)
   if (me) throw redirect({ to: '/lobby' })
@@ -129,6 +144,7 @@ const app = createRoute({
   getParentRoute: () => root,
   id: 'app',
   beforeLoad: async ({ location }) => {
+    await cleanPage(location)
     const me = await requireMe(location)
     if (!me.nickname) throw redirect({ to: '/onboard' })
     connect()
@@ -172,6 +188,7 @@ const routes = [
     ...opened,
     staticData: { title: 'Аватар' },
     beforeLoad: async ({ location }) => {
+      await cleanPage(location)
       await requireMe(location)
     },
   }),
@@ -183,6 +200,17 @@ const routes = [
   }),
   createRoute({
     getParentRoute: () => root,
+    path: '/privacy',
+    component: Privacy,
+    ...opened,
+    staticData: { title: 'Ваши данные' },
+    beforeLoad: async ({ location }) => {
+      await cleanPage(location)
+      if (signedIn.get()) await queryClient.ensureQueryData(queries.me).catch(() => null)
+    },
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: '/rules',
     component: Rules,
     ...opened,
@@ -191,7 +219,8 @@ const routes = [
     validateSearch: (s: Record<string, unknown>): { game?: 'nardy' | undefined } => ({
       game: s.game === 'nardy' ? 'nardy' : undefined,
     }),
-    beforeLoad: async () => {
+    beforeLoad: async ({ location }) => {
+      await cleanPage(location)
       if (signedIn.get()) await queryClient.ensureQueryData(queries.me).catch(() => null)
     },
   }),
@@ -202,7 +231,8 @@ const routes = [
     staticData: { title: 'Дубль+' },
     validateSearch: fromPayment,
     // Что даёт подписка, видно и до входа.
-    beforeLoad: async () => {
+    beforeLoad: async ({ location }) => {
+      await cleanPage(location)
       if (!signedIn.get()) return
       const me = await queryClient.ensureQueryData(queries.me).catch((e) => {
         if (failureOf(e).code !== 'UNAUTHORIZED') throw e

@@ -17,10 +17,10 @@ type Outcome = 'go' | 'taken' | 'stopped'
 
 export const useAds = create<{ ad: Ad | null; prepared: boolean }>()(() => ({ ad: null, prepared: false }))
 
-/** Реклама положена сейчас: она включена и первые партии позади. */
+/** Реклама в кадре положена сейчас: она включена и первые партии позади. */
 const active = () => {
   const ads = queryClient.getQueryData(queries.me.queryKey)?.ads
-  return ads && ads.free === 0 ? ads : null
+  return ads?.frame && ads.free === 0 ? ads : null
 }
 const consent = () => useSettings.getState().adConsent
 

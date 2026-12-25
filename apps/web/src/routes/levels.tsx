@@ -7,7 +7,7 @@ import { queries, waits } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { money, plural } from '../lib/format.ts'
 import { CHESTS, PROGRESS, SHOP } from '../lib/samples.ts'
-import { chestsSeen } from '../lib/session.ts'
+import { chestsSeen, questsSeen } from '../lib/session.ts'
 import { Ghost, useSample } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { fullName, ItemPicture } from '../ui/items.tsx'
@@ -35,7 +35,7 @@ export function Levels() {
           <LoadError text={textOf(progress.error)} onRetry={() => progress.refetch()} />
         ) : (
           <Ghost>
-            <Scale progress={progress.data ?? PROGRESS} />
+            <Scale progress={progress.data ?? { ...PROGRESS, ...questsSeen.get() }} />
           </Ghost>
         )}
       </main>

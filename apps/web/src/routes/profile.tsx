@@ -25,7 +25,7 @@ import { api, failureOf, patchMe, queries, queryClient } from '../lib/api.ts'
 import { errorText, textOf } from '../lib/errors.ts'
 import { longDate, lowerFirst, money, when } from '../lib/format.ts'
 import { PROGRESS, STATS } from '../lib/samples.ts'
-import { signedIn } from '../lib/session.ts'
+import { questsSeen, signedIn } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { toast } from '../lib/toast.ts'
 import { NoMatchesArt } from '../ui/brand.tsx'
@@ -212,7 +212,7 @@ function LevelCard() {
   if (!data && !isPending) return null
   return (
     <Ghost when={!data}>
-      <LevelRow progress={data ?? PROGRESS} />
+      <LevelRow progress={data ?? { ...PROGRESS, ...questsSeen.get() }} />
     </Ghost>
   )
 }

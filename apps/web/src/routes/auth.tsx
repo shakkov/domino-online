@@ -110,6 +110,8 @@ export function SignUp() {
     <Page caption="После регистрации на счёте будет 1 000 монет">
       <Head title="Регистрация">
         Уже есть аккаунт? <Link to="/login">Войти</Link>
+        <br />
+        <Link to="/privacy">Как мы храним ваши данные</Link>
       </Head>
       <Form onSubmit={submit}>
         {failure && !tooWeak && failure !== 'NICKNAME_TAKEN' && failure !== 'VALIDATION_FAILED' && (
@@ -280,6 +282,8 @@ export function Login() {
     <Page>
       <Head title="Вход">
         Нет аккаунта? <Link to="/signup">Зарегистрироваться</Link>
+        <br />
+        <Link to="/privacy">Как мы храним ваши данные</Link>
       </Head>
       {failure === 'INVALID_CREDENTIALS' ? (
         <Alert>

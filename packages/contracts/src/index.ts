@@ -334,8 +334,12 @@ export type Me = {
   }
 }
 export type AdsInfo = {
-  /** Страница рекламного кадра на другом адресе. */
-  frame: string
+  /** Страница рекламного кадра на другом адресе. null: кадра нет, есть только ссылка. */
+  frame: string | null
+  /** Рекламная ссылка на экране итога. null: её нет. */
+  link: string | null
+  /** Код рекламной сети для страницы лобби. null: его нет. */
+  codes: { scripts: string[]; native: string | null } | null
   /** Сколько ещё партий без рекламы. */
   free: number
 }

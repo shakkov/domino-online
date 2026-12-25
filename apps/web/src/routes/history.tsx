@@ -20,7 +20,7 @@ import { failureOf, queries, queryClient } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, plural, signed, when } from '../lib/format.ts'
 import { DOMINO, MATCH_ROW, NARDY } from '../lib/samples.ts'
-import { nardySeen, savedFair } from '../lib/session.ts'
+import { matchSeen, nardySeen, savedFair } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { TableChain, tileName, toChain } from '../ui/domino.tsx'
 import { Ghost } from '../ui/Ghost.tsx'
@@ -100,14 +100,20 @@ const Review = ({ m }: { m: MatchDetail }) => (
   </>
 )
 
-/** Образец той игры, которую открывают: из списка партий она обычно уже известна. */
+/** Образец той же игры и с той же подписью: партию обычно уже видели, целиком или строкой в списке. */
 function sampleOf(id: string): MatchDetail {
   const lists = queryClient.getQueriesData<InfiniteData<Page<MatchSummary>>>({ queryKey: ['matches'] })
   const row = lists.flatMap(([, d]) => d?.pages.flatMap((p) => p.items) ?? []).find((m) => m.id === id)
   // По прямой ссылке список пуст: берём игру прошлой открытой партии, а если её не было, выбранную.
   const last = nardySeen.get()
-  const game = row?.game ?? (last === null ? useSettings.getState().game : last ? 'nardy' : 'domino')
-  return game === 'nardy' ? NARDY : DOMINO
+  const seen = matchSeen.get(id)
+  // Рейтинг меняют только партии на ставку, в списке его нет.
+  const unrated = row && row.mode !== 'ranked' && { ratingBefore: null, ratingAfter: null }
+  const known = { ...row, ...unrated, ...seen, id: MATCH_ROW.id }
+  const game = known.game ?? (last === null ? useSettings.getState().game : last ? 'nardy' : 'domino')
+  return game === 'nardy'
+    ? { ...NARDY, ...known, game, moves: NARDY.moves.slice(0, seen?.moves) }
+    : { ...DOMINO, ...known, game, moves: DOMINO.moves.slice(0, seen?.moves) }
 }
 
 /** Вход в разбор партии: заказать, посмотреть, как идёт, или открыть готовый. */
@@ -328,7 +334,9 @@ export function FairCheck() {
   })
   if (match.isError && failureOf(match.error).code === 'MATCH_NOT_FOUND') return <NotFound />
 
-  const page = (title: string, children: ReactNode) => (
+  const full = savedFair.get(id) !== null
+  const passed = full ? words.good : 'Данные сервера сходятся'
+  const page = (title: string, children: ReactNode, next = title) => (
     <Shell section="profile">
       <main className="main" style={{ maxWidth: 920 }}>
         <div className="col" style={{ gap: 8 }}>
@@ -336,10 +344,12 @@ export function FairCheck() {
             <Icon name="back" size={20} />
             {m ? `Партия с ${m.mode === 'bot' ? 'ботом' : m.opponent.nickname}` : 'К партии'}
           </Link>
-          <h1>{title}</h1>
+          <h1 className="stk" data-next={next}>
+            <span>{title}</span>
+          </h1>
           {!match.isError && (
             <Ghost when={!m}>
-              <p className="mute">{lead(m ?? DOMINO)}</p>
+              <p className="mute">{lead(m ?? sampleOf(id))}</p>
             </Ghost>
           )}
         </div>
@@ -356,13 +366,9 @@ export function FairCheck() {
   // Данные не разобрать, например секрет не в том виде: это тоже несовпадение.
   if (m && deal && check.isError) return page('Проверка не сошлась', <Report m={m} check={null} />)
   if (m && deal && check.data) {
-    const { ok, full } = check.data
-    return page(
-      !ok ? 'Проверка не сошлась' : full ? words.good : 'Данные сервера сходятся',
-      <Report m={m} check={check.data} />,
-    )
+    return page(check.data.ok ? passed : 'Проверка не сошлась', <Report m={m} check={check.data} />)
   }
-  return page(words.busy, <Report m={m ?? sampleOf(id)} check={GOOD} waiting />)
+  return page(words.busy, <Report m={m ?? sampleOf(id)} check={{ ...GOOD, full }} waiting />, passed)
 }
 
 /** С этим рисуем скелетон отчёта, пока браузер считает. */
@@ -497,30 +503,37 @@ function Report({ m, check, waiting = false }: ReportProps) {
       ? `Броски: ${deal.rolls.map((r) => `${r.n}: ${r.dice.join('-')}`).join(', ')}`
       : `Порядок костей: ${deal.tiles.join(' ')}`,
   ].join('\n')
+  const verdict = !ok ? (
+    <Alert>
+      {failureText(m, check)}: {nardy ? 'броски' : 'раздачу'} могли изменить. Скопируйте данные, чтобы
+      сохранить доказательство.
+    </Alert>
+  ) : full ? (
+    <Alert kind="info" icon="check">
+      {'rolls' in deal
+        ? `Ваш браузер заново посчитал отпечаток и все броски, их ${deal.rolls.length}. Всё совпало с тем, что было в партии.`
+        : 'Ваш браузер заново посчитал отпечаток и порядок костей. Всё совпало с тем, что было до первого хода.'}
+    </Alert>
+  ) : (
+    <Alert kind="warn">
+      Вы играли с другого устройства, отпечаток до игры сохранён там. Здесь мы сверили только данные сервера.
+      Для полной проверки откройте партию на том устройстве.
+    </Alert>
+  )
 
   return (
     <>
       {waiting ? (
-        <div className="al info" role="status">
-          <span className="spin dk" />
-          <span>Считаем отпечаток в вашем браузере.</span>
+        // Итог занимает больше строк, чем ожидание: место под него держим сразу.
+        <div className="stk">
+          <div className="al info" role="status">
+            <span className="spin dk" />
+            <span>Считаем отпечаток в вашем браузере.</span>
+          </div>
+          <div className="nx">{verdict}</div>
         </div>
-      ) : !ok ? (
-        <Alert>
-          {failureText(m, check)}: {nardy ? 'броски' : 'раздачу'} могли изменить. Скопируйте данные, чтобы
-          сохранить доказательство.
-        </Alert>
-      ) : full ? (
-        <Alert kind="info" icon="check">
-          {'rolls' in deal
-            ? `Ваш браузер заново посчитал отпечаток и все броски, их ${deal.rolls.length}. Всё совпало с тем, что было в партии.`
-            : 'Ваш браузер заново посчитал отпечаток и порядок костей. Всё совпало с тем, что было до первого хода.'}
-        </Alert>
       ) : (
-        <Alert kind="warn">
-          Вы играли с другого устройства, отпечаток до игры сохранён там. Здесь мы сверили только данные
-          сервера. Для полной проверки откройте партию на том устройстве.
-        </Alert>
+        verdict
       )}
       <Ghost when={waiting}>
         <section className="panel wh col">

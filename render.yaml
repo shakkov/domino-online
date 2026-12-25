@@ -21,8 +21,18 @@ services:
         value: 20
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
-      # Тестовые объявления Google. Кадр лежит на другом сайте: это Static Site dubl-ads с папкой apps/ads.
+      # Рекламная ссылка Adsterra на экране итога. Убрать её: удалить значение.
+      - key: ADS_LINK_URL
+        value: https://araplhn.org/4/c01da3edc0c9ba8ab210521f417dfbf4
+      # Код Adsterra в лобби. Каждый выключается отдельно: удалить значение.
+      - key: ADS_CODE_1_URL
+        value: https://bauval.org/14/a2e5949615a8cede1fb906b2f4a87035
+      - key: ADS_CODE_2_URL
+        value: https://abscloud.org/1/84cc818f49c3c104407e41ef7bdeec3f
+      - key: ADS_NATIVE_URL
+        value: https://bauval.org/21/acb9fbb65aa779fee2520d42adc42895
+      # Тестовые объявления Google выключены, вернуть: google-test. Кадр лежит на другом сайте: это Static Site dubl-ads с папкой apps/ads.
       - key: ADS_PROVIDER
-        value: google-test
+        value: none
       - key: ADS_ORIGIN
         value: https://dubl-ads.onrender.com

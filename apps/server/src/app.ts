@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { isIP } from 'node:net'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   adNextSchema,
@@ -31,8 +32,9 @@ import { session } from './db/schema.ts'
 import { AppError } from './errors.ts'
 import { Limiter, networkOf } from './limiter.ts'
 import { loggerOptions } from './log.ts'
-import { Ads } from './modules/ads/ads.ts'
+import { Ads, lobbyCodes } from './modules/ads/ads.ts'
 import { adsHost } from './modules/ads/frame.ts'
+import { lobbyPage } from './modules/ads/lobby.ts'
 import { Analyses } from './modules/analysis/analyses.ts'
 import { CLIENT_IP_HEADER, createAuth } from './modules/auth/auth.ts'
 import { authRoutes } from './modules/auth/routes.ts'
@@ -461,6 +463,10 @@ export async function buildApp(config: Config, options: Options = {}) {
         res.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache')
       },
     })
+  }
+  if (hasWeb && lobbyCodes(config)) {
+    const lobby = lobbyPage(join(WEB_ROOT, 'index.html'), config.APP_URL)
+    app.get('/lobby', (_req, reply) => lobby(reply))
   }
   app.setNotFoundHandler((req, reply) => {
     // Адреса с расширением это файлы: вместо пропавшего файла страницу отдавать нельзя.

@@ -18,6 +18,8 @@ type Settings = {
   own: boolean
   /** Можно ли подбирать рекламу под игрока. null: ещё не спрашивали. */
   adConsent: 'personal' | 'basic' | null
+  /** Можно ли загружать в лобби код рекламной сети. null: ещё не спрашивали. */
+  adCode: boolean | null
   set: (patch: Partial<Omit<Settings, 'set'>>) => void
 }
 
@@ -35,6 +37,7 @@ export const useSettings = create<Settings>()(
       ownStake: null,
       own: false,
       adConsent: null,
+      adCode: null,
       set: (patch) => set(patch),
     }),
     { name: 'domino-settings' },

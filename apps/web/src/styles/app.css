@@ -1073,6 +1073,21 @@ body:has(.game[data-felt="carpet"]) {
   }
 }
 
+/* Два вида одного места: видимый сейчас и невидимый следующий, под который сразу держим высоту. */
+.z .stk {
+  display: grid;
+}
+.z .stk > *,
+.z .stk[data-next]::after {
+  grid-area: 1 / 1;
+}
+.z .stk[data-next]::after {
+  content: attr(data-next);
+}
+.z .stk[data-next]::after,
+.z .nx {
+  visibility: hidden;
+}
 /* Реклама и пауза перед реваншем: окно на весь экран */
 .z dialog.full {
   position: fixed;

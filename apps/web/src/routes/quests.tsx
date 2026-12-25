@@ -34,7 +34,7 @@ function Page({ at, children }: { at: (typeof TABS)[number]['to']; children: Rea
           <h1>Задания</h1>
           {(progress || isPending) && (
             <Ghost when={!progress}>
-              <LevelLink progress={progress ?? PROGRESS} size={40} />
+              <LevelLink progress={progress ?? { ...PROGRESS, ...questsSeen.get() }} size={40} />
             </Ghost>
           )}
         </div>
@@ -78,7 +78,7 @@ export function Quests({ period }: { period: Period }) {
       ) : (
         <Ghost>
           <SetView
-            set={(questsSeen.get() ?? PROGRESS)[period === 'd' ? 'daily' : 'weekly']}
+            set={{ ...PROGRESS, ...questsSeen.get() }[period === 'd' ? 'daily' : 'weekly']}
             period={period}
           />
         </Ghost>

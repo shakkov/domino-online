@@ -1,9 +1,9 @@
-import type { AdsInfo } from '@domino/contracts'
 import { useEffect, useRef, useState } from 'react'
 
 type Said = 'shown' | 'empty' | 'done'
 type Props = {
-  ads: AdsInfo
+  /** Адрес кадра. */
+  frame: string
   format: 'full' | 'banner'
   personal: boolean
   /** Пора показывать. До этого кадр только готовится. */
@@ -12,10 +12,10 @@ type Props = {
 }
 
 /** Рекламный кадр с другого адреса. Слышим только его окно и только с его адреса. */
-export function AdFrame({ ads, format, personal, wanted, onSay }: Props) {
+export function AdFrame({ frame, format, personal, wanted, onSay }: Props) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'dead'>('loading')
-  const url = new URL(ads.frame)
+  const url = new URL(frame)
   const { origin } = url
   url.searchParams.set('format', format)
   url.searchParams.set('personal', personal ? '1' : '0')

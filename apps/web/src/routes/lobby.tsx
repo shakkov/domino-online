@@ -2,7 +2,8 @@ import { type Me, MIN_STAKE, SIGNUP_BONUS, type Stake } from '@domino/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
-import { ConsentDialog, LobbyAd } from '../features/ads/AdLayer.tsx'
+import { CodeDialog as AdCodeDialog, ConsentDialog, LobbyAd, LobbyCode } from '../features/ads/AdLayer.tsx'
+import { foreignLoaded } from '../features/ads/foreign.ts'
 import { live, useLive } from '../features/match/store.ts'
 import { GAME_NAME } from '../features/match/texts.ts'
 import { usePlayBot } from '../features/match/usePlayBot.ts'
@@ -22,7 +23,7 @@ import { textOf } from '../lib/errors.ts'
 import { clock, money } from '../lib/format.ts'
 import { useNow } from '../lib/hooks.ts'
 import { MATCH_ROW } from '../lib/samples.ts'
-import { seeking } from '../lib/session.ts'
+import { noCodeSeen, seeking } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { NoMatchesArt } from '../ui/brand.tsx'
 import { Ghost } from '../ui/Ghost.tsx'
@@ -48,7 +49,10 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
   const balance = me?.balance ?? 0
   const consent = useSettings((s) => s.adConsent)
   // О cookies спрашиваем до первого показа, а не при первом входе.
-  const asks = me?.ads?.free === 0 && consent === null
+  const asks = !!me?.ads?.frame && me.ads.free === 0 && consent === null
+  const adCode = useSettings((s) => s.adCode)
+  const asksCode = !!me?.ads?.codes && adCode === null
+  const navigate = useNavigate()
   const isNew = matches.data?.pages[0]?.items.length === 0
   return (
     <Shell section="lobby" overlay={overlay}>
@@ -58,15 +62,12 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
             <ReturnBanner />
             {me?.openRoom && !overlay && <RoomBanner {...me.openRoom} />}
             {me && me.recovery !== 'saved' && (
-              <div className="al warn" role="status" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <Icon name="alert" />
-                <span style={{ flex: '1 1 220px' }}>
-                  <b>Создайте код восстановления.</b> Без него забытый пароль не сбросить.
-                </span>
-                <button type="button" className="b" onClick={() => setRenewing(true)}>
-                  Создать код
-                </button>
-              </div>
+              // Код и пароль показываем только там, где нет чужого кода.
+              <NoCode
+                onCreate={() =>
+                  foreignLoaded() ? void navigate({ to: '/profile/settings' }) : setRenewing(true)
+                }
+              />
             )}
             {!unfinished && <Relief />}
             <h1>Во что сыграем?</h1>
@@ -104,11 +105,12 @@ export function Lobby({ overlay }: { overlay?: ReactNode }) {
             <RecentMatches />
           )}
           <LobbyAd />
+          <LobbyCode calm={!unfinished && !overlay && !renewing} />
         </div>
       </main>
       {renewing && <CodeDialog onClose={() => setRenewing(false)} />}
       {!unfinished && !overlay && !renewing && (
-        <SeasonEnd after={<PlusNews after={asks && <ConsentDialog />} />} />
+        <SeasonEnd after={<PlusNews after={asks ? <ConsentDialog /> : asksCode && <AdCodeDialog />} />} />
       )}
     </Shell>
   )
@@ -283,12 +285,29 @@ function RoomBanner({ code, game, stake }: NonNullable<Me['openRoom']>) {
 }
 
 /** Пока грузится профиль. */
+const NoCode = ({ onCreate }: { onCreate?: () => void }) => (
+  <div className="al warn" role="status" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+    <Icon name="alert" />
+    <span style={{ flex: '1 1 220px' }}>
+      <b>Создайте код восстановления.</b> Без него забытый пароль не сбросить.
+    </span>
+    <button type="button" className="b" onClick={onCreate}>
+      Создать код
+    </button>
+  </div>
+)
+
 export function LobbyLoading() {
   return (
     <Shell section="lobby">
       <main className="lm">
         <section className="lb">
           <div>
+            {noCodeSeen.get() === 1 && (
+              <Ghost>
+                <NoCode />
+              </Ghost>
+            )}
             <h1>Во что сыграем?</h1>
             <div className="ld">
               <div className="sk door" />

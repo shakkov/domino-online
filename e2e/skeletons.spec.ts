@@ -228,9 +228,31 @@ const LONG = ['w_close', 'w_edge', 'w_pips', 'w_days', 'w_dry']
 const VARIANTS: [name: string, path: string, api: RegExp, answer: (real: unknown) => unknown][] = [
   ['уровни, ждёт сундук', '/profile/levels', /\/api\/chests$/, () => CHESTS],
   ['лобби, ждёт сундук', '/lobby', /\/api\/chests$/, () => CHESTS],
+  [
+    'лобби, нет кода восстановления',
+    '/lobby',
+    /\/api\/me$/,
+    (real) => ({ ...(real as object), recovery: 'none' }),
+  ],
+  [
+    'задания, опыта много',
+    '/quests',
+    /\/api\/progress$/,
+    (real) => ({ ...(real as object), level: 88, xp: 23_456, xpNext: 27_300 }),
+  ],
   ['таблица, места ещё нет', '/leaders', /\/api\/leaderboard/, () => leaderboard(20, 2)],
   ['таблица, место есть', '/leaders', /\/api\/leaderboard/, () => leaderboard(20, 5)],
   ['партия в нарды', '/profile/history/abc', /\/api\/matches\/abc$/, () => ({ ...NARDY, id: 'abc' })],
+  [
+    'короткая партия в нарды с ботом',
+    '/profile/history/bot',
+    /\/api\/matches\/bot$/,
+    () => ({
+      ...NARDY,
+      ...{ id: 'bot', mode: 'bot', stake: 0, delta: 0, ratingBefore: null, ratingAfter: null },
+      moves: NARDY.moves.slice(0, 6),
+    }),
+  ],
   ['достижения, ничего не начато', '/quests/achievements', /\/api\/achievements$/, () => achievements(0)],
   ['достижения, три почти готовы', '/quests/achievements', /\/api\/achievements$/, () => achievements(3)],
   [

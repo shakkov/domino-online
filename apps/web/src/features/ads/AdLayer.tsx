@@ -1,4 +1,3 @@
-import type { AdsInfo } from '@domino/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
@@ -13,6 +12,7 @@ import { live, useLive } from '../match/store.ts'
 import { AdFrame } from './AdFrame.tsx'
 import { type Goal, LOAD_MS, signal, stopAds, useAds } from './ads.ts'
 import { FullDialog } from './FullDialog.tsx'
+import { containerId, loadForeign } from './foreign.ts'
 import { PauseScreen } from './PauseScreen.tsx'
 
 /** Раньше этого объявление не закрыть. */
@@ -26,7 +26,7 @@ export function AdLayer() {
   const asking = ad?.step === 'consent'
   return (
     <>
-      {ads && (prepared || ad) && !asking && <FullAd ads={ads} />}
+      {ads?.frame && (prepared || ad) && !asking && <FullAd frame={ads.frame} />}
       {ads && asking && <ConsentDialog onDone={() => signal('chosen')} />}
       {paused && !ad && <PauseScreen />}
     </>
@@ -40,7 +40,7 @@ const HEADING: Record<Goal, string> = {
   rematch: 'Реванш согласован',
 }
 
-function FullAd({ ads }: { ads: AdsInfo }) {
+function FullAd({ frame }: { frame: string }) {
   const ad = useAds((s) => s.ad)
   const personal = useSettings((s) => s.adConsent === 'personal')
   const shown = ad?.step === 'shown'
@@ -54,7 +54,7 @@ function FullAd({ ads }: { ads: AdsInfo }) {
         </header>
         <main className="adm">
           <AdFrame
-            ads={ads}
+            frame={frame}
             format="full"
             personal={personal}
             wanted={ad?.step === 'opening' || shown}
@@ -182,14 +182,87 @@ export function ConsentDialog({ onDone }: { onDone?: () => void }) {
   )
 }
 
+/**
+ * Рекламная ссылка внизу итога партии. Чужого кода на странице нет: сайт рекламодателя открывается отдельно,
+ * только по нажатию, и не узнаёт, откуда пришёл игрок. Монеты за нажатие рекламные сети давать запрещают.
+ */
+export function AdLink() {
+  const link = useQuery(queries.me).data?.ads?.link
+  if (!link) return null
+  return (
+    <aside className="adb" aria-label="Реклама">
+      <div className="row sp">
+        <span className="sm mute">Реклама</span>
+        <NoAds />
+      </div>
+      <a className="b out full" href={link} target="_blank" rel="noopener noreferrer sponsored nofollow">
+        Открыть сайт рекламодателя
+      </a>
+      <span className="sm mute">Откроется в новой вкладке. Какой это сайт, выбирает рекламная сеть.</span>
+    </aside>
+  )
+}
+
+/** Код рекламной сети в лобби: загружается, когда на экране нет ничего важнее. */
+export function LobbyCode({ calm }: { calm: boolean }) {
+  const codes = useQuery(queries.me).data?.ads?.codes
+  const agreed = useSettings((s) => s.adCode)
+  const [failed, setFailed] = useState(false)
+  const wanted = calm && !!codes && agreed === true
+  useEffect(() => {
+    if (wanted) loadForeign(() => setFailed(true))
+  }, [wanted])
+  if (!codes?.native || !agreed || failed) return null
+  return (
+    <aside className="adb" aria-label="Реклама">
+      <div className="row sp">
+        <span className="sm mute">Реклама</span>
+        <NoAds />
+      </div>
+      <div id={containerId(codes.native)} />
+    </aside>
+  )
+}
+
+/** Вопрос перед первой загрузкой кода рекламной сети. */
+export function CodeDialog() {
+  const set = useSettings((s) => s.set)
+  return (
+    <Dialog label="Реклама и cookies">
+      <div className="col" style={{ gap: 10 }}>
+        <h2 tabIndex={-1} data-autofocus style={{ outline: 0 }}>
+          Реклама и cookies
+        </h2>
+        <p>
+          Игра бесплатная, поэтому в лобби мы показываем рекламу. Код рекламной сети может сохранять cookies,
+          открывать рекламу в новой вкладке, когда вы нажимаете, и видит то, что есть на экране.
+        </p>
+        <p className="mute">
+          В партии, кошельке и настройках его нет. Без согласия останется только кнопка «Реклама» после
+          партии.
+        </p>
+        <Link to="/privacy">Что узнаёт сеть</Link>
+      </div>
+      <div className="acts">
+        <button type="button" className="b sec" onClick={() => set({ adCode: false })}>
+          Не разрешать
+        </button>
+        <button type="button" className="b sec" onClick={() => set({ adCode: true })}>
+          Разрешить
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
 /** Небольшой блок внизу лобби. Место занимает сразу, а без объявления исчезает целиком. */
 export function LobbyAd() {
   const ads = useQuery(queries.me).data?.ads
   const consent = useSettings((s) => s.adConsent)
-  if (!ads || ads.free > 0 || !consent) return null
-  return <Banner key={consent} ads={ads} personal={consent === 'personal'} />
+  if (!ads?.frame || ads.free > 0 || !consent) return null
+  return <Banner key={consent} frame={ads.frame} personal={consent === 'personal'} />
 }
-function Banner({ ads, personal }: { ads: AdsInfo; personal: boolean }) {
+function Banner({ frame, personal }: { frame: string; personal: boolean }) {
   const [state, setState] = useState<'wait' | 'shown' | 'empty'>('wait')
   useEffect(() => {
     const timer = setTimeout(() => setState((s) => (s === 'wait' ? 'empty' : s)), LOAD_MS)
@@ -204,7 +277,7 @@ function Banner({ ads, personal }: { ads: AdsInfo; personal: boolean }) {
       </div>
       <div className="adbn">
         <AdFrame
-          ads={ads}
+          frame={frame}
           format="banner"
           personal={personal}
           wanted

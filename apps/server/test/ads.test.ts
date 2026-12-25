@@ -1,7 +1,12 @@
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import Fastify from 'fastify'
 import { uuidv7 } from 'uuidv7'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../src/config.ts'
+import { lobbyPage } from '../src/modules/ads/lobby.ts'
 import { FAST, startWorld, type World } from './harness.ts'
 
 const ADS = { ADS_PROVIDER: 'test', ADS_ORIGIN: 'http://ads.test' }
@@ -9,17 +14,15 @@ const PAUSE = 700
 const w: World = await startWorld({ ...FAST, rematchPause: PAUSE }, ADS)
 type P = Awaited<ReturnType<World['player']>>
 
+const BOT_GAME = `with m as (
+         insert into matches (id, game, mode, status, stake, deal_secret, deal_hash, starts_at, reason, winner_seat, finished_at)
+         values ($1, 'domino', 'bot', 'finished', 0, 's', 'h', now(), 'out', 0, now())
+       ) insert into match_players (match_id, seat, user_id, reserve_ms, active) values ($1, 0, $2, 1, false), ($1, 1, null, 1, false)`
+
 /** Прошлые партии с ботом прямо в базе: первые три идут без рекламы. */
 async function veteran(games = 3) {
   const p = await w.player()
-  for (let i = 0; i < games; i++)
-    await w.pool.query(
-      `with m as (
-         insert into matches (id, game, mode, status, stake, deal_secret, deal_hash, starts_at, reason, winner_seat, finished_at)
-         values ($1, 'domino', 'bot', 'finished', 0, 's', 'h', now(), 'out', 0, now())
-       ) insert into match_players (match_id, seat, user_id, reserve_ms, active) values ($1, 0, $2, 1, false), ($1, 1, null, 1, false)`,
-      [uuidv7(), p.me.id],
-    )
+  for (let i = 0; i < games; i++) await w.pool.query(BOT_GAME, [uuidv7(), p.me.id])
   return p
 }
 const next = async (p: P, matchId: string) => (await p.http('POST', '/api/ads/next', { matchId })).body.show
@@ -199,5 +202,58 @@ describe('адрес рекламного кадра', () => {
     expect(() => loadConfig({ ...base, ADS_PROVIDER: 'test', ADS_ORIGIN: 'https://dubl.test:8443' })).toThrow(
       'не должен совпадать',
     )
+  })
+})
+
+const LINK = 'https://ads.example/offer'
+const CODE = 'https://ads.example/1/abc'
+const CODES = { scripts: [CODE], native: null }
+const linked = await startWorld(FAST, { ADS_LINK_URL: LINK, ADS_CODE_2_URL: CODE })
+describe('рекламная ссылка и код для лобби', () => {
+  it('видны всем с первой партии, кроме подписчика', async () => {
+    const p = await linked.player()
+    const ads = async () => (await p.http('GET', '/api/me')).body.ads
+    expect(await ads()).toEqual({ frame: null, link: LINK, codes: CODES, free: 3 })
+    // Показывать в кадре нечего, поэтому и показ не засчитывается.
+    expect((await p.http('POST', '/api/ads/next', { matchId: uuidv7() })).body.show).toBe(false)
+    await linked.pool.query(
+      `insert into plus_access (user_id, valid_until, source) values ($1, now() + interval '1 day', 'manual')`,
+      [p.me.id],
+    )
+    expect(await ads()).toBeNull()
+  })
+
+  it('только https', () => {
+    const base = {
+      DATABASE_URL: 'postgres://x',
+      BETTER_AUTH_SECRET: 'x'.repeat(32),
+      APP_URL: 'https://dubl.test',
+    }
+    expect(loadConfig({ ...base, ADS_LINK_URL: LINK })).toMatchObject({
+      ADS_LINK_URL: LINK,
+      ADS_PROVIDER: 'none',
+    })
+    for (const bad of ['javascript:alert(1)', 'http://ads.example'])
+      expect(() => loadConfig({ ...base, ADS_LINK_URL: bad })).toThrow()
+  })
+
+  it('чужой код разрешён только странице лобби, с одноразовой меткой', async () => {
+    const file = join(await mkdtemp(join(tmpdir(), 'dubl-')), 'index.html')
+    await writeFile(file, '<html lang="ru"><script type="module" src="/b.js"></script></html>')
+    const app = Fastify()
+    const lobby = lobbyPage(file, 'https://dubl.test')
+    app.get('/lobby', (_req, reply) => lobby(reply))
+    const nonces = []
+    for (let i = 0; i < 2; i++) {
+      const res = await app.inject('/lobby')
+      const csp = String(res.headers['content-security-policy'])
+      const nonce = /'nonce-([^']+)'/.exec(csp)?.[1] ?? ''
+      expect(res.body).toBe(
+        `<html data-ads lang="ru"><script nonce="${nonce}" type="module" src="/b.js"></script></html>`,
+      )
+      expect(/script-src [^;]*/.exec(csp)?.[0]).toBe(`script-src 'nonce-${nonce}' 'strict-dynamic'`)
+      nonces.push(nonce)
+    }
+    expect(nonces[0]).not.toBe(nonces[1])
   })
 })

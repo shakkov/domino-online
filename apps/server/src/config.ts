@@ -5,6 +5,8 @@ const flag = z
   .default('false')
   .transform((v) => v === 'true')
 
+const https = z.url({ protocol: /^https$/ }).optional()
+
 const DEV_SECRET = 'dev-only-secret'
 
 /** Neon сначала предлагает адрес с общим пулом соединений. Пул есть у нас самих, а миграциям нужно прямое. */
@@ -43,6 +45,12 @@ const schema = z
       .url()
       .transform((v) => new URL(v).origin)
       .optional(),
+    /** Рекламная ссылка на экране итога партии, например Smartlink от Adsterra. Не задана: места под неё нет. */
+    ADS_LINK_URL: https,
+    /** Код рекламной сети на странице лобби, каждый выключается отдельно. Native рисует баннер в своём блоке. */
+    ADS_CODE_1_URL: https,
+    ADS_CODE_2_URL: https,
+    ADS_NATIVE_URL: https,
     /** Номер издателя. Для тестового режима подходит пример из документации Google. */
     ADS_GOOGLE_CLIENT: z
       .string()

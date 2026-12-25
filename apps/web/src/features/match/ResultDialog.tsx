@@ -11,6 +11,7 @@ import { type Pair, Tile } from '../../ui/domino.tsx'
 import { Icon } from '../../ui/icons.tsx'
 import { BorneOff, DicePlate } from '../../ui/nardy.tsx'
 import { Alert, Button, CoinIcon, Dialog, Nick, PlusMark } from '../../ui/ui.tsx'
+import { AdLink } from '../ads/AdLayer.tsx'
 import { type Goal, showAd, usePreparedAd } from '../ads/ads.ts'
 import { useAnalysis } from '../plus/plus.ts'
 import { Earned } from '../progress/Earned.tsx'
@@ -106,6 +107,7 @@ export function ResultDialog({ result, opponent, ends, waited }: Props) {
         </Link>
         <AnalysisLink id={result.matchId} />
       </div>
+      <AdLink />
     </Dialog>
   )
 }

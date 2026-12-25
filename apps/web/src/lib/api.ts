@@ -39,7 +39,7 @@ import type {
 } from '@domino/contracts'
 import { infiniteQueryOptions, QueryClient, queryOptions } from '@tanstack/react-query'
 import { nav } from './nav.ts'
-import { chestsSeen, gamesSeen, nardySeen, questsSeen } from './session.ts'
+import { chestsSeen, gamesSeen, matchSeen, nardySeen, noCodeSeen, questsSeen } from './session.ts'
 
 /** Код ошибки сервера. OFFLINE: ответа не было. */
 export type FailureCode = ErrorCode | 'OFFLINE'
@@ -97,7 +97,11 @@ export const api = {
   newRecoveryCode: (password: string) => post<{ recoveryCode: string }>('/api/me/recovery', { password }),
   confirmRecoveryCode: () => post('/api/me/recovery/confirm'),
   signOut: () => post('/api/auth/sign-out'),
-  me: () => request<Me>('GET', '/api/me'),
+  me: async () => {
+    const me = await request<Me>('GET', '/api/me')
+    noCodeSeen.set(me.recovery !== 'saved')
+    return me
+  },
   updateProfile: (nickname: string, avatarId: number) =>
     request<Me>('PATCH', '/api/me/profile', { nickname, avatarId }),
   deleteAccount: (password: string) => request('DELETE', '/api/me', { password }),
@@ -172,6 +176,7 @@ export const queries = {
       queryFn: async () => {
         const match = await request<MatchDetail>('GET', `/api/matches/${encodeURIComponent(id)}`)
         nardySeen.set(match.game === 'nardy')
+        matchSeen.set(match)
         return match
       },
       staleTime: Number.POSITIVE_INFINITY,
@@ -256,8 +261,10 @@ export const queryClient = new QueryClient({
 export const waits = (...queries: { isPending: boolean; errorUpdateCount: number }[]) =>
   queries.some((q) => q.isPending && !q.errorUpdateCount)
 
-export const patchMe = (patch: Partial<Me>) =>
+export const patchMe = (patch: Partial<Me>) => {
+  if (patch.recovery) noCodeSeen.set(patch.recovery !== 'saved')
   queryClient.setQueryData(queries.me.queryKey, (me) => (me ? { ...me, ...patch } : me))
+}
 
 /** После партии списки, статистика и награды устарели. */
 export function refreshAccount() {

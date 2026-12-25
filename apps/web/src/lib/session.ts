@@ -1,4 +1,4 @@
-import type { PlusPlanId, Progress, QuestSet } from '@domino/contracts'
+import type { MatchDetail, PlusPlanId, Progress, QuestSet } from '@domino/contracts'
 
 /** Мелочи, которые нужно помнить в пределах вкладки. */
 const read = (key: string) => {
@@ -78,6 +78,8 @@ const hint = (key: string) => ({
 export const pricesSeen = hint('domino-prices')
 /** Была ли подписка. */
 export const plusSeen = hint('domino-plus')
+/** Ждала ли в лобби просьба создать код восстановления. */
+export const noCodeSeen = hint('domino-no-code')
 /** Сколько сундуков ждало. */
 export const chestsSeen = hint('domino-chests')
 /** Сколько достижений стояло в «Почти готово». */
@@ -87,27 +89,68 @@ export const nardySeen = hint('domino-nardy')
 /** Сколько партий сезона сыграно: до пятой вместо места в таблице подсказка. */
 export const gamesSeen = { domino: hint('domino-games-d'), nardy: hint('domino-games-n') }
 
-/** Задания прошлого захода: их текст занимает от одной до пяти строк, иначе высоту не угадать. */
+/** Задания и опыт прошлого захода: их текст занимает от одной до пяти строк, иначе высоту не угадать. */
 const QUESTS = 'domino-quests'
 const isSet = (s: Partial<QuestSet> | undefined): s is QuestSet =>
   Array.isArray(s?.items) &&
   s.items.every((q) => typeof q?.questId === 'string' && typeof q.target === 'number') &&
   typeof s.allReward?.coins === 'number'
 export const questsSeen = {
-  get: (): Pick<Progress, 'daily' | 'weekly'> | null => {
+  get: (): Partial<Progress> | null => {
     try {
-      const { daily, weekly } = JSON.parse(localStorage.getItem(QUESTS) ?? '{}')
-      return isSet(daily) && isSet(weekly) ? { daily, weekly } : null
+      const { daily, weekly, ...scale } = JSON.parse(localStorage.getItem(QUESTS) ?? '{}')
+      const { level, stars, xp, xpNext } = scale
+      return {
+        ...(isSet(daily) && isSet(weekly) && { daily, weekly }),
+        ...([level, stars, xp, xpNext].every(Number.isFinite) && { level, stars, xp, xpNext }),
+      }
     } catch {
       return null
     }
   },
-  set: ({ daily, weekly }: Progress) => {
+  set: ({ daily, weekly, level, stars, xp, xpNext }: Progress) => {
     try {
-      localStorage.setItem(QUESTS, JSON.stringify({ daily, weekly }))
+      localStorage.setItem(QUESTS, JSON.stringify({ daily, weekly, level, stars, xp, xpNext }))
     } catch {
       // Без подсказки скелетон покажет обычные задания.
     }
+  },
+}
+
+/** Последняя открытая партия: от её подписи, числа ходов и ставки зависит высота экрана. */
+export type MatchSeen = Pick<
+  MatchDetail,
+  | 'id'
+  | 'game'
+  | 'mode'
+  | 'opponent'
+  | 'stake'
+  | 'outcome'
+  | 'reason'
+  | 'delta'
+  | 'mars'
+  | 'finishedAt'
+  | 'ratingBefore'
+  | 'ratingAfter'
+  | 'unratedReason'
+> & { moves: number }
+export const matchSeen = {
+  get: (id: string): MatchSeen | null => {
+    try {
+      const seen = JSON.parse(read('match') ?? 'null') as MatchSeen | null
+      return seen?.id === id ? seen : null
+    } catch {
+      return null
+    }
+  },
+  set: (m: MatchDetail) => {
+    const { id, game, mode, opponent, stake, outcome, reason, delta, mars, finishedAt } = m
+    const { ratingBefore, ratingAfter, unratedReason } = m
+    const seen: MatchSeen = {
+      ...{ id, game, mode, opponent, stake, outcome, reason, delta, mars, finishedAt },
+      ...{ ratingBefore, ratingAfter, unratedReason, moves: m.moves.length },
+    }
+    write('match', JSON.stringify(seen))
   },
 }
 
