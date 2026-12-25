@@ -89,7 +89,14 @@ export function Shell({ section, children, overlay }: Props) {
             Загружаем
           </p>
         )}
-        {children}
+        {opening ? (
+          // Экран сейчас сменится таким же, но новым: нажатое здесь пропало бы. Меню работает.
+          <div style={{ display: 'contents' }} inert>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
         {!guest && (
           <nav className={`tabs ${typing ? 'typing' : ''}`} aria-label="Разделы">
             {links(true)}
@@ -97,7 +104,7 @@ export function Shell({ section, children, overlay }: Props) {
         )}
       </div>
       {!opening && overlay}
-      {me && <LevelUp />}
+      {!opening && me && <LevelUp />}
     </>
   )
 }

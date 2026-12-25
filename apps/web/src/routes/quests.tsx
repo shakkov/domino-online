@@ -1,6 +1,6 @@
 import type { Achievements, Period, Quest, QuestSet, Series } from '@domino/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Till, useNewDay } from '../features/progress/Midnight.tsx'
 import { hiddenName, questOf, seriesOf } from '../features/progress/quests.ts'
 import { patchProgress, rereadRewards } from '../features/progress/relief.tsx'
@@ -8,9 +8,10 @@ import { LevelLink } from '../features/progress/Today.tsx'
 import { api, failureOf, queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { longDate, money } from '../lib/format.ts'
-import { ACHIEVEMENTS, PROGRESS } from '../lib/samples.ts'
+import { achievements, PROGRESS } from '../lib/samples.ts'
+import { nearSeen, questsSeen } from '../lib/session.ts'
 import { toast } from '../lib/toast.ts'
-import { Ghost } from '../ui/Ghost.tsx'
+import { Ghost, useSample } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Shell } from '../ui/Shell.tsx'
 import { ChestArt } from '../ui/season.tsx'
@@ -76,7 +77,10 @@ export function Quests({ period }: { period: Period }) {
         <LoadError text={textOf(progress.error)} onRetry={() => progress.refetch()} />
       ) : (
         <Ghost>
-          <SetView set={PROGRESS[period === 'd' ? 'daily' : 'weekly']} period={period} />
+          <SetView
+            set={(questsSeen.get() ?? PROGRESS)[period === 'd' ? 'daily' : 'weekly']}
+            period={period}
+          />
         </Ghost>
       )}
     </Page>
@@ -220,7 +224,7 @@ export function AchievementList() {
         <LoadError text={textOf(error)} onRetry={() => refetch()} />
       ) : (
         <Ghost>
-          <All {...ACHIEVEMENTS} />
+          <All {...achievements(nearSeen.get() ?? 0)} />
         </Ghost>
       )}
     </Page>
@@ -240,10 +244,15 @@ function All({ series, hidden }: Achievements) {
   const visible = group !== 'all' ? [group] : more ? groups : groups.slice(0, FIRST_GROUPS)
   const taken = series.reduce((sum, s) => sum + s.tier, 0)
   const total = series.reduce((sum, s) => sum + s.tiers.length, 0)
+  const sample = useSample()
   const near = series
     .filter((s) => s.next !== null && s.progress > 0)
     .sort((a, b) => share(b) - share(a))
     .slice(0, 3)
+  const nearCount = near.length
+  useEffect(() => {
+    if (!sample) nearSeen.set(nearCount)
+  }, [sample, nearCount])
   const shown = series.find((s) => s.id === open)
   return (
     <>

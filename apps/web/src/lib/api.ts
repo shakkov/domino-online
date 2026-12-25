@@ -39,6 +39,7 @@ import type {
 } from '@domino/contracts'
 import { infiniteQueryOptions, QueryClient, queryOptions } from '@tanstack/react-query'
 import { nav } from './nav.ts'
+import { chestsSeen, gamesSeen, nardySeen, questsSeen } from './session.ts'
 
 /** Код ошибки сервера. OFFLINE: ответа не было. */
 export type FailureCode = ErrorCode | 'OFFLINE'
@@ -113,7 +114,11 @@ export const api = {
     request<{ equipped: Equipped }>('PUT', '/api/me/equipped', { kind, id }),
   setGoal: (goal: { kind: ItemKind; id: string } | null) =>
     request<{ goal: Goal | null }>('PUT', '/api/me/goal', goal),
-  progress: () => request<Progress>('GET', '/api/progress'),
+  progress: async () => {
+    const progress = await request<Progress>('GET', '/api/progress')
+    questsSeen.set(progress)
+    return progress
+  },
   achievements: () => request<Achievements>('GET', '/api/achievements'),
   replaceQuest: (period: Period, slot: number) => post<QuestSet>('/api/me/quests/replace', { period, slot }),
   takeBonus: () => post<BonusResult>('/api/me/bonus'),
@@ -164,7 +169,11 @@ export const queries = {
   match: (id: string) =>
     queryOptions({
       queryKey: ['match', id],
-      queryFn: () => request<MatchDetail>('GET', `/api/matches/${encodeURIComponent(id)}`),
+      queryFn: async () => {
+        const match = await request<MatchDetail>('GET', `/api/matches/${encodeURIComponent(id)}`)
+        nardySeen.set(match.game === 'nardy')
+        return match
+      },
       staleTime: Number.POSITIVE_INFINITY,
     }),
   entries: (kind?: WalletFilter) =>
@@ -187,7 +196,11 @@ export const queries = {
   leaders: (game: Game) =>
     queryOptions({
       queryKey: ['leaders', game],
-      queryFn: () => request<Leaderboard>('GET', page('/api/leaderboard', { game })),
+      queryFn: async () => {
+        const board = await request<Leaderboard>('GET', page('/api/leaderboard', { game }))
+        gamesSeen[game].set(board.me.games)
+        return board
+      },
     }),
   plus: queryOptions({ queryKey: ['plus'], queryFn: () => request<PlusInfo>('GET', '/api/plus') }),
   /** Цены для тех, кто ещё не вошёл. */
@@ -210,7 +223,14 @@ export const queries = {
       },
     }),
   looks: queryOptions({ queryKey: ['looks'], queryFn: () => request<LookSets>('GET', '/api/looks') }),
-  chests: queryOptions({ queryKey: ['chests'], queryFn: () => request<Chests>('GET', '/api/chests') }),
+  chests: queryOptions({
+    queryKey: ['chests'],
+    queryFn: async () => {
+      const chests = await request<Chests>('GET', '/api/chests')
+      chestsSeen.set(chests.next ? chests.count : 0)
+      return chests
+    },
+  }),
   room: (code: string) =>
     queryOptions({ queryKey: ['room', code], queryFn: () => api.room(code), staleTime: 0, gcTime: 0 }),
 }

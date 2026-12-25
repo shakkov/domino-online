@@ -6,6 +6,7 @@ import { api, patchMe, queries } from '../../lib/api.ts'
 import { textOf } from '../../lib/errors.ts'
 import { money, reducedMotion } from '../../lib/format.ts'
 import { PROGRESS } from '../../lib/samples.ts'
+import { questsSeen } from '../../lib/session.ts'
 import { toast } from '../../lib/toast.ts'
 import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon } from '../../ui/icons.tsx'
@@ -162,7 +163,7 @@ export const TodayWait = () => (
   <Ghost>
     <section className="day">
       <Bonus {...PROGRESS.bonus} />
-      <Quests progress={PROGRESS} />
+      <Quests progress={{ ...PROGRESS, ...questsSeen.get() }} />
     </section>
   </Ghost>
 )

@@ -119,7 +119,8 @@ function Opened() {
   if (path === '/match/$id') return <Returning />
   return <Opening value={true}>{Page ? <Page /> : <LobbyLoading />}</Opening>
 }
-const opened = { pendingComponent: Opened, pendingMs: 200 }
+// Ответ пришёл: сразу меняем на настоящий экран. Иначе роутер ещё полсекунды держит этот, уже с данными.
+const opened = { pendingComponent: Opened, pendingMs: 200, pendingMinMs: 0 }
 
 const root = createRootRoute({ component: Root, notFoundComponent: NotFound, errorComponent: ServerError })
 const guest = { getParentRoute: () => root, beforeLoad: skipIfSignedIn, ...opened }

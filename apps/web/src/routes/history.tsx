@@ -20,7 +20,8 @@ import { failureOf, queries, queryClient } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { lowerFirst, money, plural, signed, when } from '../lib/format.ts'
 import { DOMINO, MATCH_ROW, NARDY } from '../lib/samples.ts'
-import { savedFair } from '../lib/session.ts'
+import { nardySeen, savedFair } from '../lib/session.ts'
+import { useSettings } from '../lib/settings.ts'
 import { TableChain, tileName, toChain } from '../ui/domino.tsx'
 import { Ghost } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
@@ -103,7 +104,10 @@ const Review = ({ m }: { m: MatchDetail }) => (
 function sampleOf(id: string): MatchDetail {
   const lists = queryClient.getQueriesData<InfiniteData<Page<MatchSummary>>>({ queryKey: ['matches'] })
   const row = lists.flatMap(([, d]) => d?.pages.flatMap((p) => p.items) ?? []).find((m) => m.id === id)
-  return row?.game === 'nardy' ? NARDY : DOMINO
+  // По прямой ссылке список пуст: берём игру прошлой открытой партии, а если её не было, выбранную.
+  const last = nardySeen.get()
+  const game = row?.game ?? (last === null ? useSettings.getState().game : last ? 'nardy' : 'domino')
+  return game === 'nardy' ? NARDY : DOMINO
 }
 
 /** Вход в разбор партии: заказать, посмотреть, как идёт, или открыть готовый. */

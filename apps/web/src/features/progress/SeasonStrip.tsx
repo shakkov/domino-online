@@ -4,7 +4,8 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { queries, waits } from '../../lib/api.ts'
 import { days, lowerFirst, money, plural } from '../../lib/format.ts'
-import { SEASON } from '../../lib/samples.ts'
+import { CHESTS, NO_CHESTS, SEASON } from '../../lib/samples.ts'
+import { chestsSeen } from '../../lib/session.ts'
 import { useSettings } from '../../lib/settings.ts'
 import { Ghost } from '../../ui/Ghost.tsx'
 import { Icon } from '../../ui/icons.tsx'
@@ -88,6 +89,6 @@ function LeagueLink({ season: { myLeague } }: { season: Season }) {
 
 export const SeasonWait = () => (
   <Ghost>
-    <Strip season={SEASON} />
+    <Strip season={SEASON} chests={chestsSeen.get() ? CHESTS : NO_CHESTS} />
   </Ghost>
 )

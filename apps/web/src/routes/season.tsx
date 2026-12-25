@@ -16,6 +16,7 @@ import { queries } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { days, money, plural } from '../lib/format.ts'
 import { leaderboard, SEASON } from '../lib/samples.ts'
+import { gamesSeen } from '../lib/session.ts'
 import { useSettings } from '../lib/settings.ts'
 import { GameSwitch } from '../ui/GameSwitch.tsx'
 import { Ghost } from '../ui/Ghost.tsx'
@@ -183,7 +184,9 @@ function StepCell({ step, at }: { step: SeasonStep; at: number }) {
 export function Leaders() {
   const game = useSettings((s) => s.game)
   const { data, isError, error, refetch } = useQuery(queries.leaders(game))
-  const mine = useQuery(queries.me).data?.ratings[game].games ?? LEAGUE_GAMES
+  // В сезоне счёт свой, прошлые партии не в счёт. Не знаем: считаем, что места ещё нет.
+  const season = useQuery({ ...queries.season, enabled: false }).data
+  const played = season?.myLeague[game].games ?? gamesSeen[game].get() ?? 0
   return (
     <Shell section="lobby">
       <main className="main">
@@ -210,7 +213,7 @@ export function Leaders() {
           <LoadError text={textOf(error)} onRetry={() => refetch()} />
         ) : (
           <Ghost>
-            <Rows {...leaderboard(ROWS, Math.min(mine, LEAGUE_GAMES))} />
+            <Rows {...leaderboard(ROWS, Math.min(played, LEAGUE_GAMES))} />
           </Ghost>
         )}
       </main>

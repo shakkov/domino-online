@@ -1,4 +1,4 @@
-import type { PlusPlanId } from '@domino/contracts'
+import type { PlusPlanId, Progress, QuestSet } from '@domino/contracts'
 
 /** Мелочи, которые нужно помнить в пределах вкладки. */
 const read = (key: string) => {
@@ -56,18 +56,19 @@ export const paidPack = {
   set: (pack: PaidPack | null) => write('pack', pack && JSON.stringify(pack)),
 }
 
-/** Что было при прошлом заходе. Нужно только скелетонам: по этому они выбирают, какой вид экрана занять. */
+/** Что было при прошлом заходе, числом; null: ещё не знаем. Нужно только скелетонам: по этому они выбирают, какой вид экрана занять. */
 const hint = (key: string) => ({
   get: () => {
     try {
-      return localStorage.getItem(key) === '1'
+      const value = localStorage.getItem(key)
+      return value === null ? null : Number(value)
     } catch {
-      return false
+      return null
     }
   },
-  set: (value: boolean) => {
+  set: (value: number | boolean) => {
     try {
-      localStorage.setItem(key, value ? '1' : '0')
+      localStorage.setItem(key, String(Number(value)))
     } catch {
       // Без подсказки скелетон займёт обычный вид.
     }
@@ -77,6 +78,38 @@ const hint = (key: string) => ({
 export const pricesSeen = hint('domino-prices')
 /** Была ли подписка. */
 export const plusSeen = hint('domino-plus')
+/** Сколько сундуков ждало. */
+export const chestsSeen = hint('domino-chests')
+/** Сколько достижений стояло в «Почти готово». */
+export const nearSeen = hint('domino-near')
+/** Была ли последняя открытая партия в нарды. */
+export const nardySeen = hint('domino-nardy')
+/** Сколько партий сезона сыграно: до пятой вместо места в таблице подсказка. */
+export const gamesSeen = { domino: hint('domino-games-d'), nardy: hint('domino-games-n') }
+
+/** Задания прошлого захода: их текст занимает от одной до пяти строк, иначе высоту не угадать. */
+const QUESTS = 'domino-quests'
+const isSet = (s: Partial<QuestSet> | undefined): s is QuestSet =>
+  Array.isArray(s?.items) &&
+  s.items.every((q) => typeof q?.questId === 'string' && typeof q.target === 'number') &&
+  typeof s.allReward?.coins === 'number'
+export const questsSeen = {
+  get: (): Pick<Progress, 'daily' | 'weekly'> | null => {
+    try {
+      const { daily, weekly } = JSON.parse(localStorage.getItem(QUESTS) ?? '{}')
+      return isSet(daily) && isSet(weekly) ? { daily, weekly } : null
+    } catch {
+      return null
+    }
+  },
+  set: ({ daily, weekly }: Progress) => {
+    try {
+      localStorage.setItem(QUESTS, JSON.stringify({ daily, weekly }))
+    } catch {
+      // Без подсказки скелетон покажет обычные задания.
+    }
+  },
+}
 
 export type SavedFair = { hash: string; seed: string | null; accepted: boolean }
 export const savedFair = {

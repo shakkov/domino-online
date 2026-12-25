@@ -6,7 +6,8 @@ import { untilNext } from '../features/progress/Earned.tsx'
 import { queries, waits } from '../lib/api.ts'
 import { textOf } from '../lib/errors.ts'
 import { money, plural } from '../lib/format.ts'
-import { PROGRESS, SHOP } from '../lib/samples.ts'
+import { CHESTS, PROGRESS, SHOP } from '../lib/samples.ts'
+import { chestsSeen } from '../lib/session.ts'
 import { Ghost, useSample } from '../ui/Ghost.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { fullName, ItemPicture } from '../ui/items.tsx'
@@ -45,8 +46,9 @@ export function Levels() {
 function Scale({ progress }: { progress: Progress }) {
   const { level, stars, xp, xpNext } = progress
   const mine = rankOf(level)
+  const sample = useSample()
   const [rank, setRank] = useState(mine)
-  const chests = useQuery(queries.chests).data
+  const chests = useQuery(queries.chests).data ?? (sample && chestsSeen.get() ? CHESTS : undefined)
   const first = rank * RANK_SIZE + 1
   const left = money(xpNext - xp)
   const last = level === MAX_LEVEL

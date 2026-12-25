@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { achievements, CHESTS, leaderboard, NARDY } from '../apps/web/src/lib/samples.ts'
 import { newPlayer } from './player.ts'
 
 /** Держит ответы сервера, пока не отпустим: так видно, что стоит на экране до данных. */
@@ -191,3 +192,95 @@ test('связь пропала совсем: экран говорит об э�
   await expect(page.getByText('Сервер не отвечает')).toHaveCount(0, { timeout: 10_000 })
   await expect(page.getByText('Подарок за регистрацию')).toBeVisible()
 })
+
+test('нажатое сразу после открытия страницы не сбрасывается', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const { page } = await newPlayer(browser)
+  let wait = 0
+  await page.route(/\/api\/me$/, async (route) => {
+    await new Promise((done) => setTimeout(done, wait))
+    await route.continue().catch(() => {})
+  })
+  // Клик ждёт, пока кнопка оживёт, и нажимает в тот же миг.
+  for (wait of [250, 400, 900]) {
+    await test.step(`ответ через ${wait} мс`, async () => {
+      await page.goto('/profile/settings', { waitUntil: 'commit' })
+      await page.getByRole('button', { name: 'Удалить', exact: true }).click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.waitForTimeout(900)
+      await expect(page.getByRole('dialog')).toBeVisible()
+      for (const [path, name] of [
+        ['/wallet', 'Награды'],
+        ['/profile/history', 'Победы'],
+      ] as const) {
+        await page.goto(path, { waitUntil: 'commit' })
+        const filter = page.getByRole('button', { name, exact: true })
+        await filter.click()
+        await page.waitForTimeout(900)
+        await expect(filter).toHaveAttribute('aria-pressed', 'true')
+      }
+    })
+  }
+})
+
+/** Экраны, вид которых зависит от игрока: при прошлом заходе он был таким же. */
+const LONG = ['w_close', 'w_edge', 'w_pips', 'w_days', 'w_dry']
+const VARIANTS: [name: string, path: string, api: RegExp, answer: (real: unknown) => unknown][] = [
+  ['уровни, ждёт сундук', '/profile/levels', /\/api\/chests$/, () => CHESTS],
+  ['лобби, ждёт сундук', '/lobby', /\/api\/chests$/, () => CHESTS],
+  ['таблица, места ещё нет', '/leaders', /\/api\/leaderboard/, () => leaderboard(20, 2)],
+  ['таблица, место есть', '/leaders', /\/api\/leaderboard/, () => leaderboard(20, 5)],
+  ['партия в нарды', '/profile/history/abc', /\/api\/matches\/abc$/, () => ({ ...NARDY, id: 'abc' })],
+  ['достижения, ничего не начато', '/quests/achievements', /\/api\/achievements$/, () => achievements(0)],
+  ['достижения, три почти готовы', '/quests/achievements', /\/api\/achievements$/, () => achievements(3)],
+  [
+    'задания с длинным текстом',
+    '/quests/week',
+    /\/api\/progress$/,
+    (real) => {
+      const progress = real as { weekly: { items: { questId: string }[] } }
+      const items = progress.weekly.items.map((q, i) => ({ ...q, questId: LONG[i] }))
+      return { ...progress, weekly: { ...progress.weekly, items } }
+    },
+  ],
+]
+for (const width of [1280, 390, 320])
+  test(`ширина ${width}: скелетон помнит вид экрана с прошлого захода`, async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { page } = await newPlayer(browser, { width, height: 800 })
+    let gate: Promise<unknown> = Promise.resolve()
+    for (const [name, path, api, answer] of VARIANTS) {
+      await test.step(name, async () => {
+        await page.route(/\/api\//, async (route) => {
+          await gate
+          if (!api.test(route.request().url())) return route.continue().catch(() => {})
+          const real = await route
+            .fetch()
+            .then((r) => r.json())
+            .catch(() => null)
+          await route.fulfill({ json: answer(real) }).catch(() => {})
+        })
+        const answered = page.waitForResponse(api)
+        await page.goto(path)
+        await (await answered).finished()
+        await expect(page.locator('main h1, main h2').first()).toBeVisible()
+        await expect(page.locator('.gh')).toHaveCount(0)
+        let release = () => {}
+        gate = new Promise<void>((done) => {
+          release = done
+        })
+        await page.goto(path, { waitUntil: 'commit' })
+        await expect(page.locator('main .gh').first()).toBeAttached()
+        await page.evaluate(() => document.fonts.ready)
+        const before = await blocks(page)
+        release()
+        await expect(page.locator('.gh')).toHaveCount(0)
+        const after = await blocks(page)
+        expect(after.length, `${name}: блоков`).toBe(before.length)
+        after.forEach((b, i) => {
+          expect(Math.abs(b.top - (before[i]?.top ?? 0)), `${name}: блок ${i} сдвинулся`).toBeLessThan(5)
+        })
+        await page.unrouteAll({ behavior: 'ignoreErrors' })
+      })
+    }
+  })

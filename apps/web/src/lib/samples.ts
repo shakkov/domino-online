@@ -113,20 +113,21 @@ const GROUPS: [string, string[]][] = [
   ['Коллекция', ['items']],
   ['Сезоны', ['s_steps']],
 ]
-export const ACHIEVEMENTS: Achievements = {
-  series: GROUPS.flatMap(([group, ids]) =>
+/** near: сколько начатых, они стоят в «Почти готово». */
+export const achievements = (near: number): Achievements => ({
+  series: GROUPS.flatMap(([group, ids], g) =>
     ids.map((id, i) => ({
       id,
       group,
       tier: 0,
       tiers: times(8, (n) => ({ target: n + 1, coins: 20, xp: 30 })),
-      progress: i < 1 ? 1 : 0,
+      progress: g === 0 && i < near ? 1 : 0,
       next: 10,
       doneAt: null,
     })),
   ),
   hidden: { found: [], total: 12 },
-}
+})
 
 const LEAGUE: LeagueStatus = { games: 5, rating: 1500, league: 'silver', place: 10 }
 const SEASON_ITEMS: ItemRef[] = [
@@ -169,6 +170,7 @@ export const leaderboard = (rows: number, games: number): Leaderboard => ({
   me: { ...LEAGUE, games },
 })
 
+export const NO_CHESTS: Chests = { count: 0, next: null }
 export const CHESTS: Chests = {
   count: 1,
   next: {
