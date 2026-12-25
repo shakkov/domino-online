@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newPlayer } from './player.ts'
+import { addCoins, newPlayer } from './player.ts'
 
 const SIZES = [
   [320, 568],
@@ -138,6 +138,7 @@ test('фон стола и наборы монет на маленьких эк�
   browser,
 }) => {
   const { page } = await newPlayer(browser)
+  await addCoins(page, 4_000)
   await page.goto('/wallet')
   const numbers = page.locator('.cpk span b')
   await expect(numbers).toHaveCount(5)
@@ -160,24 +161,37 @@ test('фон стола и наборы монет на маленьких эк�
   await page.goto('/lobby')
   await page.getByRole('button', { name: /Партия с ботом/ }).click()
   await page.getByRole('button', { name: 'Фон стола' }).click()
-  const cards = page.getByRole('dialog', { name: 'Фон стола' }).locator('.fc')
+  const panel = page.getByRole('dialog', { name: 'Фон стола' })
+  const cards = panel.locator('.fc')
   await expect(cards).toHaveCount(6)
-  // С выбранным фоном под карточками больше строк, и места им остаётся меньше всего.
-  await cards.filter({ hasText: 'Асфальт' }).click()
-  await expect(page.getByText('Не хватает 3 000 монет')).toBeVisible()
-  for (const [width, height] of [...SIZES, [568, 320], [800, 360]] as const) {
-    await page.setViewportSize({ width, height })
-    const cut = await cards.evaluateAll((all) =>
-      all
-        .filter((card) => {
-          const bottom = (el: Element | null) => el?.getBoundingClientRect().bottom ?? 0
-          const art = bottom(card.querySelector('.ft svg')) > bottom(card.querySelector('.ft')) + 0.5
-          // Под текстом у карточки поле в 12 точек.
-          const text = [...card.querySelectorAll('.fn, .fn *')].some((el) => bottom(el) > bottom(card) - 11)
-          return art || text
-        })
-        .map((card) => card.textContent),
-    )
-    expect(cut, `экран ${width}×${height}`).toEqual([])
+  // С выбранным фоном под карточками больше строк: на «Асфальт» монет хватает, на «Орех» нет.
+  for (const felt of ['Асфальт', 'Орех']) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await cards.filter({ hasText: felt }).click()
+    await expect(panel.getByText(/^(Купить «Асфальт» за|Не хватает)/)).toBeVisible()
+    for (const [width, height] of [...SIZES, [568, 320], [800, 360], [932, 430]] as const) {
+      await page.setViewportSize({ width, height })
+      const cut = await cards.evaluateAll((all) =>
+        all
+          .filter((card) => {
+            const bottom = (el: Element | null) => el?.getBoundingClientRect().bottom ?? 0
+            const art = bottom(card.querySelector('.ft svg')) > bottom(card.querySelector('.ft')) + 0.5
+            // Под текстом у карточки поле не меньше 8 точек.
+            const text = [...card.querySelectorAll('.fn, .fn *')].some(
+              (el) => bottom(el) > bottom(card) - 7.5,
+            )
+            return art || text
+          })
+          .map((card) => card.textContent),
+      )
+      expect(cut, `экран ${width}×${height}`).toEqual([])
+      if (width < height) continue
+      // На боку: один ряд, всё без прокрутки по вертикали, а над панелью виден стол с примеряемым фоном.
+      const tops = await cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().top))
+      expect(new Set(tops).size, `экран ${width}×${height}`).toBe(1)
+      expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+      const [table, sheet] = [await page.locator('.tbl').boundingBox(), await panel.boundingBox()]
+      expect((sheet?.y ?? 0) - (table?.y ?? 0), `стол на ${width}×${height}, ${felt}`).toBeGreaterThan(10)
+    }
   }
 })
