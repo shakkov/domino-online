@@ -879,7 +879,19 @@ body:has(.game[data-felt="carpet"]) {
 }
 @container z (max-width: 720px) {
   .z .ov.fo .fgr {
+    /* На телефоне боком высоты не хватает: листается вся панель, а карточки не сжимаются. */
+    flex: none;
     overflow-y: hidden;
+  }
+}
+/* Самый узкий телефон: «290 000» рядом с рисунком и ценой помещается в одну строку */
+.z .cpk .num {
+  white-space: nowrap;
+}
+@container z (max-width: 350px) {
+  .z .cpk svg {
+    width: 46px;
+    height: 34px;
   }
 }
 /* Клавиатура телефона поднимает нижнее меню на середину экрана, прямо на кнопки под полем. */

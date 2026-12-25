@@ -133,3 +133,51 @@ test('нижнее меню на телефоне уступает место к
   await expect(phone.getByRole('heading', { name: 'Ищем соперника' })).toBeVisible()
   await context.close()
 })
+
+test('фон стола и наборы монет на маленьких экранах: ничего не срезано и числа в одну строку', async ({
+  browser,
+}) => {
+  const { page } = await newPlayer(browser)
+  await page.goto('/wallet')
+  const numbers = page.locator('.cpk span b')
+  await expect(numbers).toHaveCount(5)
+  for (const width of [320, 340, 360, 390, 768]) {
+    await page.setViewportSize({ width, height: 640 })
+    const lines = await numbers.evaluateAll((all) =>
+      all.map((b) => {
+        const text = document.createRange()
+        text.selectNodeContents(b)
+        const own = text.getBoundingClientRect()
+        const button = b.closest('li')?.querySelector('button')?.getBoundingClientRect()
+        const beside = button && own.top < button.bottom && own.bottom > button.top
+        return { lines: text.getClientRects().length, over: beside ? own.right > button.left : false }
+      }),
+    )
+    expect(lines, `ширина ${width}`).toEqual(Array(5).fill({ lines: 1, over: false }))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+
+  await page.goto('/lobby')
+  await page.getByRole('button', { name: /Партия с ботом/ }).click()
+  await page.getByRole('button', { name: 'Фон стола' }).click()
+  const cards = page.getByRole('dialog', { name: 'Фон стола' }).locator('.fc')
+  await expect(cards).toHaveCount(6)
+  // С выбранным фоном под карточками больше строк, и места им остаётся меньше всего.
+  await cards.filter({ hasText: 'Асфальт' }).click()
+  await expect(page.getByText('Не хватает 3 000 монет')).toBeVisible()
+  for (const [width, height] of [...SIZES, [568, 320], [800, 360]] as const) {
+    await page.setViewportSize({ width, height })
+    const cut = await cards.evaluateAll((all) =>
+      all
+        .filter((card) => {
+          const bottom = (el: Element | null) => el?.getBoundingClientRect().bottom ?? 0
+          const art = bottom(card.querySelector('.ft svg')) > bottom(card.querySelector('.ft')) + 0.5
+          // Под текстом у карточки поле в 12 точек.
+          const text = [...card.querySelectorAll('.fn, .fn *')].some((el) => bottom(el) > bottom(card) - 11)
+          return art || text
+        })
+        .map((card) => card.textContent),
+    )
+    expect(cut, `экран ${width}×${height}`).toEqual([])
+  }
+})
