@@ -207,19 +207,25 @@ export function AdLink() {
 export function LobbyCode({ calm }: { calm: boolean }) {
   const codes = useQuery(queries.me).data?.ads?.codes
   const agreed = useSettings((s) => s.adCode)
-  const [failed, setFailed] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  // Сеть может ответить пустым кодом: пока баннера нет, не показываем и подпись к нему.
+  const [filled, setFilled] = useState(false)
   const wanted = calm && !!codes && agreed === true
   useEffect(() => {
-    if (wanted) loadForeign(() => setFailed(true))
+    if (!wanted) return
+    const watch = new MutationObserver(() => setFilled(!!box.current?.childElementCount))
+    if (box.current) watch.observe(box.current, { childList: true })
+    loadForeign()
+    return () => watch.disconnect()
   }, [wanted])
-  if (!codes?.native || !agreed || failed) return null
+  if (!codes?.native || !agreed) return null
   return (
-    <aside className="adb" aria-label="Реклама">
+    <aside className="adb" aria-label="Реклама" hidden={!filled}>
       <div className="row sp">
         <span className="sm mute">Реклама</span>
         <NoAds />
       </div>
-      <div id={containerId(codes.native)} />
+      <div ref={box} id={containerId(codes.native)} />
     </aside>
   )
 }

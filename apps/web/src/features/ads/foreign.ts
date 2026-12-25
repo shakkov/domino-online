@@ -29,22 +29,20 @@ const quiet = () => {
 export const needsReload = (path: string) =>
   loaded ? path !== LOBBY : path === LOBBY && !allowed && foreignCodes() !== null && quiet()
 
-/** Загружает код один раз. onFail: баннер не пришёл. */
-export function loadForeign(onFail: () => void) {
+/** Загружает код один раз. */
+export function loadForeign() {
   const codes = foreignCodes()
   if (loaded || !codes || location.pathname !== LOBBY) return
   if (!allowed) return needsReload(LOBBY) ? location.reload() : undefined
   loaded = true
-  const add = (src: string, onerror?: () => void) => {
+  for (const src of [codes.native, ...codes.scripts]) {
+    if (!src) continue
     const script = document.createElement('script')
     script.async = true
     script.src = src
     script.dataset.cfasync = 'false'
-    if (onerror) script.onerror = onerror
     document.body.append(script)
   }
-  if (codes.native) add(codes.native, onFail)
-  for (const src of codes.scripts) add(src)
 }
 
 /** Сеть ищет свой блок по номеру из адреса кода. */

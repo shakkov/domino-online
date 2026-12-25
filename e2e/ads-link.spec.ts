@@ -7,12 +7,14 @@ import { newPlayer } from './player.ts'
 const LINK = 'https://ads.invalid/offer'
 
 /** Подменяет рекламную сеть. Код каждый раз отмечает страницу, на которой работает. */
-async function network(page: Page, broken = false) {
+async function network(page: Page, broken = false, empty = false) {
   const asked: string[] = []
   await page.context().route('https://ads.invalid/**', (route) => {
     const { pathname } = new URL(route.request().url())
     asked.push(pathname)
     if (broken) return route.abort()
+    // Так сеть отвечает, когда показать нечего или сайт ещё не одобрен.
+    if (empty) return route.fulfill({ contentType: 'text/javascript', body: '' })
     if (pathname === '/offer')
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<title>Рекламодатель</title>' })
     const next =
@@ -114,6 +116,17 @@ test('без согласия и без связи с сетью игра раб
   await expect.poll(() => asked.length).toBe(3)
   await expect(page.getByRole('complementary', { name: 'Реклама' })).toHaveCount(0)
   await botGame(page)
+})
+
+test('сеть ответила пустым кодом: подписи без баннера нет', async ({ browser }) => {
+  const { page } = await newPlayer(browser)
+  const asked = await network(page, false, true)
+  await page.goto('/lobby')
+  await question(page).getByRole('button', { name: 'Разрешить', exact: true }).click()
+  await expect.poll(() => asked.length).toBe(3)
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('complementary', { name: 'Реклама' })).toHaveCount(0)
+  await expect(page.getByText('Играть без рекламы')).toBeHidden()
 })
 
 test('на входе чужого кода нет, а страница о данных открыта всем', async ({ page }) => {
