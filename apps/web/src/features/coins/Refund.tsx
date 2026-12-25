@@ -1,6 +1,6 @@
 import { COINS_REFUND_DAYS, type CoinPurchase } from '@domino/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { create } from 'zustand'
 import { api, failureOf, queries, queryClient } from '../../lib/api.ts'
 import { textOf } from '../../lib/errors.ts'
@@ -19,6 +19,8 @@ type Open = { id: string; asked: boolean }
 export const useRefund = create<{ open: Open | null }>()(() => ({ open: null }))
 const show = (open: Open | null) => useRefund.setState({ open })
 export const closeRefund = () => show(null)
+/** Чей ответ игрок уже видел в окне. Уведомление о нём может прийти позже, и окно не должно открыться снова. */
+let seen: string | null = null
 export function askRefund(id: string) {
   show({ id, asked: false })
   // Срок мог выйти, пока страница открыта.
@@ -29,6 +31,7 @@ export function askRefund(id: string) {
 export async function refundAnswered(id: string, approved: boolean) {
   coinsChanged()
   await queryClient.fetchQuery({ ...queries.coins, staleTime: 0 }).catch(() => null)
+  if (seen === id) return
   const { open } = useRefund.getState()
   const free = location.pathname === '/wallet' && !new URLSearchParams(location.search).has('payment')
   if (open ? open.id === id : free) return show({ id, asked: true })
@@ -47,7 +50,10 @@ export function Refund() {
       state.data?.purchases.some((p) => p.id === open?.id && p.status === 'refunding') ? ASK_EVERY : false,
   })
   const ask = useMutation({
-    mutationFn: api.refundCoins,
+    mutationFn: (id: string) => {
+      seen = null
+      return api.refundCoins(id)
+    },
     onSuccess: (info, id) => {
       queryClient.setQueryData(queries.coins.queryKey, info)
       if (useRefund.getState().open?.id === id) show({ id, asked: true })
@@ -57,6 +63,10 @@ export function Refund() {
     onError: () => coinsChanged(),
   })
   const purchase = data?.purchases.find((p) => p.id === open?.id)
+  const answered = purchase?.status === 'refunded' || (purchase?.status === 'paid' && open?.asked)
+  useEffect(() => {
+    if (answered && open) seen = open.id
+  }, [answered, open])
   if (!open || !purchase) return null
   const { id, coins, status, refundUntil, refundable, paidAt } = purchase
   const sum = sumOf(purchase)

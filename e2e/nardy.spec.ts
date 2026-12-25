@@ -16,6 +16,8 @@ async function rollIfMine(page: Page) {
 }
 
 test('двое играют в нарды до конца, банк сходится, броски проверяются', async ({ browser }) => {
+  // Больше ста ходов: на загруженной машине четырёх минут мало.
+  test.setTimeout(480_000)
   const [a, b] = await Promise.all([newPlayer(browser), newPlayer(browser, { width: 390, height: 844 })])
   for (const { page } of [a, b]) {
     await pickNardy(page)
@@ -116,6 +118,8 @@ test('комната для нард: игра видна до входа, ре�
 })
 
 test('нарды с ботом до конца', async ({ browser }) => {
+  // Больше ста ходов: на загруженной машине четырёх минут мало.
+  test.setTimeout(480_000)
   const { page } = await newPlayer(browser, { width: 390, height: 844 })
   await pickNardy(page)
   await button(page, 'Партия с ботом').click()

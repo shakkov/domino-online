@@ -20,6 +20,14 @@ test('бонус дня забирают один раз, даже из двух
   await second.goto('/lobby')
   const take = (p: Page) => p.getByRole('button', { name: 'Забрать 30 монет' })
   await expect(take(second)).toBeVisible()
+  // Приветствие уже ушло, иначе награда просто ждала бы за ним в очереди.
+  await expect(page.getByText('Начислили')).toBeHidden()
+  // Событие о достижении приходит раньше ответа: его уведомление не должно пропасть.
+  await page.route('**/api/me/bonus', async (r) => {
+    const response = await r.fetch()
+    await new Promise((done) => setTimeout(done, 700))
+    await r.fulfill({ response })
+  })
   await take(page).click()
   await expect(page.getByText('Бонус дня: +30 монет')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Забрали 30' })).toBeDisabled()

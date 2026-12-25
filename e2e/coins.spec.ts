@@ -158,10 +158,18 @@ test('вернуть деньги: отказ сразу и потраченны
   const id = await pay(page, 'pay')
   await button(page, 'Остаться в кошельке').click()
   await decide(page, id, 'refuse')
+  await page.route('**/api/coins', async (r) => {
+    await new Promise((done) => setTimeout(done, 1_000))
+    await r.continue()
+  })
   await askBack(page)
   const refused = dialog(page, 'Вернуть деньги не получилось')
   await expect(refused).toBeVisible()
   await refused.getByRole('button', { name: 'Закрыть' }).click()
+  // Уведомление о том же отказе ещё обрабатывается: закрытое окно снова не открывается.
+  await page.waitForTimeout(1_500)
+  await expect(refused).toBeHidden()
+  await page.unroute('**/api/coins')
   const { items } = await (await page.request.get('/api/shop')).json()
   const item = items.find((i: { price: number | null; owned: boolean }) => i.price === 4_000 && !i.owned)
   const bought = await page.request.post(`/api/shop/${item.kind}/${item.id}/purchase`, {
